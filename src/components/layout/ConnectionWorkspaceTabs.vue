@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { DbTypeIcon } from '@/components/database-browser'
 import { Button } from '@/components/ui/button'
 import { ConnectionStatus, useConnectionStore } from '@/store'
@@ -14,19 +15,32 @@ const emit = defineEmits<{
   close: [id: string]
 }>()
 
+const { t } = useI18n()
 const connectionStore = useConnectionStore()
+const statusLabels = {
+  [ConnectionStatus.CONNECTED]: 'common.status.connected',
+  [ConnectionStatus.CONNECTING]: 'common.status.connecting',
+  [ConnectionStatus.DISCONNECTED]: 'common.status.disconnected',
+  [ConnectionStatus.ERROR]: 'common.status.error',
+}
 const strip = ref<HTMLElement>()
 const connections = computed(() => props.ids.flatMap((id) => {
   const connection = connectionStore.getConnectionById(id)
-  return connection
-    ? [
-        { id, connection },
-      ]
-    : []
+  if (!connection)
+    return []
+
+  const status = connectionStore.getConnectionStatus(id)
+  return [
+    {
+      id,
+      connection,
+      connected: status === ConnectionStatus.CONNECTED,
+      statusLabel: t(statusLabels[status]),
+    },
+  ]
 }))
 
 const tabId = (id: string) => `connection-workspace-${id}`
-const isConnected = (id: string) => connectionStore.getConnectionStatus(id) === ConnectionStatus.CONNECTED
 const activeButton = () => strip.value?.querySelector<HTMLButtonElement>('[aria-selected="true"]')
 
 watch([
@@ -65,14 +79,20 @@ defineExpose({ focusActive })
     ref="strip"
     role="tablist"
     :aria-label="$t('pages.queries.workspace.tabs')"
-    class="workspace-strip flex h-full min-w-0 items-stretch overflow-x-auto"
+    class="workspace-strip flex gap-1.5 h-full min-w-0 items-center overflow-x-auto"
   >
     <div
-      v-for="({ id, connection }, index) in connections"
+      v-for="({ id, connection, connected, statusLabel }, index) in connections"
       :key="id"
       role="presentation"
-      class="group border-r border-border border-b-2 flex shrink-0 max-w-52 items-center"
-      :class="activeId === id ? 'bg-background text-foreground border-b-primary' : 'text-muted-foreground border-b-transparent hover:bg-accent'"
+      class="group border rounded-lg flex shrink-0 h-8 max-w-52 items-center"
+      :class="{
+        'text-foreground border-primary bg-background': activeId === id,
+        'text-muted-foreground hover:bg-accent hover:text-foreground': activeId !== id,
+        'border-transparent bg-secondary': activeId !== id && connected,
+        'border-input': activeId !== id && !connected,
+        'border-dashed': !connected,
+      }"
     >
       <button
         :id="tabId(id)"
@@ -81,19 +101,15 @@ defineExpose({ focusActive })
         :aria-selected="activeId === id"
         :aria-controls="activeId === id ? 'query-workspace' : undefined"
         :tabindex="activeId === id ? 0 : -1"
-        :title="`${connection.name} · ${$t(isConnected(id) ? 'sidebar.connection.connected' : 'sidebar.connection.disconnected')}`"
-        class="text-body pl-2.5 pr-1 flex gap-1.5 h-full min-w-0 cursor-pointer items-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        :title="`${connection.name} · ${statusLabel}`"
+        :aria-description="statusLabel"
+        class="text-body pl-2.5 pr-1 rounded-md flex gap-1.5 h-full min-w-0 cursor-pointer items-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         :class="{ 'font-medium': activeId === id }"
         @click="emit('select', id)"
         @keydown="handleKeys($event, index)"
       >
-        <DbTypeIcon :type="connection.type" :size="14" class="shrink-0" aria-hidden="true" />
+        <DbTypeIcon :type="connection.type" :size="14" class="shrink-0" :class="{ grayscale: !connected }" aria-hidden="true" />
         <span class="truncate">{{ connection.name }}</span>
-        <span
-          class="rounded-full shrink-0 h-1.5 w-1.5"
-          :class="isConnected(id) ? 'bg-success' : 'bg-muted-foreground'"
-          aria-hidden="true"
-        />
       </button>
       <Button
         variant="ghost"
