@@ -40,7 +40,9 @@ function toggleTaskManager() {
       :hide-ai-button="props.hideAiButton ?? false"
       @toggle-ai="toggleAi"
       @toggle-task-manager="toggleTaskManager"
-    />
+    >
+      <slot v-if="$slots.header" name="header" />
+    </AppHeader>
     <div class="flex flex-1 min-h-0">
       <AppSidebar />
       <main class="flex flex-1 min-w-0 overflow-hidden">

@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import type { DbCapabilities } from './dbCapabilities'
-import type { ComboboxOption } from '@/components/ui/combobox'
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
-import { SearchableSelect } from '@/components/ui/combobox'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,13 +10,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { DatabaseType, useConnectionStore, useDatabaseStore } from '@/store'
+import { DatabaseType, useConnectionStore } from '@/store'
 import { getDbCapabilities } from './dbCapabilities'
 
 type Props = {
   connectionId: string | null
-  modelValue: string | null
+  database: string
   loading?: boolean
+  searchOpen: boolean
 }
 
 type ActionKind
@@ -37,14 +36,13 @@ type ActionKind
 const props = defineProps<Props>()
 
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: string | null): void
   (e: 'refresh'): void
+  (e: 'search'): void
   (e: 'action', kind: ActionKind): void
 }>()
 
 const { t } = useI18n()
 const connectionStore = useConnectionStore()
-const databaseStore = useDatabaseStore()
 
 const activeConnection = computed(() =>
   props.connectionId
@@ -52,117 +50,24 @@ const activeConnection = computed(() =>
     : null,
 )
 
-const allDatabases = computed(() => {
-  if (!props.connectionId)
-    return []
-  return databaseStore.metadata[props.connectionId]?.databases ?? []
-})
-
-const userDatabases = computed(() => allDatabases.value.filter(db => !db.is_system))
-const systemDatabases = computed(() => allDatabases.value.filter(db => db.is_system))
-
-const options = computed<ComboboxOption[]>(() => {
-  const seen = new Set<string>()
-  const allDbs = [
-    {
-      label: t('sidebar.database.placeholder'),
-      value: '',
-    },
-    ...userDatabases.value
-      .filter((db) => {
-        if (seen.has(db.name))
-          return false
-        seen.add(db.name)
-        return true
-      })
-      .map(db => ({ label: db.name, value: db.name })),
-    ...systemDatabases.value
-      .filter((db) => {
-        if (seen.has(db.name))
-          return false
-        seen.add(db.name)
-        return true
-      })
-      .map(db => ({
-        label: db.name,
-        value: db.name,
-        group: t('components.databaseBrowser.systemDatabases'),
-      })),
-  ]
-  return allDbs
-})
-
 const capabilities = computed<DbCapabilities>(() => {
   if (!activeConnection.value)
     return getDbCapabilities(DatabaseType.POSTGRESQL)
   return getDbCapabilities(activeConnection.value.type)
 })
 
-function handleSelect(value: string) {
-  emit('update:modelValue', value === ''
-    ? null
-    : value)
-}
-
 function handleAction(kind: ActionKind) {
   emit('action', kind)
 }
-
-// Spin state with minimum duration — prevents icon from flickering
-// when loading toggles faster than the animation can play out
-const isSpinning = ref(false)
-let spinTimer: ReturnType<typeof setTimeout> | null = null
-
-watch(() => props.loading, (val) => {
-  if (val) {
-    if (spinTimer)
-      clearTimeout(spinTimer)
-    isSpinning.value = true
-  }
-  else {
-    spinTimer = setTimeout(() => {
-      isSpinning.value = false
-      spinTimer = null
-    }, 500)
-  }
-})
-
-// Fetch databases when connectionId changes
-watch(() => props.connectionId, async (connId) => {
-  if (!connId)
-    return
-  const conn = connectionStore.getConnectionById(connId)
-  if (!conn?.isConnected)
-    return
-  const meta = databaseStore.metadata[connId]
-  if (!meta?.databases || meta.databases.length === 0)
-    await databaseStore.fetchDatabases(connId)
-}, { immediate: true })
 </script>
 
 <template>
-  <div v-if="props.connectionId" class="px-2 py-1.5 border-b flex gap-1 items-center">
-    <SearchableSelect
-      :model-value="props.modelValue || ''"
-      :options="options"
-      :search-threshold="1"
-      :placeholder="t('sidebar.database.placeholder')"
-      :search-placeholder="t('sidebar.search')"
-      :loading="props.loading"
-      class="text-body flex-1 h-8"
-      @update:model-value="handleSelect"
-    >
-      <template #selected-prepend>
-        <span class="i-lucide-database text-yellow-500 mr-1.5 shrink-0 h-3.5 w-3.5" />
-      </template>
-      <template #option="{ option }">
-        <div class="flex gap-1.5 w-full items-center">
-          <span class="i-lucide-database text-yellow-500 shrink-0 h-3.5 w-3.5" />
-          <span class="text-left flex-1 truncate">{{ option.label }}</span>
-        </div>
-      </template>
-    </SearchableSelect>
+  <div v-if="props.connectionId" class="px-2 border-b flex shrink-0 gap-1 h-[35px] items-center">
+    <span class="text-body font-medium pl-1 flex-1 truncate">{{ t('pages.queries.workspace.databases') }}</span>
 
+    <Button variant="ghost" size="icon-sm" class="shrink-0" :aria-label="t('sidebar.search')" :title="t('sidebar.search')" :aria-pressed="searchOpen" @click="emit('search')">
+      <span class="i-lucide-search h-3.5 w-3.5" />
+    </Button>
     <Button
       variant="ghost"
       size="icon"
@@ -172,7 +77,7 @@ watch(() => props.connectionId, async (connId) => {
       :aria-label="t('sidebar.database.refreshTooltip')"
       @click="emit('refresh')"
     >
-      <span class="i-carbon-renew h-3.5 w-3.5" :class="{ 'animate-spin': isSpinning }" />
+      <span class="i-carbon-renew h-3.5 w-3.5" :class="{ 'animate-spin': props.loading }" />
     </Button>
 
     <DropdownMenu>
@@ -183,33 +88,33 @@ watch(() => props.connectionId, async (connId) => {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <div class="text-xs font-semibold px-2 py-1.5">
-          {{ t('sidebar.actionMenu.label') }}
+          {{ props.database || t('sidebar.actionMenu.label') }}
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem :disabled="!props.modelValue" @click="handleAction('createScript')">
+        <DropdownMenuItem :disabled="!props.database" @click="handleAction('createScript')">
           <span class="i-lucide-file-plus-2 mr-2" aria-hidden="true" /> {{ t('sidebar.actionMenu.createScript') }}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem v-if="capabilities.newDatabase" @click="handleAction('newDatabase')">
           <span class="i-carbon-data-base mr-2" /> {{ t('sidebar.actionMenu.newDatabase') }}
         </DropdownMenuItem>
-        <DropdownMenuItem v-if="capabilities.newSchema" @click="handleAction('newSchema')">
+        <DropdownMenuItem v-if="capabilities.newSchema" :disabled="!props.database" @click="handleAction('newSchema')">
           <span class="i-carbon-folder-open mr-2" /> {{ t('sidebar.actionMenu.newSchema') }}
         </DropdownMenuItem>
-        <DropdownMenuItem @click="handleAction('newTable')">
+        <DropdownMenuItem :disabled="!props.database" @click="handleAction('newTable')">
           <span class="i-carbon-table mr-2" /> {{ t('sidebar.actionMenu.newTable') }}
         </DropdownMenuItem>
-        <DropdownMenuItem v-if="capabilities.views" @click="handleAction('newView')">
+        <DropdownMenuItem v-if="capabilities.views" :disabled="!props.database" @click="handleAction('newView')">
           <span class="i-carbon-view mr-2" /> {{ t('sidebar.actionMenu.newView') }}
         </DropdownMenuItem>
-        <DropdownMenuItem v-if="capabilities.functions" @click="handleAction('newFunction')">
+        <DropdownMenuItem v-if="capabilities.functions" :disabled="!props.database" @click="handleAction('newFunction')">
           <span class="i-carbon-function-math mr-2" /> {{ t('sidebar.actionMenu.newFunction') }}
         </DropdownMenuItem>
-        <DropdownMenuItem v-if="capabilities.procedures" @click="handleAction('newProcedure')">
+        <DropdownMenuItem v-if="capabilities.procedures" :disabled="!props.database" @click="handleAction('newProcedure')">
           <span class="i-carbon-document mr-2" /> {{ t('sidebar.actionMenu.newProcedure') }}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem :disabled="!props.modelValue" @click="handleAction('showErDiagram')">
+        <DropdownMenuItem :disabled="!props.database" @click="handleAction('showErDiagram')">
           <span class="i-carbon-data-vis-3 mr-2" /> {{ t('sidebar.actionMenu.showErDiagram') }}
         </DropdownMenuItem>
         <DropdownMenuSeparator v-if="capabilities.backup || capabilities.export" />
@@ -222,6 +127,7 @@ watch(() => props.connectionId, async (connId) => {
         <DropdownMenuSeparator v-if="capabilities.dropDatabase" />
         <DropdownMenuItem
           v-if="capabilities.dropDatabase"
+          :disabled="!props.database"
           class="text-destructive-text focus:text-destructive-text"
           @click="handleAction('dropDatabase')"
         >

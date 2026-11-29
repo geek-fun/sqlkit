@@ -55,23 +55,32 @@ const props = defineProps<{
   initialSubPage?: TableViewSubPage
 }>()
 
+const emit = defineEmits<{
+  'update:subPage': [page: TableViewSubPage]
+}>()
+
 const { t } = useI18n()
 
 // Sub-page navigation
 type SubPage = TableViewSubPage
 const activeSubPage = ref<SubPage>(props.initialSubPage ?? 'data')
-const subPages: { id: SubPage, label: string }[] = [
-  { id: 'data', label: 'Data' },
-  { id: 'schema', label: 'Schema' },
-  { id: 'indexes', label: 'Indexes' },
-  { id: 'foreign_keys', label: 'Foreign Keys' },
-  { id: 'triggers', label: 'Triggers' },
+const subPages: SubPage[] = [
+  'data',
+  'schema',
+  'indexes',
+  'foreign_keys',
+  'triggers',
 ]
 
 watch(() => props.initialSubPage, (subPage) => {
   if (subPage)
     activeSubPage.value = subPage
 })
+
+const selectSubPage = (page: SubPage) => {
+  activeSubPage.value = page
+  emit('update:subPage', page)
+}
 
 // Counts reported by the metadata sub-pages, shown in their footer.
 const subPageCounts = ref<Partial<Record<SubPage, number>>>({})
@@ -965,24 +974,23 @@ watch(
 
 <template>
   <div class="data-table-view flex flex-col min-h-0" @click="showColumnMenu = false">
-    <!-- Sub-page navigation bar -->
-    <div class="border-b bg-muted/30 flex shrink-0">
-      <button
-        v-for="page in subPages"
-        :key="page.id"
-        class="text-xs font-medium px-3 py-1.5 border-b-2 shrink-0 transition-colors"
-        :class="activeSubPage === page.id
-          ? 'border-primary text-foreground'
-          : 'border-transparent text-muted-foreground hover:text-foreground'"
-        @click="activeSubPage = page.id"
-      >
-        {{ page.label }}
-      </button>
-    </div>
-
-    <!-- Data sub-page: Toolbar bar (search + filter + actions) -->
-    <template v-if="activeSubPage === 'data'">
-      <div class="px-3 py-1.5 border-b bg-muted/20 flex shrink-0 gap-1 items-center">
+    <div class="table-toolbar border-b bg-muted/20 shrink-0">
+      <div class="flex min-w-0 overflow-x-auto">
+        <button
+          v-for="page in subPages"
+          :key="page"
+          type="button"
+          class="text-xs font-medium px-3 py-2 border-b-2 shrink-0 cursor-pointer"
+          :class="activeSubPage === page
+            ? 'border-primary text-foreground'
+            : 'border-transparent text-muted-foreground hover:text-foreground'"
+          :aria-pressed="activeSubPage === page"
+          @click="selectSubPage(page)"
+        >
+          {{ t(`components.dataTableView.subviews.${page}`) }}
+        </button>
+      </div>
+      <div v-if="activeSubPage === 'data'" class="table-data-actions px-2 py-1 border-t flex gap-1 min-w-0 items-center">
         <!-- Search input — searches across all columns -->
         <div class="flex-1 min-w-0 relative">
           <span class="i-carbon-search text-muted-foreground h-3.5 w-3.5 pointer-events-none left-2 top-1/2 absolute -translate-y-1/2" />
@@ -1113,7 +1121,9 @@ watch(
           {{ t('components.dataTableView.applyFilters') }}
         </Button>
       </div>
+    </div>
 
+    <template v-if="activeSubPage === 'data'">
       <!-- Table area -->
       <div ref="tableScrollRef" class="flex-1 min-h-0 relative overflow-auto">
         <!-- Connection error state -->
@@ -1482,6 +1492,21 @@ watch(
 </template>
 
 <style scoped>
+.data-table-view {
+  container: table-view / inline-size;
+}
+
+@container table-view (min-width: 1080px) {
+  .table-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .table-data-actions {
+    border-top: 0;
+  }
+}
+
 .data-table {
   border-collapse: collapse;
 }

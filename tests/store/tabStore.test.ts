@@ -77,6 +77,53 @@ describe('tabStore', () => {
     })
   })
 
+  describe('connection workspaces', () => {
+    it('restores the last child selection without changing another workspace’s tabs', () => {
+      const store = useTabStore()
+      store.restoreWorkspaces(['first', 'second'])
+      store.openWorkspace('first')
+      const table = store.openTableViewTab('first', 'inventory', 'orders')
+      const query = store.createTab('first', 'archive')
+      store.updateTabContent(query.id, 'SELECT 1')
+      store.openWorkspace('second')
+      const other = store.createTab('second', 'testdb')
+
+      store.openWorkspace('first')
+      expect(store.workspaceIds).toEqual(['first', 'second'])
+      expect(store.activeTabId).toBe(query.id)
+      expect(store.tabsForWorkspace('first')).toEqual([
+        table,
+        expect.objectContaining({ id: query.id, content: 'SELECT 1' }),
+      ])
+
+      store.closeWorkspace('first')
+      expect(store.activeWorkspaceId).toBe('second')
+      expect(store.activeTabId).toBe(other.id)
+      expect(store.tabs).toEqual([other])
+    })
+
+    it('restores old tabs under their original connection and preserves drafts from deleted connections', () => {
+      const store = useTabStore()
+      const legacy = store.createTab('first', 'inventory')
+      const deleted = store.createTab('deleted')
+      store.updateTabContent(deleted.id, 'SELECT 2')
+      store.tabById(legacy.id)!.orphanFromConnectionId = 'first'
+      store.restoreWorkspaces(['first'])
+
+      expect(store.workspaceIds).toEqual(['first'])
+      expect(store.activeTabId).toBe(legacy.id)
+      expect(store.activeTab?.orphanFromConnectionId).toBeUndefined()
+      expect(store.tabsForWorkspace(null)).toEqual([
+        expect.objectContaining({ id: deleted.id, orphanFromConnectionId: 'deleted', content: 'SELECT 2' }),
+      ])
+
+      store.closeWorkspace('first')
+      store.restoreWorkspaces(['first'])
+      expect(store.workspaceIds).toEqual([])
+      expect(store.activeTabId).toBe(deleted.id)
+    })
+  })
+
   describe('openTableViewTab', () => {
     it('creates new table view tab', () => {
       ;(crypto.randomUUID as jest.Mock).mockReturnValue('tab-1')

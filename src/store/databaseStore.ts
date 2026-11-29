@@ -32,12 +32,23 @@ export type DatabaseMetadata = {
   lastRefresh: string
 }
 
+type WorkspaceTree = {
+  database: string
+  schema: string
+  expandedDatabases: string[]
+  openGroups: Record<string, boolean>
+  selectedItem?: string
+  searchOpen?: boolean
+  search?: string
+}
+
 type DatabaseStoreState = {
   metadata: Record<string, DatabaseMetadata>
   selectedDatabase: string | null
   selectedSchema: string | null
   loading: boolean
   fetching: Record<string, boolean>
+  workspaceTrees: Record<string, WorkspaceTree>
 }
 
 export const useDatabaseStore = defineStore('databases', {
@@ -47,6 +58,7 @@ export const useDatabaseStore = defineStore('databases', {
     selectedSchema: null,
     loading: false,
     fetching: {},
+    workspaceTrees: {},
   }),
 
   getters: {
@@ -87,6 +99,16 @@ export const useDatabaseStore = defineStore('databases', {
   },
 
   actions: {
+    workspaceTree(connectionId: string): WorkspaceTree {
+      this.workspaceTrees[connectionId] ??= {
+        database: '',
+        schema: '',
+        expandedDatabases: [],
+        openGroups: {},
+      }
+      return this.workspaceTrees[connectionId]
+    },
+
     async fetchDatabases(connectionId: string) {
       this.loading = true
       try {
@@ -204,10 +226,11 @@ export const useDatabaseStore = defineStore('databases', {
 
     async fetchSchemaObjects(connectionId: string, database: string, schema: string) {
       const objectKey = `${database}.${schema}`
-      if (this.fetching[objectKey]) {
+      const fetchKey = JSON.stringify([connectionId, database, schema])
+      if (this.fetching[fetchKey]) {
         return
       }
-      this.fetching = { ...this.fetching, [objectKey]: true }
+      this.fetching = { ...this.fetching, [fetchKey]: true }
 
       try {
         const [views, procedures, functions] = await Promise.all([
@@ -225,7 +248,7 @@ export const useDatabaseStore = defineStore('databases', {
         console.error('Failed to fetch schema objects:', error)
       }
       finally {
-        this.fetching = { ...this.fetching, [objectKey]: false }
+        this.fetching = { ...this.fetching, [fetchKey]: false }
       }
     },
 
@@ -250,5 +273,8 @@ export const useDatabaseStore = defineStore('databases', {
       this.selectedDatabase = null
       this.selectedSchema = null
     },
+  },
+  persist: {
+    pick: ['workspaceTrees'],
   },
 })

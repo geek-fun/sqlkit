@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { QueryTab } from '@/store/tabStore'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertDialog,
@@ -13,13 +13,10 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { useConnectionStore } from '@/store'
-import DbTypeIcon from './DbTypeIcon.vue'
 
 type Props = {
   tabs: QueryTab[]
   activeTabId: string | null
-  activeConnectionId?: string
 }
 
 const props = defineProps<Props>()
@@ -33,27 +30,14 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const connectionStore = useConnectionStore()
-
-const activeConnectionDbType = computed(() =>
-  props.activeConnectionId
-    ? connectionStore.getConnectionById(props.activeConnectionId)?.type
-    : undefined,
-)
-
-function getTabDbType(tab: QueryTab) {
-  if (tab.orphanFromConnectionId) {
-    return connectionStore.getConnectionById(tab.orphanFromConnectionId)?.type
-  }
-  return activeConnectionDbType.value
-}
-
 const isOrphanTab = (tab: QueryTab) => tab.orphanFromConnectionId !== undefined
 
 const showCloseDialog = ref(false)
 const tabToClose = ref<QueryTab | null>(null)
 
-const getTabTitle = (tab: QueryTab) => tab.name
+const getTabTitle = (tab: QueryTab) => tab.tableView && props.tabs.some(other => other.id !== tab.id && other.name === tab.name)
+  ? [tab.tableView.database, tab.tableView.schema, tab.name].filter(Boolean).join('.')
+  : tab.name
 
 function handleTabClick(tabId: string) {
   emit('select', tabId)
@@ -107,19 +91,23 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
 </script>
 
 <template>
-  <div class="query-tabs border-b border-border bg-chrome flex items-stretch overflow-x-auto">
+  <div class="query-tabs border-b border-border bg-chrome flex shrink-0 items-stretch">
     <!-- Tabs -->
-    <div class="flex flex-1 min-w-0 items-stretch">
+    <div class="flex flex-1 min-w-0 items-stretch overflow-x-auto">
       <div
         v-for="tab in tabs"
         :key="tab.id"
-        class="tab-item group text-body px-3 border-r border-border flex gap-1 cursor-pointer select-none transition-colors items-center"
+        class="tab-item group text-body px-3 border-r border-border flex shrink-0 gap-1 cursor-pointer select-none transition-colors items-center"
         :class="{
           'bg-background text-foreground font-medium': isActiveTab(tab.id),
           'bg-muted/30 text-muted-foreground hover:bg-background/50 hover:text-foreground': !isActiveTab(tab.id),
           'opacity-60': isOrphanTab(tab),
         }"
+        tabindex="0"
+        :title="[tab.database, tab.schema, tab.name].filter(Boolean).join('.')"
         @click="handleTabClick(tab.id)"
+        @keydown.enter.self="handleTabClick(tab.id)"
+        @keydown.space.self.prevent="handleTabClick(tab.id)"
       >
         <!-- Orphan warning icon -->
         <svg
@@ -140,14 +128,6 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
           <line x1="12" x2="12" y1="9" y2="13" />
           <line x1="12" x2="12.01" y1="17" y2="17" />
         </svg>
-
-        <!-- DB type icon -->
-        <DbTypeIcon
-          v-if="getTabDbType(tab)"
-          :type="getTabDbType(tab)!"
-          :size="14"
-          class="flex-shrink-0"
-        />
 
         <!-- Tab icon: ER diagram icon, table grid icon for table-view tabs, file icon for query tabs -->
         <svg

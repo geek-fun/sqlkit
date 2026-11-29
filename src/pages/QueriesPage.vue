@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import type { StatementToExecute } from '@/composables/useSqlStatements'
+import type { SavedQueryMetadata } from '@/datasources/fileApi'
 import type { TableInfo } from '@/store/databaseStore'
+import type { QueryTab, TableViewSubPage } from '@/store/tabStore'
 import type { ApiResponse } from '@/types/api'
 import { invoke } from '@tauri-apps/api/core'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { isSshTunnelStrippedError, shouldStripSshTunnel } from '@/common'
-import { DataTableView, DbTypeIcon, QueryResultPanel, QueryTabs } from '@/components/database-browser'
+import { DataTableView, QueryResultPanel, QueryTabs } from '@/components/database-browser'
 import ListingTab from '@/components/database-browser/ListingTab.vue'
 import ErDiagramView from '@/components/er-diagram/ErDiagramView.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
-import { ConnectionSelector, CreateDatabaseDialog, CreateObjectDialog, CreateTableDialog, DatabaseSelectorRow, DropDatabaseDialog, SavedQueriesPanel, SchemaTree, SidebarSplitView } from '@/components/sidebar'
+import ConnectionWorkspaceTabs from '@/components/layout/ConnectionWorkspaceTabs.vue'
+import { CreateDatabaseDialog, CreateObjectDialog, CreateTableDialog, DatabaseTreeToolbar, DropDatabaseDialog, SavedQueriesPanel, SchemaTree, SidebarSplitView } from '@/components/sidebar'
 import SQLEditor from '@/components/SQLEditor.vue'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { DestructiveConfirmDialog } from '@/components/ui/destructive-confirm-dialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -40,11 +43,13 @@ const tabStore = useTabStore()
 const entitlementStore = useEntitlementStore()
 const { modifierKey } = usePlatform()
 
-const showResultPanel = ref(false)
+const resultPanels = ref<Record<string, boolean>>({})
 const sidebarWidth = ref(250)
 const isResizingSidebar = ref(false)
-const selectedDatabase = ref<string>('')
-const selectedSchema = ref<string>('')
+const workspaceTabsRef = ref<InstanceType<typeof ConnectionWorkspaceTabs>>()
+const workspacePanel = ref<HTMLElement>()
+const workspaceToClose = ref<string | null>(null)
+const savingWorkspace = ref(false)
 const queryTabsRef = ref<InstanceType<typeof QueryTabs>>()
 const schemaTreeRef = ref<InstanceType<typeof SchemaTree>>()
 const savedQueriesRef = ref<InstanceType<typeof SavedQueriesPanel>>()
@@ -56,11 +61,6 @@ const { formatSql, resolveDialect } = useSqlFormatter()
 const destructiveDialogOpen = ref(false)
 const destructiveAction = ref<{ type: 'drop' | 'truncate', table: TableInfo, connectionId: string, database: string, schema?: string } | null>(null)
 const isDestructiveActionExecuting = ref(false)
-const showOrphanTabDialog = ref(false)
-const orphanTabToHandle = ref<string | null>(null)
-const showExecuteOrphanDialog = ref(false)
-const pendingExecuteSql = ref<string | null>(null)
-
 // ── Database action dialog state ──
 const createDatabaseDialogOpen = ref(false)
 const createSchemaDialogOpen = ref(false)
@@ -68,18 +68,34 @@ const dropDatabaseDialogOpen = ref(false)
 const createTableDialogOpen = ref(false)
 const isDatabaseActionExecuting = ref(false)
 
-// Get active connection ID (can be changed by user)
-const selectedConnectionId = ref<string>('')
-
-const activeConnection = computed(() => {
-  const id = selectedConnectionId.value || connectionStore.activeConnectionId
-  if (id) {
-    return connectionStore.getConnectionById(id)
-  }
-  return null
+const workspaceId = computed(() => tabStore.activeWorkspaceId)
+const getConnectionId = () => workspaceId.value
+const activeConnection = computed(() => workspaceId.value
+  ? connectionStore.getConnectionById(workspaceId.value)
+  : undefined)
+const workspaceConnected = computed(() => Boolean(getActiveConnectionId()))
+const tree = computed(() => workspaceId.value ? databaseStore.workspaceTrees[workspaceId.value] : undefined)
+const selectedDatabase = computed(() => tree.value?.database ?? '')
+const selectedSchema = computed(() => tree.value?.schema ?? '')
+const toggleTreeSearch = () => {
+  if (tree.value)
+    tree.value.searchOpen = !tree.value.searchOpen
+}
+const workspaceTabs = computed(() => tabStore.tabsForWorkspace(workspaceId.value))
+const activeTab = computed(() => workspaceTabs.value.find(tab => tab.id === tabStore.activeTabId))
+const showResultPanel = computed({
+  get: () => {
+    const tab = activeTab.value
+    return tab
+      ? resultPanels.value[tab.id] ?? Boolean(tab.results || tab.error || tab.isExecuting || tab.explainPlan)
+      : false
+  },
+  set: (open: boolean) => {
+    if (activeTab.value)
+      resultPanels.value[activeTab.value.id] = open
+  },
 })
 
-const activeTab = computed(() => tabStore.activeTab)
 const isCqlEditor = computed(() => {
   const connId = activeTab.value?.connectionId
   return isCqlDatabase(connId
@@ -87,12 +103,12 @@ const isCqlEditor = computed(() => {
     : activeConnection.value?.type)
 })
 
-// Single source of truth for the database shown next to a result: the tab's
-// execution database, falling back to the sidebar selection while the tab is
-// still being created/synced.
-const activeDatabase = computed<string | undefined>(() =>
-  activeTab.value?.database || selectedDatabase.value || undefined,
-)
+const activeDatabase = computed(() => activeTab.value?.database
+  || (workspaceId.value
+    ? connectionStore.getCurrentDatabase(workspaceId.value)
+    : '')
+  || undefined)
+const activeSchema = computed(() => activeTab.value?.schema)
 
 const editorContent = computed({
   get: () => activeTab.value?.content || '',
@@ -103,86 +119,123 @@ const editorContent = computed({
   },
 })
 
-onMounted(async () => {
-  const routeConnId = route.query.connectionId as string | undefined
-  const connId = routeConnId || connectionStore.activeConnectionId
+const connectionIds = computed(() => connectionStore.connections.flatMap(connection => connection.id
+  ? [connection.id]
+  : []))
 
-  if (connId) {
-    tabStore.reconcileTabsForConnection(connId)
-    selectedConnectionId.value = connId
+watch([
+  connectionIds,
+  () => connectionStore.hasLoadedConnections,
+], ([ids, loaded]) => {
+  if (loaded)
+    tabStore.restoreWorkspaces(ids)
+}, { immediate: true })
 
-    const isConnected = connectionStore.getConnectionStatus(connId) === ConnectionStatus.CONNECTED
-    if (isConnected) {
-      await databaseStore.fetchDatabases(connId)
-    }
-  }
+watch([
+  () => route.query.connectionId,
+  () => connectionStore.hasLoadedConnections,
+], ([id, loaded]) => {
+  if (route.name === 'queries' && loaded && typeof id === 'string' && connectionStore.getConnectionById(id))
+    tabStore.openWorkspace(id)
+}, { immediate: true })
+
+onMounted(() => {
+  if (!connectionStore.hasLoadedConnections)
+    void connectionStore.fetchConnections()
 })
 
-watch(selectedConnectionId, (newConnId, oldConnId) => {
-  if (!newConnId || newConnId === oldConnId) {
+watch(workspaceId, (id) => {
+  connectionStore.setActiveConnection(id)
+  createDatabaseDialogOpen.value = false
+  createSchemaDialogOpen.value = false
+  createTableDialogOpen.value = false
+  dropDatabaseDialogOpen.value = false
+}, { immediate: true, flush: 'sync' })
+
+const syncWorkspaceRoute = () => {
+  const id = workspaceId.value
+  if ((route.query.connectionId ?? null) !== id) {
+    void router.replace({
+      name: 'queries',
+      query: id
+        ? { connectionId: id }
+        : {},
+    })
+  }
+}
+
+const focusWorkspace = (id: string) => {
+  tabStore.openWorkspace(id)
+  syncWorkspaceRoute()
+}
+
+const reconnectWorkspace = async () => {
+  const id = workspaceId.value
+  if (!id || connectionStore.getConnectionStatus(id) === ConnectionStatus.CONNECTING)
     return
-  }
 
-  selectedDatabase.value = ''
-  selectedSchema.value = ''
-  databaseStore.resetSelection()
-
-  tabStore.reconcileTabsForConnection(newConnId)
-  if (oldConnId) {
-    databaseStore.clearMetadata(oldConnId)
-    getMetadataService().clearColumnCache(oldConnId)
-  }
-}, { flush: 'sync' })
-
-// Async operations after tabs are closed
-watch(selectedConnectionId, async (newConnId, oldConnId) => {
-  if (!newConnId || newConnId === oldConnId) {
-    return
-  }
-
-  const alreadyConnected = connectionStore.getConnectionStatus(newConnId) === ConnectionStatus.CONNECTED
-
-  if (alreadyConnected) {
-    connectionStore.setActiveConnection(newConnId)
-    await databaseStore.fetchDatabases(newConnId)
-    selectedDatabase.value = connectionStore.getCurrentDatabase(newConnId) || ''
-    return
-  }
-
-  const connection = connectionStore.getConnectionById(newConnId)
-  if (shouldStripSshTunnel(connection?.sshTunnel?.enabled, entitlementStore.isLocalUltimate)) {
+  const connection = connectionStore.getConnectionById(id)
+  if (shouldStripSshTunnel(connection?.sshTunnel?.enabled, entitlementStore.isLocalUltimate))
     toast.warning(t('components.connectingModal.sshTunnelSkipped'))
-  }
-
   try {
-    await connectionStore.connect(newConnId)
-    connectionStore.setActiveConnection(newConnId)
-    await databaseStore.fetchDatabases(newConnId)
-    selectedDatabase.value = connectionStore.getCurrentDatabase(newConnId) || ''
+    await connectionStore.connect(id, { activate: false })
   }
   catch (error) {
-    console.error('Failed to connect:', error)
-    if (isSshTunnelStrippedError(error)) {
+    if (isSshTunnelStrippedError(error))
       toast.warning(t('components.connectingModal.sshTunnelStripped'))
+    toast.error(t('pages.queries.workspace.connectFailed', { name: connection?.name ?? id }), {
+      description: String(error),
+    })
+  }
+}
+
+const closeWorkspace = async (id: string) => {
+  tabStore.tabsForWorkspace(id).forEach(tab => delete resultPanels.value[tab.id])
+  tabStore.closeWorkspace(id)
+  delete databaseStore.workspaceTrees[id]
+  workspaceToClose.value = null
+  syncWorkspaceRoute()
+  await nextTick()
+  if (workspaceId.value)
+    workspaceTabsRef.value?.focusActive()
+  else
+    workspacePanel.value?.focus()
+}
+
+const requestWorkspaceClose = (id: string) => {
+  const tabs = tabStore.tabsForWorkspace(id)
+  if (tabs.some(tab => tab.isExecuting || tab.isExplaining)) {
+    toast.info(t('pages.queries.workspace.running'))
+    return
+  }
+  if (tabs.some(tab => tab.hasUnsavedChanges))
+    workspaceToClose.value = id
+  else
+    void closeWorkspace(id)
+}
+
+const saveAndCloseWorkspace = async () => {
+  const id = workspaceToClose.value
+  if (!id || savingWorkspace.value)
+    return
+
+  savingWorkspace.value = true
+  try {
+    const unsaved = tabStore.tabsForWorkspace(id).filter(tab => tab.hasUnsavedChanges)
+    for (const tab of unsaved) {
+      if (!await saveTab(tab))
+        return
     }
+    await closeWorkspace(id)
   }
-})
+  finally {
+    savingWorkspace.value = false
+  }
+}
 
-// Persist the selected database back to the store and sync the active tab
-watch(selectedDatabase, (db) => {
-  const connId = selectedConnectionId.value || connectionStore.activeConnectionId
-  if (connId && db) {
-    connectionStore.setCurrentDatabase(connId, db)
-  }
-  // Keep the active tab's database in sync so queries run against the selected DB
-  if (db && activeTab.value) {
-    activeTab.value.database = db
-  }
-  // Reset schema when database changes
-  selectedSchema.value = ''
-})
-
-const getConnectionId = () => selectedConnectionId.value || connectionStore.activeConnectionId
+const updateTableSubPage = (tabId: string, subPage: TableViewSubPage) => {
+  tabStore.setTableSubPage(tabId, subPage)
+}
 
 const isTableViewConnectionValid = computed(() => {
   if (!activeTab.value?.tableView)
@@ -264,16 +317,7 @@ async function executeQuery(details?: StatementToExecute) {
     return
   }
 
-  // Orphaned tabs point at a connection that is no longer active. Instead of
-  // silently dropping the execution, surface a dialog so the user can rebind
-  // the tab to the current connection, close it, or cancel.
-  if (activeTab.value.orphanFromConnectionId) {
-    pendingExecuteSql.value = sqlToExecute
-    showExecuteOrphanDialog.value = true
-    return
-  }
-
-  const connId = getConnectionId()
+  const connId = getActiveConnectionId()
   if (!connId) {
     toast.warning(t('pages.queries.notifications.selectConnectionFirst'))
     return
@@ -288,7 +332,7 @@ async function handleExplainQuery() {
     return
   if (!activeTab.value.content.trim())
     return
-  const connId = getConnectionId()
+  const connId = getActiveConnectionId()
   if (!connId) {
     toast.warning(t('pages.queries.notifications.selectConnectionFirst'))
     return
@@ -303,7 +347,7 @@ async function handleExplainStatement(details: StatementToExecute) {
   const sql = details.found ? details.sql : activeTab.value.content
   if (!sql.trim())
     return
-  const connId = getConnectionId()
+  const connId = getActiveConnectionId()
   if (!connId) {
     toast.warning(t('pages.queries.notifications.selectConnectionFirst'))
     return
@@ -313,7 +357,7 @@ async function handleExplainStatement(details: StatementToExecute) {
 }
 
 function getActiveDialect(): string | null {
-  const connId = selectedConnectionId.value || connectionStore.activeConnectionId
+  const connId = getConnectionId()
   if (!connId)
     return null
   const conn = connectionStore.getConnectionById(connId)
@@ -332,8 +376,8 @@ const activeMonacoDialect = computed(() => {
 
 const completionContext = computed(() => {
   const connId = activeTab.value?.connectionId || getConnectionId() || undefined
-  const db = activeTab.value?.database || selectedDatabase.value || null
-  const schema = activeTab.value?.schema || selectedSchema.value || null
+  const db = activeDatabase.value ?? null
+  const schema = activeSchema.value ?? null
   // Track async-loaded schema metadata so the provider snapshot rebuilds once
   // databases/schemas/tables arrive (they load after connect, not at mount).
   if (connId) {
@@ -359,30 +403,16 @@ const completionContext = computed(() => {
   }
 })
 
-// Column prefetch covers only the currently selected schema. Schema-qualified
-// refs to other schemas (`FROM public.users` while `dbo` is selected) get no
-// column completion: the provider is synchronous (no per-keystroke backend
-// call), so a cache miss is a silent no-op. Wiring fetchTableColumns() into an
-// async resolve path is the escape hatch for multi-schema databases.
-watch(() => {
-  const connId = getConnectionId()
-  const db = selectedDatabase.value
-  if (!connId || !db)
-    return ''
-  const meta = databaseStore.metadata[connId]
-  if (!meta)
-    return ''
-  const key = selectedSchema.value
-    ? `${db}.${selectedSchema.value}`
-    : db
-  return meta.tables[key]?.map(t => t.name).join(',') ?? ''
-}, (tablesCsv) => {
-  const connId = getConnectionId()
-  const db = selectedDatabase.value
-  if (!connId || !db || !tablesCsv)
+watch(completionContext, ({ connectionId, database, schema }) => {
+  if (!connectionId || !database || !isConnectionActive(connectionId))
     return
-  const tableNames = tablesCsv.split(',').filter(Boolean)
-  void getMetadataService().prefetchColumns(connId, db, selectedSchema.value || undefined, tableNames)
+  const meta = databaseStore.metadata[connectionId]
+  const key = schema
+    ? `${database}.${schema}`
+    : database
+  const tables = meta?.tables[key] ?? []
+  if (tables.length)
+    void getMetadataService().prefetchColumns(connectionId, database, schema ?? undefined, tables.map(table => table.name))
 })
 
 function handleFormatSql(sql?: string): string {
@@ -419,93 +449,17 @@ function handleToolbarFormat() {
 }
 
 function handleNewTab() {
-  const connId = getActiveConnectionId()
-  const db = connId
-    ? (selectedDatabase.value || connectionStore.getCurrentDatabase(connId) || connectionStore.getConnectionById(connId)?.database || undefined)
-    : undefined
-  tabStore.createTab(connId ?? undefined, db)
-}
-
-function handleOpenQueryTab(database: string) {
-  const connId = getActiveConnectionId()
-  if (!connId)
-    return
-  const tab = tabStore.createTab(connId, database)
-  tabStore.setActiveTab(tab.id)
-}
-
-function handleTabSelect(tabId: string) {
-  const tab = tabStore.tabById(tabId)
-  if (tab?.orphanFromConnectionId) {
-    orphanTabToHandle.value = tabId
-    showOrphanTabDialog.value = true
-    return
-  }
-  tabStore.setActiveTab(tabId)
-}
-
-function handleOrphanTabClose() {
-  if (orphanTabToHandle.value) {
-    tabStore.closeTab(orphanTabToHandle.value)
-    orphanTabToHandle.value = null
-  }
-  showOrphanTabDialog.value = false
-}
-
-function handleOrphanTabAcknowledge() {
-  if (orphanTabToHandle.value) {
-    tabStore.setActiveTab(orphanTabToHandle.value)
-    orphanTabToHandle.value = null
-  }
-  showOrphanTabDialog.value = false
-}
-
-const activeConnectionForOrphan = computed(() => {
   const connId = getConnectionId()
-  if (!connId)
-    return null
-  return connectionStore.getConnectionById(connId)
-})
-
-const orphanConnectionPair = computed<{ from: string, to: string }>(() => {
-  const fromId = activeTab.value?.orphanFromConnectionId
-  const fromName = fromId
-    ? (connectionStore.getConnectionById(fromId)?.name ?? fromId)
+  const database = connId
+    ? connectionStore.getCurrentDatabase(connId)
     : ''
-  return {
-    from: fromName,
-    to: activeConnectionForOrphan.value?.name ?? '',
-  }
-})
-
-function handleExecuteOrphanRebind() {
-  const tab = activeTab.value
-  const connId = getConnectionId()
-  const sql = pendingExecuteSql.value
-  if (!tab || !connId || !sql) {
-    showExecuteOrphanDialog.value = false
-    pendingExecuteSql.value = null
-    return
-  }
-  tabStore.reattachTab(tab.id, connId, selectedDatabase.value || connectionStore.getCurrentDatabase(connId) || undefined)
-  showExecuteOrphanDialog.value = false
-  pendingExecuteSql.value = null
-  showResultPanel.value = true
-  void tabStore.executeQuery(tab.id, sql)
+  tabStore.createTab(connId ?? undefined, database || undefined)
 }
 
-function handleExecuteOrphanClose() {
-  const tab = activeTab.value
-  if (tab) {
-    tabStore.closeTab(tab.id)
-  }
-  showExecuteOrphanDialog.value = false
-  pendingExecuteSql.value = null
-}
-
-function handleExecuteOrphanCancel() {
-  showExecuteOrphanDialog.value = false
-  pendingExecuteSql.value = null
+function handleOpenQueryTab(database: string, schema?: string) {
+  const connId = getActiveConnectionId()
+  if (connId)
+    tabStore.createTab(connId, database, schema)
 }
 
 function handleTabClose(tabId: string) {
@@ -518,7 +472,7 @@ function handleTabCloseForce(tabId: string) {
 
 function handleGlobalKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key === 'w') {
-    const tab = tabStore.activeTab
+    const tab = activeTab.value
     if (tab) {
       e.preventDefault()
       e.stopPropagation()
@@ -620,7 +574,6 @@ function handleViewStructure(table: TableInfo, database: string, schema?: string
   const connId = getActiveConnectionId()
   if (!connId)
     return
-  ensureDatabaseContext(connId, database)
   tabStore.openTableViewTab(connId, database, table.name, schema, 'schema')
 }
 
@@ -706,6 +659,7 @@ async function handleDestructiveConfirm() {
     const response = await invoke<ApiResponse<unknown>>('execute_query', {
       connectionId: connId,
       sql,
+      database: cql ? undefined : action.database,
     })
     if (!isApiSuccess(response))
       throw new Error(response.error.message)
@@ -715,7 +669,8 @@ async function handleDestructiveConfirm() {
     toast.success(t('pages.queries.notifications.tableActionSuccess', { action: actionLabel, table: action.table.name }))
     destructiveDialogOpen.value = false
     destructiveAction.value = null
-    schemaTreeRef.value?.refresh()
+    if (connId === workspaceId.value)
+      schemaTreeRef.value?.refresh()
   }
   catch (err) {
     toast.error(t('pages.queries.notifications.tableActionFailed', {
@@ -730,34 +685,11 @@ async function handleDestructiveConfirm() {
   }
 }
 
-// Execute USE database to set the backend connection's database context.
-// The Rust get_table_data MySQL branch ignores query.database, requiring
-// the connection to already have a database selected.
-function ensureDatabaseContext(connId: string, database: string) {
-  const type = connectionStore.getConnectionById(connId)?.type
-  if (isCqlDatabase(type))
-    return
-  const escapedDb = database.replace(/`/g, '``')
-  invoke('execute_query', { connectionId: connId, sql: `USE \`${escapedDb}\`` }).catch(() => {
-    // Best-effort: some databases don't support USE (e.g. SQLite)
-  })
-}
-
 function handleSelectTable(table: TableInfo, database: string, schema?: string) {
   const connId = getActiveConnectionId()
   if (!connId)
     return
-  ensureDatabaseContext(connId, database)
   tabStore.openTableViewTab(connId, database, table.name, schema)
-}
-
-function handleOpenListingTab(type: string, database: string, schema?: string) {
-  if (type !== 'VIEW' && type !== 'PROCEDURE' && type !== 'FUNCTION')
-    return
-  const connId = getActiveConnectionId()
-  if (!connId)
-    return
-  tabStore.openListingTab(connId, database, type, schema)
 }
 
 async function handleOpenDdlTab(name: string, type: string, database: string, schema?: string) {
@@ -810,29 +742,48 @@ async function handleRefreshListingTab() {
   }
 }
 
-async function handleOpenSavedQuery(filePath: string) {
+const openingQueries = new Set<string>()
+
+async function handleOpenSavedQuery(filePath: string, metadata: SavedQueryMetadata | null) {
+  const attachedId = metadata?.connectionId
+  if (attachedId && !connectionStore.getConnectionById(attachedId)) {
+    toast.info(t('pages.queries.workspace.connectionMissing', { name: metadata?.connectionName ?? attachedId }))
+    return
+  }
+  const connectionId = attachedId ?? getConnectionId()
   const existingTab = tabStore.tabByFilePath(filePath)
   if (existingTab) {
+    const destination = attachedId || existingTab.connectionId || connectionId
+    if (destination && (existingTab.connectionId !== destination || existingTab.orphanFromConnectionId)) {
+      if (existingTab.isExecuting || existingTab.isExplaining) {
+        toast.info(t('pages.queries.workspace.running'))
+        return
+      }
+      tabStore.attachQueryTab(existingTab.id, destination, connectionStore.getCurrentDatabase(destination) || undefined)
+    }
+    if (destination)
+      focusWorkspace(destination)
     tabStore.setActiveTab(existingTab.id)
     return
   }
+  if (openingQueries.has(filePath))
+    return
 
-  const connId = getActiveConnectionId()
-  const db = connId
-    ? (selectedDatabase.value || connectionStore.getCurrentDatabase(connId) || connectionStore.getConnectionById(connId)?.database || undefined)
-    : undefined
-
-  const tab = tabStore.createTab(connId ?? undefined, db)
-
+  openingQueries.add(filePath)
   try {
     const result = await loadQueryFile(filePath)
-    if (result.success && result.content) {
-      tabStore.updateTabContent(tab.id, result.content)
-      tabStore.markTabSaved(tab.id, filePath)
-    }
-    else {
+    if (!result.success) {
       toast.error(t('pages.queries.notifications.loadFailed'), { description: result.message })
+      return
     }
+    if (connectionId)
+      focusWorkspace(connectionId)
+    const database = connectionId
+      ? connectionStore.getCurrentDatabase(connectionId)
+      : ''
+    const tab = tabStore.createTab(connectionId ?? undefined, database || undefined)
+    tabStore.updateTabContent(tab.id, result.content ?? '')
+    tabStore.markTabSaved(tab.id, filePath)
   }
   catch (error) {
     toast.error(t('pages.queries.notifications.loadFailed'), {
@@ -840,6 +791,9 @@ async function handleOpenSavedQuery(filePath: string) {
         ? error.message
         : String(error),
     })
+  }
+  finally {
+    openingQueries.delete(filePath)
   }
 }
 
@@ -851,9 +805,8 @@ function sanitizeFileName(name: string): string {
     .slice(0, 30) || 'query'
 }
 
-async function saveMetadataEntry(filePath: string) {
+async function saveMetadataEntry(filePath: string, connId: string | undefined) {
   const now = Math.floor(Date.now() / 1000)
-  const connId = getConnectionId()
   const conn = connId
     ? connectionStore.getConnectionById(connId)
     : undefined
@@ -870,33 +823,33 @@ async function saveMetadataEntry(filePath: string) {
   }
 }
 
-async function handleSaveQuery() {
-  if (!activeTab.value || !activeTab.value.content.trim()) {
-    return
-  }
-
-  const connectionName = activeConnection.value?.name || 'query'
-  const tabName = activeTab.value.name || 'query'
-  const defaultFileName = activeTab.value.filePath
-    ? undefined
-    : `${sanitizeFileName(connectionName)}-${sanitizeFileName(tabName)}.sql`
-
+async function saveTab(tab: QueryTab, download = false) {
+  const connectionName = (tab.connectionId && connectionStore.getConnectionById(tab.connectionId)?.name) || 'query'
+  const filename = `${sanitizeFileName(connectionName)}-${sanitizeFileName(tab.name || 'query')}.sql`
+  const content = tab.content
   try {
-    const result = await saveQueryFile(
-      activeTab.value.content,
-      activeTab.value.filePath,
-      defaultFileName,
-    )
-
-    if (result.success && result.file_path) {
-      tabStore.markTabSaved(activeTab.value.id, result.file_path)
-      await saveMetadataEntry(result.file_path)
-      toast.success(t('pages.queries.notifications.querySaved'), { description: result.file_path })
-      savedQueriesRef.value?.refresh()
-    }
-    else {
+    const result = download
+      ? await saveQueryFileAs(content, filename)
+      : await saveQueryFile(content, tab.filePath, tab.filePath
+          ? undefined
+          : filename.replace(/\.sql$/, `-${tab.id}.sql`))
+    if (!result)
+      return false
+    if (!result.success || !result.file_path) {
       toast.error(t('pages.queries.notifications.saveFailed'), { description: result.message })
+      return false
     }
+    const current = tabStore.tabById(tab.id)
+    if (current) {
+      tabStore.markTabSaved(tab.id, result.file_path)
+      current.hasUnsavedChanges = current.content !== content
+    }
+    await saveMetadataEntry(result.file_path, tab.orphanFromConnectionId ?? tab.connectionId)
+    toast.success(t('pages.queries.notifications.querySaved'), { description: result.file_path })
+    void savedQueriesRef.value?.refresh()
+    return current
+      ? !current.hasUnsavedChanges
+      : true
   }
   catch (error) {
     toast.error(t('pages.queries.notifications.saveFailed'), {
@@ -904,43 +857,18 @@ async function handleSaveQuery() {
         ? error.message
         : String(error),
     })
+    return false
   }
 }
 
-async function handleDownloadQuery() {
-  if (!activeTab.value || !activeTab.value.content.trim()) {
-    return
-  }
+function handleSaveQuery() {
+  if (activeTab.value?.content.trim())
+    void saveTab(activeTab.value)
+}
 
-  const connectionName = activeConnection.value?.name || 'query'
-  const tabName = activeTab.value.name || 'query'
-  const defaultFileName = `${sanitizeFileName(connectionName)}-${sanitizeFileName(tabName)}.sql`
-
-  try {
-    const result = await saveQueryFileAs(
-      activeTab.value.content,
-      defaultFileName,
-    )
-    if (!result) {
-      return
-    }
-    if (result.success && result.file_path) {
-      tabStore.markTabSaved(activeTab.value.id, result.file_path)
-      await saveMetadataEntry(result.file_path)
-      toast.success(t('pages.queries.notifications.querySaved'), { description: result.file_path })
-      savedQueriesRef.value?.refresh()
-    }
-    else {
-      toast.error(t('pages.queries.notifications.loadFailed'), { description: result.message })
-    }
-  }
-  catch (error) {
-    toast.error(t('pages.queries.notifications.loadFailed'), {
-      description: error instanceof Error
-        ? error.message
-        : String(error),
-    })
-  }
+function handleDownloadQuery() {
+  if (activeTab.value?.content.trim())
+    void saveTab(activeTab.value, true)
 }
 
 function handleDatabaseRefresh() {
@@ -951,7 +879,7 @@ function handleDatabaseAction(kind: string) {
   switch (kind) {
     case 'createScript':
       if (selectedDatabase.value)
-        handleOpenQueryTab(selectedDatabase.value)
+        handleOpenQueryTab(selectedDatabase.value, selectedSchema.value || undefined)
       break
     case 'newDatabase':
       createDatabaseDialogOpen.value = true
@@ -1077,7 +1005,6 @@ async function handleCreateDatabase(name: string, options: { charset?: string, c
       name,
     }))
     createDatabaseDialogOpen.value = false
-    // Refresh database list without switching to Mode A
     await databaseStore.fetchDatabases(connId)
   }
   catch (err) {
@@ -1092,13 +1019,15 @@ async function handleCreateDatabase(name: string, options: { charset?: string, c
 
 async function handleCreateSchema(name: string) {
   const connId = getActiveConnectionId()
-  if (!connId)
+  const database = selectedDatabase.value
+  if (!connId || !database)
     return
   isDatabaseActionExecuting.value = true
   try {
     const result: ApiResponse<unknown> = await invoke('execute_query', {
       connectionId: connId,
       sql: `CREATE SCHEMA ${name}`,
+      database,
     })
     if (!isApiSuccess(result))
       throw new Error(result.error?.message || 'Unknown error')
@@ -1107,7 +1036,8 @@ async function handleCreateSchema(name: string) {
       name,
     }))
     createSchemaDialogOpen.value = false
-    schemaTreeRef.value?.refresh()
+    if (connId === workspaceId.value)
+      schemaTreeRef.value?.refresh()
   }
   catch (err) {
     toast.error(t('sidebar.databases.actions.createObject.error', {
@@ -1186,7 +1116,12 @@ async function handleDropDatabase() {
       throw new Error(result.error?.message || 'Unknown error')
     toast.success(t('sidebar.databases.actions.dropDatabase.success', { name: dbName }))
     dropDatabaseDialogOpen.value = false
-    selectedDatabase.value = ''
+    const connectionTree = databaseStore.workspaceTrees[connId]
+    if (connectionTree?.database === dbName) {
+      connectionTree.database = ''
+      connectionTree.schema = ''
+      connectionTree.expandedDatabases = connectionTree.expandedDatabases.filter(name => name !== dbName)
+    }
     // Refresh database list after dropping
     await databaseStore.fetchDatabases(connId)
   }
@@ -1302,21 +1237,37 @@ function closeResultPanel() {
 
 <template>
   <AppLayout>
-    <div class="flex flex-col h-full">
+    <template v-if="tabStore.workspaceIds?.length" #header>
+      <ConnectionWorkspaceTabs
+        ref="workspaceTabsRef"
+        :ids="tabStore.workspaceIds"
+        :active-id="workspaceId"
+        @select="focusWorkspace"
+        @close="requestWorkspaceClose"
+      />
+    </template>
+
+    <div
+      id="query-workspace"
+      ref="workspacePanel"
+      class="flex flex-col h-full"
+      tabindex="-1"
+      :role="workspaceId ? 'tabpanel' : undefined"
+      :aria-labelledby="workspaceId ? `connection-workspace-${workspaceId}` : undefined"
+    >
       <div class="flex flex-1 overflow-hidden">
         <!-- Sidebar -->
         <div
-          class="border-r bg-chrome flex flex-col"
+          class="border-r bg-chrome flex shrink-0 flex-col"
           :style="{ width: `${sidebarWidth}px` }"
         >
-          <!-- Connection selector with status indicator -->
-          <ConnectionSelector v-model="selectedConnectionId" />
-
-          <!-- Database selector row with refresh + action menu -->
-          <DatabaseSelectorRow
-            v-model="selectedDatabase"
-            :connection-id="getActiveConnectionId()"
-            :loading="databaseStore.loading"
+          <DatabaseTreeToolbar
+            v-if="workspaceConnected"
+            :connection-id="workspaceId"
+            :database="selectedDatabase"
+            :loading="schemaTreeRef?.loading"
+            :search-open="tree?.searchOpen ?? false"
+            @search="toggleTreeSearch"
             @refresh="handleDatabaseRefresh"
             @action="handleDatabaseAction"
           />
@@ -1328,10 +1279,10 @@ function closeResultPanel() {
           >
             <template #top>
               <SchemaTree
+                v-if="workspaceId"
+                :key="workspaceId"
                 ref="schemaTreeRef"
-                v-model:selected-database="selectedDatabase"
-                v-model:selected-schema="selectedSchema"
-                :connection-id="getActiveConnectionId()"
+                :connection-id="workspaceId"
                 @select-table="handleSelectTable"
                 @create-script="handleCreateScript"
                 @select-top-n="handleSelectTopN"
@@ -1340,15 +1291,28 @@ function closeResultPanel() {
                 @show-er-diagram="handleShowErDiagram"
                 @drop-table="handleDropTable"
                 @truncate-table="handleTruncateTable"
-                @open-listing-tab="handleOpenListingTab"
                 @open-ddl-tab="handleOpenDdlTab"
                 @open-query-tab="handleOpenQueryTab"
               />
+              <div v-if="workspaceId && !workspaceConnected" class="p-3 flex flex-col gap-2 items-start">
+                <p class="text-body text-muted-foreground" role="status">
+                  {{ t(connectionStore.getConnectionStatus(workspaceId) === ConnectionStatus.CONNECTING ? 'sidebar.connection.connecting' : 'sidebar.connection.disconnected') }}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="connectionStore.getConnectionStatus(workspaceId) === ConnectionStatus.CONNECTING"
+                  @click="reconnectWorkspace"
+                >
+                  {{ t('pages.queries.workspace.reconnect') }}
+                </Button>
+              </div>
             </template>
             <template #bottom>
               <SavedQueriesPanel
                 ref="savedQueriesRef"
                 v-model:collapsed="savedQueriesCollapsed"
+                :connection-id="workspaceId"
                 @open="handleOpenSavedQuery"
                 @new-query="handleNewTab"
               />
@@ -1367,10 +1331,9 @@ function closeResultPanel() {
           <!-- Tabs -->
           <QueryTabs
             ref="queryTabsRef"
-            :tabs="tabStore.tabs"
-            :active-tab-id="tabStore.activeTabId"
-            :active-connection-id="getConnectionId() || undefined"
-            @select="handleTabSelect"
+            :tabs="workspaceTabs"
+            :active-tab-id="activeTab?.id ?? null"
+            @select="tabStore.setActiveTab"
             @close="handleTabClose"
             @close-force="handleTabCloseForce"
             @new="handleNewTab"
@@ -1386,6 +1349,7 @@ function closeResultPanel() {
             :table-name="activeTab.tableView.tableName"
             :initial-sub-page="activeTab.tableView.subPage ?? 'data'"
             class="flex-1"
+            @update:sub-page="(page) => activeTab && updateTableSubPage(activeTab.id, page)"
           />
 
           <!-- Invalid table-view state (no active connection) -->
@@ -1397,9 +1361,6 @@ function closeResultPanel() {
               <span class="i-carbon-warning mx-auto mb-2 h-8 w-8 block" />
               <p class="text-sm">
                 {{ t('pages.queries.status.connectionLost') }}
-              </p>
-              <p class="text-xs mt-1">
-                {{ t('pages.queries.status.reconnecting') }}
               </p>
             </div>
           </div>
@@ -1433,7 +1394,7 @@ function closeResultPanel() {
           <!-- Query editor area (shown for normal query tabs) -->
           <template v-else>
             <!-- Query actions -->
-            <div class="text-xs text-muted-foreground px-2 border-b border-border bg-chrome flex shrink-0 gap-0.5 h-9 items-center">
+            <div v-if="activeTab" class="text-xs text-muted-foreground px-2 border-b border-border bg-chrome flex shrink-0 gap-0.5 min-h-9 items-center">
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger as-child>
@@ -1441,7 +1402,7 @@ function closeResultPanel() {
                       variant="ghost"
                       size="icon"
                       class="text-emerald-600 h-7 w-7 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-40 dark:hover:bg-emerald-500/20"
-                      :disabled="!activeTab"
+                      :disabled="!activeTab || !workspaceConnected"
                       :aria-label="t('pages.queries.editor.execute')"
                       @click="executeQuery"
                     >
@@ -1461,7 +1422,7 @@ function closeResultPanel() {
                       variant="ghost"
                       size="icon"
                       class="text-violet-600 h-7 w-7 dark:text-violet-400 hover:bg-violet-500/10 disabled:opacity-40 dark:hover:bg-violet-500/20"
-                      :disabled="!activeTab || activeTab.orphanFromConnectionId || activeTab.isExplaining"
+                      :disabled="!activeTab || !workspaceConnected || activeTab.orphanFromConnectionId || activeTab.isExplaining"
                       :aria-label="t('pages.queries.editor.explain')"
                       @click="handleExplainQuery"
                     >
@@ -1520,9 +1481,10 @@ function closeResultPanel() {
               </TooltipProvider>
 
               <!-- Status info -->
-              <div v-if="activeTab" class="text-xs text-muted-foreground flex gap-2 items-center">
-                <span v-if="activeConnection" class="font-medium">{{ activeConnection.name }}</span>
-                <span v-if="activeDatabase">/ {{ activeDatabase }}</span>
+              <div class="text-xs text-muted-foreground py-1 flex flex-wrap gap-x-2 min-w-0 items-center justify-end">
+                <span v-if="activeConnection" class="font-medium break-all">{{ activeConnection.name }}</span>
+                <span v-if="activeDatabase" class="break-all">/ {{ activeDatabase }}</span>
+                <span v-if="activeSchema" class="text-muted-foreground break-all" :title="t('pages.queries.workspace.completionSchema')">· {{ activeSchema }}</span>
               </div>
             </div>
 
@@ -1530,6 +1492,7 @@ function closeResultPanel() {
             <div class="flex-1 overflow-hidden">
               <SQLEditor
                 v-if="activeTab"
+                :key="activeTab.id"
                 v-model="editorContent"
                 height="100%"
                 :dialect="activeMonacoDialect"
@@ -1549,27 +1512,6 @@ function closeResultPanel() {
               />
               <div v-else class="flex h-full items-center justify-center">
                 <div class="px-6 text-center max-w-md">
-                  <!-- Connection info card when connected -->
-                  <div v-if="activeConnection && getConnectionId()" class="mb-6 p-6 rounded-lg bg-muted/50">
-                    <div class="mb-4 flex gap-3 items-center justify-center">
-                      <DbTypeIcon
-                        v-if="activeConnection.type"
-                        :type="activeConnection.type"
-                        :size="20"
-                      />
-                      <span class="text-lg font-semibold">{{ activeConnection.name }}</span>
-                    </div>
-                    <div class="text-sm text-muted-foreground space-y-1">
-                      <p>{{ activeConnection.host }}:{{ activeConnection.port }}</p>
-                      <p v-if="activeConnection.username">
-                        {{ t('pages.queries.landing.connectedAs') }}: {{ activeConnection.username }}
-                      </p>
-                      <p v-if="selectedDatabase">
-                        {{ t('pages.queries.landing.currentDatabase') }}: {{ selectedDatabase }}
-                      </p>
-                    </div>
-                  </div>
-
                   <!-- Welcome message -->
                   <span class="i-carbon-document text-muted-foreground mx-auto mb-4 h-12 w-12 block" />
                   <p class="text-muted-foreground mb-4">
@@ -1631,53 +1573,23 @@ function closeResultPanel() {
       @update:open="(v) => { if (!v) destructiveAction = null }"
     />
 
-    <!-- Orphan Tab Warning Dialog -->
-    <AlertDialog v-model:open="showOrphanTabDialog">
+    <AlertDialog :open="Boolean(workspaceToClose)" @update:open="(open) => { if (!open && !savingWorkspace) workspaceToClose = null }">
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{{ t('pages.queries.orphanDialog.title') }}</AlertDialogTitle>
+          <AlertDialogTitle>{{ t('pages.queries.workspace.unsavedTitle') }}</AlertDialogTitle>
           <AlertDialogDescription>
-            {{ t('pages.queries.orphanDialog.message') }}
+            {{ t('pages.queries.workspace.unsavedMessage', { name: workspaceToClose && connectionStore.getConnectionById(workspaceToClose)?.name }) }}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel @click="handleOrphanTabAcknowledge">
-            {{ t('pages.queries.orphanDialog.acknowledge') }}
+          <AlertDialogCancel :disabled="savingWorkspace">
+            {{ t('common.buttons.cancel') }}
           </AlertDialogCancel>
-          <AlertDialogAction @click="handleOrphanTabClose">
-            {{ t('pages.queries.orphanDialog.close') }}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-
-    <!-- Execute Orphaned Tab Dialog -->
-    <AlertDialog v-model:open="showExecuteOrphanDialog">
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{{ t('pages.queries.executeOrphanDialog.title') }}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {{ t('pages.queries.executeOrphanDialog.message', {
-              from: orphanConnectionPair.from,
-              to: orphanConnectionPair.to,
-            }) }}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel @click="handleExecuteOrphanCancel">
-            {{ t('pages.queries.executeOrphanDialog.cancel') }}
-          </AlertDialogCancel>
-          <Button
-            variant="outline"
-            @click="handleExecuteOrphanClose"
-          >
-            {{ t('pages.queries.executeOrphanDialog.close') }}
+          <Button variant="outline" :disabled="savingWorkspace" @click="workspaceToClose && closeWorkspace(workspaceToClose)">
+            {{ t('pages.queries.workspace.discard') }}
           </Button>
-          <Button
-            :disabled="!activeConnectionForOrphan"
-            @click="handleExecuteOrphanRebind"
-          >
-            {{ t('pages.queries.executeOrphanDialog.rebindAndExecute') }}
+          <Button :disabled="savingWorkspace" @click="saveAndCloseWorkspace">
+            {{ t('pages.queries.workspace.saveAll') }}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
