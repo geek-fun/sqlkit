@@ -115,7 +115,10 @@ async function handleRerun(entry: HistoryEntry) {
   const createdTab = tabStore.tabs.find(t => t.id === tab.id)
   if (createdTab)
     createdTab.hasUnsavedChanges = false
-  await router.push('/queries')
+  await router.push({
+    name: 'queries',
+    query: { connectionId },
+  })
 }
 
 function handleDelete(id: string) {

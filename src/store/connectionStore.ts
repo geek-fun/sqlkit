@@ -450,6 +450,7 @@ export type ServerConnection = {
 type ConnectionStoreState = {
   connections: ServerConnection[]
   activeConnectionId: string | null
+  hasLoadedConnections: boolean
   connectionStatus: Record<string, ConnectionStatus>
   currentDatabases: Record<string, string>
 }
@@ -625,6 +626,7 @@ export const useConnectionStore = defineStore('connectionStore', {
   state: (): ConnectionStoreState => ({
     connections: [],
     activeConnectionId: null,
+    hasLoadedConnections: false,
     connectionStatus: {},
     currentDatabases: {},
   }),
@@ -708,10 +710,10 @@ export const useConnectionStore = defineStore('connectionStore', {
             serverVersion: prev?.serverVersion,
           }
         })
+        this.hasLoadedConnections = true
       }
       catch (error) {
         console.error('Failed to fetch connections:', error)
-        this.connections = []
       }
     },
 
@@ -859,7 +861,7 @@ export const useConnectionStore = defineStore('connectionStore', {
       }
     },
 
-    async connect(connectionId: string) {
+    async connect(connectionId: string, { activate = true } = {}) {
       const connection = this.getConnectionById(connectionId)
       if (!connection) {
         throw new Error(`Connection not found: ${connectionId}`)
@@ -908,7 +910,8 @@ export const useConnectionStore = defineStore('connectionStore', {
         connection.isConnected = true
         connection.lastUsed = new Date()
         this.connectionStatus[connectionId] = ConnectionStatus.CONNECTED
-        this.activeConnectionId = connectionId
+        if (activate)
+          this.activeConnectionId = connectionId
         const resolvedDb = result.current_database || resolveDatabase(connection.type, connection.database)
         if (resolvedDb) {
           this.currentDatabases[connectionId] = resolvedDb

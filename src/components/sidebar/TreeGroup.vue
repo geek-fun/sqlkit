@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 type Props = {
   label: string
@@ -7,22 +7,25 @@ type Props = {
   iconColor: string
   count?: number
   defaultOpen?: boolean
+  open?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   count: undefined,
   defaultOpen: false,
+  open: undefined,
 })
 
 const emit = defineEmits<{
   (e: 'toggle', open: boolean): void
 }>()
 
-const open = ref(props.defaultOpen ?? false)
+const internalOpen = ref(props.defaultOpen)
+const open = computed(() => props.open ?? internalOpen.value)
 
 function toggle() {
-  open.value = !open.value
-  emit('toggle', open.value)
+  internalOpen.value = !open.value
+  emit('toggle', internalOpen.value)
 }
 </script>
 
@@ -30,6 +33,7 @@ function toggle() {
   <div>
     <button
       class="text-xs text-muted-foreground font-medium px-2 py-1 rounded-none flex gap-1.5 w-full cursor-pointer items-center hover:bg-accent/40"
+      :aria-expanded="open"
       @click="toggle"
     >
       <span

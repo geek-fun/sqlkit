@@ -13,13 +13,14 @@ import SavedQueryItem from './SavedQueryItem.vue'
 
 type Props = {
   collapsed: boolean
+  connectionId: string | null
 }
 
 const props = defineProps<Props>()
 
 const emit = defineEmits<{
   (e: 'update:collapsed', value: boolean): void
-  (e: 'open', filePath: string): void
+  (e: 'open', filePath: string, metadata: SavedQueryMetadata | null): void
   (e: 'newQuery'): void
 }>()
 
@@ -42,10 +43,14 @@ const isCollapsed = computed({
   set: (val: boolean) => emit('update:collapsed', val),
 })
 
+const matchesConnection = (file: SavedQueryInfo) =>
+  props.connectionId !== null && metadataMap.value[file.file_path]?.connectionId === props.connectionId
+
+const modifiedAt = (file: SavedQueryInfo) => metadataMap.value[file.file_path]?.modifiedAt ?? file.modified_at
+
 const sortedFiles = computed(() =>
-  files.value
-    .filter(f => metadataMap.value[f.file_path])
-    .sort((a, b) => (metadataMap.value[b.file_path]?.modifiedAt ?? 0) - (metadataMap.value[a.file_path]?.modifiedAt ?? 0)),
+  [...files.value].sort((a, b) => Number(matchesConnection(b)) - Number(matchesConnection(a))
+    || modifiedAt(b) - modifiedAt(a)),
 )
 
 async function fetchFiles() {
@@ -100,7 +105,7 @@ onMounted(() => {
 function handleItemAction(query: SavedQueryInfo, kind: string) {
   switch (kind) {
     case 'open':
-      emit('open', query.file_path)
+      emit('open', query.file_path, getMetadata(query.file_path))
       break
     case 'rename':
       renameTarget.value = query
@@ -224,15 +229,11 @@ defineExpose({ refresh: fetchFiles })
   <div class="flex flex-col h-full">
     <!-- Header -->
     <div class="px-2 py-1.5 border-b flex shrink-0 gap-2 items-center">
-      <span
-        class="i-carbon-chevron-right shrink-0 h-3 w-3 cursor-pointer transition-transform"
-        :class="{ 'rotate-90': !isCollapsed }"
-        @click="toggleExpand"
-      />
-      <span class="i-carbon-document-blank text-muted-foreground shrink-0 h-3.5 w-3.5" />
-      <span class="text-xs text-muted-foreground font-semibold flex-1 cursor-pointer truncate uppercase" @click="toggleExpand">
-        {{ t('sidebar.savedQueries.header') }}
-      </span>
+      <button type="button" class="text-xs text-muted-foreground font-semibold text-left flex flex-1 gap-2 min-w-0 cursor-pointer uppercase items-center" :aria-expanded="!isCollapsed" @click="toggleExpand">
+        <span class="i-carbon-chevron-right shrink-0 h-3 w-3 transition-transform" :class="{ 'rotate-90': !isCollapsed }" />
+        <span class="i-carbon-document-blank shrink-0 h-3.5 w-3.5" />
+        <span class="truncate">{{ t('sidebar.savedQueries.header') }}</span>
+      </button>
       <span v-if="files.length > 0" class="text-xs text-muted-foreground px-1.5 py-0.5 rounded bg-muted">
         {{ files.length }}
       </span>

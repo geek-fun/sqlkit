@@ -1,0 +1,280 @@
+import type { ServerConfig } from '../../src/datasources'
+import { expect, test } from './fixtures/app'
+
+const demoConnection = (id: string, name: string, db_type: string, database: string, port: number): ServerConfig => ({
+  id,
+  name,
+  db_type,
+  database,
+  port,
+  host: 'database.invalid',
+  username: 'tester',
+})
+
+const warehouse = demoConnection('warehouse', 'Local Warehouse', 'MySQL', 'inventory', 3306)
+const ledger = demoConnection('ledger', 'Staging Ledger', 'PostgreSQL', 'accounting', 5432)
+const tableByDatabase: Record<string, string> = {
+  inventory: 'orders',
+  archive: 'archived_orders',
+  accounting: 'payments',
+}
+const files = [
+  {
+    file_name: 'balances.sql',
+    file_path: '/queries/balances.sql',
+    folder: 'queries',
+    modified_at: 30,
+    size_bytes: 20,
+  },
+  {
+    file_name: 'scratch.sql',
+    file_path: '/queries/scratch.sql',
+    folder: 'queries',
+    modified_at: 20,
+    size_bytes: 20,
+  },
+  {
+    file_name: 'inventory.sql',
+    file_path: '/queries/inventory.sql',
+    folder: 'queries',
+    modified_at: 10,
+    size_bytes: 20,
+  },
+]
+
+test.beforeEach(({ tauri }) => {
+  tauri.handle('list_connections', () => [warehouse, ledger])
+  tauri.handle('list_ssh_profiles', () => [])
+  tauri.handle('connect_server', ({ config }) => {
+    const { database } = config as ServerConfig
+    return { is_connected: true, current_database: database }
+  })
+  tauri.handle('list_databases', ({ connectionId }) => {
+    const databases = connectionId === warehouse.id
+      ? ['inventory', 'archive']
+      : ['accounting']
+    return databases.map(name => ({ name, is_system: false }))
+  })
+  tauri.handle('list_schemas', ({ connectionId }) => connectionId === ledger.id
+    ? ['public']
+    : [])
+  tauri.handle('list_tables', ({ database }) => [
+    { name: tableByDatabase[String(database)], table_type: 'TABLE' },
+  ])
+  tauri.handle('list_columns', () => [
+    {
+      name: 'id',
+      data_type: 'int',
+      nullable: false,
+      is_primary_key: true,
+    },
+  ])
+  tauri.handle('get_table_count', () => 20)
+  tauri.handle('get_table_data', ({ connectionId, query }) => {
+    expect(connectionId).toBe(warehouse.id)
+    expect(query).toMatchObject({ database: 'inventory', table: 'orders' })
+    return {
+      columns: ['id', 'sku', 'quantity'],
+      columnTypes: ['int', 'varchar', 'int'],
+      rows: Array.from({ length: 20 }, (_, index) => ({ id: index + 1, sku: `ITEM-${1000 + index}`, quantity: (index * 7) % 53 })),
+    }
+  })
+  tauri.handle('list_saved_queries', () => files)
+  tauri.handle('read_saved_queries_metadata', () => ({
+    queries: {
+      '/queries/balances.sql': {
+        connectionId: ledger.id,
+        connectionName: ledger.name,
+        modifiedAt: 30,
+        createdAt: 30,
+      },
+      '/queries/inventory.sql': {
+        connectionId: warehouse.id,
+        connectionName: warehouse.name,
+        modifiedAt: 10,
+        createdAt: 10,
+      },
+    },
+  }))
+  tauri.handle('load_query_file', ({ filePath }) => ({
+    success: true,
+    content: filePath === '/queries/balances.sql'
+      ? 'SELECT 10 AS balance;'
+      : 'SELECT 1;',
+  }))
+})
+
+test('restores each tree, active child tab, and table view when switching connections', async ({ page, tauri }) => {
+  const attempts: string[] = []
+  tauri.handle('connect_server', ({ config }) => {
+    const { id, database } = config as ServerConfig
+    attempts.push(id!)
+    return { is_connected: true, current_database: database }
+  })
+
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  const warehouseTab = page.getByRole('tab', { name: warehouse.name })
+  const ledgerTab = page.getByRole('tab', { name: ledger.name })
+  await expect(warehouseTab).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText('All Databases', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Select connection', exact: true })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'orders', exact: true }).dblclick()
+  await expect(page.getByRole('button', { name: 'Data', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Schema', exact: true }).click()
+  await page.getByRole('button', { name: 'archive', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'archived_orders', exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Connections', exact: true }).click()
+  await page.getByRole('heading', { name: ledger.name }).dblclick()
+  await expect(ledgerTab).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: 'payments', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'orders', exact: true })).toHaveCount(0)
+  await expect(page.locator('.query-tabs').getByText('orders', { exact: true })).toHaveCount(0)
+
+  await ledgerTab.press('ArrowLeft')
+  await expect(warehouseTab).toBeFocused()
+  await expect(page.getByRole('button', { name: 'archive', exact: true })).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('button', { name: 'Schema', exact: true })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByRole('button', { name: 'Connections', exact: true }).click()
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  await expect(warehouseTab).toHaveCount(1)
+  await expect(warehouseTab).toHaveAttribute('aria-selected', 'true')
+  expect(attempts).toEqual([warehouse.id, ledger.id])
+
+  await page.getByRole('button', { name: `Close ${warehouse.name}` }).click()
+  await expect(warehouseTab).toHaveCount(0)
+  await expect(ledgerTab).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('button', { name: 'Connections', exact: true }).click()
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  await expect(warehouseTab).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: 'Schema', exact: true })).toHaveCount(0)
+  expect(attempts).toEqual([warehouse.id, ledger.id])
+})
+
+test('prioritizes attached scripts, keeps execution scoped, and protects unsaved workspace tabs', async ({ page, tauri }) => {
+  const executed: Record<string, unknown>[] = []
+  tauri.handle('execute_query', (args) => {
+    executed.push(args)
+    return {
+      status: 'success',
+      data: {
+        columns: ['id'],
+        columnTypes: ['int'],
+        rows: [
+          { id: 1 },
+        ],
+      },
+    }
+  })
+  tauri.handle('analyze_sql_editability_command', () => ({ editable: false }))
+  const saves: Record<string, unknown>[] = []
+  tauri.handle('save_query_file', (args) => {
+    saves.push(args)
+    return { success: true, file_path: '/queries/new-draft.sql' }
+  })
+  const metadataWrites: Record<string, unknown>[] = []
+  tauri.handle('save_query_metadata', (args) => {
+    metadataWrites.push(args)
+    return null
+  })
+
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  await page.getByRole('button', { name: 'Saved Queries', exact: true }).click()
+  await expect(page.locator('[title$=".sql"]')).toHaveText(['inventory.sql', 'balances.sql', 'scratch.sql'])
+
+  await page.getByRole('button', { name: 'Database actions · archive' }).focus()
+  await page.getByRole('button', { name: 'Database actions · archive' }).click()
+  await page.getByRole('menuitem', { name: 'New Query', exact: true }).click()
+  const editor = page.locator('.sql-editor-container')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.insertText('SELECT 1 AS id;')
+  await page.getByRole('button', { name: 'inventory', exact: true }).click()
+  await expect(page.getByText('/ archive', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Execute', exact: true }).click()
+  await expect.poll(() => executed).toEqual([
+    { connectionId: warehouse.id, database: 'archive', sql: 'SELECT 1 AS id;' },
+  ])
+  await expect(page.locator('.query-result-panel').getByText('1', { exact: true }).first()).toBeVisible()
+
+  await page.getByText('balances.sql', { exact: true }).dblclick()
+  const ledgerTab = page.getByRole('tab', { name: ledger.name })
+  await expect(ledgerTab).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.locator('.view-line')).toHaveText('SELECT 10 AS balance;')
+  await expect(page.getByRole('button', { name: 'Reconnect', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Execute', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: 'Reconnect', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'payments', exact: true })).toBeVisible()
+  await expect(page.locator('[title$=".sql"]').first()).toHaveText('balances.sql')
+
+  const closeWarehouse = page.getByRole('button', { name: `Close ${warehouse.name}` })
+  const closeDialog = page.getByRole('alertdialog')
+  await closeWarehouse.focus()
+  await closeWarehouse.click()
+  await expect(closeDialog).toContainText(warehouse.name)
+  await closeDialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(page.getByRole('tab', { name: warehouse.name })).toHaveCount(1)
+  await closeWarehouse.focus()
+  await closeWarehouse.click()
+  await closeDialog.getByRole('button', { name: 'Save All and Close' }).click()
+  await expect(page.getByRole('tab', { name: warehouse.name })).toHaveCount(0)
+  await expect(ledgerTab).toHaveAttribute('aria-selected', 'true')
+  expect(saves).toHaveLength(1)
+  expect(saves[0]).toMatchObject({ content: 'SELECT 1 AS id;' })
+  expect(metadataWrites[0]).toMatchObject({
+    metadata: { connectionId: warehouse.id },
+  })
+
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.insertText(' -- draft')
+  await page.getByRole('button', { name: `Close ${ledger.name}` }).click()
+  await closeDialog.getByRole('button', { name: 'Discard and Close' }).click()
+  await expect(ledgerTab).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Saved Queries', exact: true })).toBeVisible()
+  expect(saves).toHaveLength(1)
+})
+
+test('fits the table tools beside the view switches when there is room', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1600, height: 920 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  await page.getByRole('button', { name: 'orders', exact: true }).dblclick()
+  await page.getByRole('button', { name: 'Connections', exact: true }).click()
+  await page.getByRole('heading', { name: ledger.name }).dblclick()
+  await page.getByRole('tab', { name: warehouse.name }).click()
+  await expect(page.getByText('ITEM-1000')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'AI Assistant' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tasks', exact: true })).toBeVisible()
+
+  const view = page.getByRole('button', { name: 'Data', exact: true })
+  const filters = page.getByRole('button', { name: 'Apply Filters', exact: true })
+  const verticalGap = async () => Math.abs((await view.boundingBox())!.y - (await filters.boundingBox())!.y)
+  await expect.poll(verticalGap).toBeLessThan(10)
+  await page.screenshot({
+    path: testInfo.outputPath('wide-dark.png'),
+  })
+
+  await page.setViewportSize({ width: 880, height: 720 })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect.poll(verticalGap).toBeGreaterThan(20)
+  await expect(filters).toBeInViewport()
+  await page.locator('.query-tabs .tab-item').evaluate(async (tab) => {
+    await Promise.all(tab.getAnimations().map(animation => animation.finished))
+  })
+  await page.screenshot({
+    path: testInfo.outputPath('narrow-light.png'),
+  })
+
+  await page.setViewportSize({ width: 450, height: 720 })
+  await page.getByRole('button', { name: 'Connections', exact: true }).click()
+  await page.getByRole('heading', { name: ledger.name }).dblclick()
+  const selectedConnection = page.getByRole('tab', { name: ledger.name })
+  await expect(selectedConnection).toHaveAttribute('aria-selected', 'true')
+  await expect(selectedConnection).toBeInViewport({ ratio: 1 })
+})

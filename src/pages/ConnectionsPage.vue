@@ -256,42 +256,32 @@ function openProfileEdit(profile: SshProfile) {
   sshProfileDialogRef.value?.show(profile)
 }
 
+const pendingOpens = new Set<string>()
+
 async function handleConnect(connection: ServerConnection) {
   connectError.value = null
-  if (!connection.id) {
+  const id = connection.id
+  if (!id || pendingOpens.has(id)) {
     return
   }
 
-  const status = connectionStore.getConnectionStatus(connection.id)
-
+  const status = connectionStore.getConnectionStatus(id)
   if (status === ConnectionStatus.CONNECTED) {
-    // Already connected — primary action opens the connection in the editor.
-    router.push({
+    await router.push({
       name: 'queries',
-      query: { connectionId: connection.id },
+      query: { connectionId: id },
     })
-  }
-  else {
-    await establishConnection(connection, true)
-  }
-}
-
-async function handleDoubleClick(connection: ServerConnection) {
-  connectError.value = null
-  if (!connection.id) {
     return
   }
+  if (status === ConnectionStatus.CONNECTING)
+    return
 
-  const status = connectionStore.getConnectionStatus(connection.id)
-
-  if (status === ConnectionStatus.CONNECTED) {
-    router.push({
-      name: 'queries',
-      query: { connectionId: connection.id },
-    })
-  }
-  else {
+  pendingOpens.add(id)
+  try {
     await establishConnection(connection, true)
+  }
+  finally {
+    pendingOpens.delete(id)
   }
 }
 
@@ -589,7 +579,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
             :connection="connection"
             :connection-status="getConnectionStatus(connection.id)"
             @connect="handleConnect"
-            @dblclick="handleDoubleClick"
+            @dblclick="handleConnect"
             @edit="handleEditConnection"
             @delete="handleDeleteConnection"
             @duplicate="handleDuplicateConnection"

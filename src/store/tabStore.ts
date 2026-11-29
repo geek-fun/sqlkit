@@ -42,7 +42,7 @@ export type QueryTab = {
   id: string
   name: string
   content: string
-  /** Connection this tab originated from. Used to detect stale tabs across connection switches. */
+  /** Saved connection that owns this tab. */
   connectionId?: string
   database?: string
   schema?: string
@@ -70,6 +70,9 @@ export type QueryTab = {
 type TabStoreState = {
   tabs: QueryTab[]
   activeTabId: string | null
+  workspaceIds: string[] | null
+  recentWorkspaces: string[]
+  workspaceTabs: Record<string, string>
 }
 
 const generateId = (): string => crypto.randomUUID()
@@ -78,9 +81,17 @@ export const useTabStore = defineStore('tabs', {
   state: (): TabStoreState => ({
     tabs: [],
     activeTabId: null,
+    workspaceIds: null,
+    recentWorkspaces: [],
+    workspaceTabs: {},
   }),
 
   getters: {
+    activeWorkspaceId: state => state.recentWorkspaces[0] ?? null,
+
+    tabsForWorkspace: state => (connectionId: string | null): QueryTab[] =>
+      state.tabs.filter(tab => (tab.connectionId ?? null) === connectionId),
+
     activeTab: (state): QueryTab | undefined =>
       state.tabs.find(t => t.id === state.activeTabId),
 
@@ -93,16 +104,73 @@ export const useTabStore = defineStore('tabs', {
     unsavedTabs: (state): QueryTab[] =>
       state.tabs.filter(t => t.hasUnsavedChanges),
 
-    orphanTabs: (state): QueryTab[] =>
-      state.tabs.filter(t => t.orphanFromConnectionId),
-
-    isOrphanTab: state => (id: string): boolean =>
-      state.tabs.find(t => t.id === id)?.orphanFromConnectionId !== undefined,
-
     tabCount: (state): number => state.tabs.length,
   },
 
   actions: {
+    restoreWorkspaces(connectionIds: string[]) {
+      const known = new Set(connectionIds)
+      const workspaceIds = this.workspaceIds ?? [
+        ...new Set(this.tabs.flatMap((tab) => {
+          const id = tab.connectionId ?? tab.orphanFromConnectionId
+          return id && known.has(id)
+            ? [id]
+            : []
+        })),
+      ]
+      const active = this.activeTab
+      this.tabs = this.tabs.map((tab) => {
+        const id = tab.connectionId ?? tab.orphanFromConnectionId
+        if (!id || (known.has(id) && !tab.orphanFromConnectionId))
+          return tab
+        return known.has(id)
+          ? { ...tab, connectionId: id, orphanFromConnectionId: undefined }
+          : { ...tab, connectionId: undefined, orphanFromConnectionId: id }
+      })
+      this.workspaceIds = workspaceIds.filter(id => known.has(id))
+      const open = new Set(this.workspaceIds)
+      if (active && !this.workspaceTabs[active.connectionId ?? ''])
+        this.workspaceTabs[active.connectionId ?? ''] = active.id
+      const migratedWorkspace = active?.connectionId && open.has(active.connectionId)
+        ? active.connectionId
+        : this.workspaceIds[0]
+      const selected = this.recentWorkspaces.find(id => open.has(id)) ?? migratedWorkspace
+      this.recentWorkspaces = this.recentWorkspaces.filter(id => open.has(id))
+      this.selectWorkspace(selected ?? null)
+    },
+
+    openWorkspace(connectionId: string) {
+      const ids = this.workspaceIds ?? []
+      if (!ids.includes(connectionId))
+        this.workspaceIds = [...ids, connectionId]
+      this.selectWorkspace(connectionId)
+    },
+
+    selectWorkspace(connectionId: string | null) {
+      if (connectionId) {
+        this.recentWorkspaces = [
+          connectionId,
+          ...this.recentWorkspaces.filter(id => id !== connectionId),
+        ]
+      }
+      else {
+        this.recentWorkspaces = []
+      }
+      const tabs = this.tabsForWorkspace(connectionId)
+      const previous = this.workspaceTabs[connectionId ?? '']
+      this.activeTabId = tabs.find(tab => tab.id === previous)?.id ?? tabs[0]?.id ?? null
+    },
+
+    closeWorkspace(connectionId: string) {
+      const wasActive = this.activeWorkspaceId === connectionId
+      this.workspaceIds = this.workspaceIds?.filter(id => id !== connectionId) ?? []
+      this.recentWorkspaces = this.recentWorkspaces.filter(id => id !== connectionId)
+      delete this.workspaceTabs[connectionId]
+      this.tabs = this.tabs.filter(tab => tab.connectionId !== connectionId)
+      if (wasActive)
+        this.selectWorkspace(this.activeWorkspaceId ?? this.workspaceIds[0] ?? null)
+    },
+
     createTab(connectionId?: string, database?: string, schema?: string): QueryTab {
       const tab: QueryTab = {
         id: generateId(),
@@ -115,7 +183,7 @@ export const useTabStore = defineStore('tabs', {
         hasUnsavedChanges: false,
       }
       this.tabs = [...this.tabs, tab]
-      this.activeTabId = tab.id
+      this.setActiveTab(tab.id)
       return tab
     },
 
@@ -136,7 +204,7 @@ export const useTabStore = defineStore('tabs', {
       )
       if (existing) {
         existing.tableView = { ...existing.tableView!, subPage }
-        this.activeTabId = existing.id
+        this.setActiveTab(existing.id)
         return existing
       }
 
@@ -152,7 +220,7 @@ export const useTabStore = defineStore('tabs', {
         tableView: { tableName, database, schema, subPage },
       }
       this.tabs = [...this.tabs, tab]
-      this.activeTabId = tab.id
+      this.setActiveTab(tab.id)
       return tab
     },
 
@@ -171,7 +239,7 @@ export const useTabStore = defineStore('tabs', {
         erDiagram: { database, schema },
       }
       this.tabs = [...this.tabs, tab]
-      this.activeTabId = tab.id
+      this.setActiveTab(tab.id)
       return tab
     },
 
@@ -185,7 +253,7 @@ export const useTabStore = defineStore('tabs', {
           && !t.orphanFromConnectionId,
       )
       if (existing) {
-        this.activeTabId = existing.id
+        this.setActiveTab(existing.id)
         return existing
       }
 
@@ -209,7 +277,7 @@ export const useTabStore = defineStore('tabs', {
         listingTab: { type, database, schema },
       }
       this.tabs = [...this.tabs, tab]
-      this.activeTabId = tab.id
+      this.setActiveTab(tab.id)
       return tab
     },
 
@@ -218,13 +286,22 @@ export const useTabStore = defineStore('tabs', {
       if (index === -1)
         return
 
+      const connectionId = this.tabs[index].connectionId ?? null
+      const workspaceTabs = this.tabsForWorkspace(connectionId)
+      const workspaceIndex = workspaceTabs.findIndex(tab => tab.id === tabId)
+      const next = workspaceTabs[workspaceIndex - 1] ?? workspaceTabs[workspaceIndex + 1]
       this.tabs = [
         ...this.tabs.slice(0, index),
         ...this.tabs.slice(index + 1),
       ]
 
+      if (this.workspaceTabs[connectionId ?? ''] === tabId)
+        delete this.workspaceTabs[connectionId ?? '']
       if (this.activeTabId === tabId) {
-        this.activeTabId = this.tabs[Math.max(0, index - 1)]?.id ?? null
+        if (next)
+          this.setActiveTab(next.id)
+        else
+          this.activeTabId = null
       }
     },
 
@@ -238,92 +315,6 @@ export const useTabStore = defineStore('tabs', {
       this.tabs = remaining
       if (this.activeTabId && !remaining.some(t => t.id === this.activeTabId)) {
         this.activeTabId = remaining[0]?.id ?? null
-      }
-    },
-
-    closeNonOrphanTabs() {
-      this.tabs = this.tabs.filter(t => t.orphanFromConnectionId)
-      if (this.activeTabId && !this.tabs.some(t => t.id === this.activeTabId)) {
-        const orphanTab = this.tabs.find(t => t.orphanFromConnectionId)
-        this.activeTabId = orphanTab?.id ?? null
-      }
-    },
-
-    reconcileTabsForConnection(currentConnectionId: string) {
-      const isStale = (t: QueryTab) =>
-        !t.orphanFromConnectionId
-        && t.connectionId !== currentConnectionId
-
-      const staleTableViewIds = this.tabs
-        .filter(t => isStale(t) && t.tableView)
-        .map(t => t.id)
-
-      const staleSavedQueryIds = this.tabs
-        .filter(t => isStale(t) && !t.tableView && !t.hasUnsavedChanges)
-        .map(t => t.id)
-
-      const staleUnsavedQueryTabs = this.tabs.filter(
-        t => isStale(t) && !t.tableView && t.hasUnsavedChanges,
-      )
-
-      const toCloseIds = new Set([
-        ...staleTableViewIds,
-        ...staleSavedQueryIds,
-      ])
-
-      const orphanedIds = new Set(staleUnsavedQueryTabs.map(t => t.id))
-
-      this.tabs = this.tabs
-        .filter(t => !toCloseIds.has(t.id))
-        .map(t =>
-          orphanedIds.has(t.id)
-            ? { ...t, orphanFromConnectionId: t.connectionId ?? 'unknown' }
-            : t,
-        )
-
-      if (this.activeTabId && !this.tabs.some(t => t.id === this.activeTabId)) {
-        const nonOrphanTab = this.tabs.find(t => !t.orphanFromConnectionId)
-        const orphanTab = this.tabs.find(t => t.orphanFromConnectionId)
-        this.activeTabId = nonOrphanTab?.id ?? orphanTab?.id ?? null
-      }
-    },
-
-    transitionTabsForConnection(oldConnectionId: string) {
-      const tableViewTabIds = this.tabs
-        .filter(t => t.tableView && !t.orphanFromConnectionId)
-        .map(t => t.id)
-
-      const savedQueryTabIds = this.tabs
-        .filter(t => !t.tableView && !t.hasUnsavedChanges && !t.orphanFromConnectionId)
-        .map(t => t.id)
-
-      const unsavedQueryTabs = this.tabs.filter(
-        t => !t.tableView && t.hasUnsavedChanges && !t.orphanFromConnectionId,
-      )
-
-      const toCloseIds = new Set([
-        ...tableViewTabIds,
-        ...savedQueryTabIds,
-      ])
-
-      this.tabs = this.tabs.filter(t => !toCloseIds.has(t.id))
-
-      unsavedQueryTabs.forEach((tab) => {
-        const index = this.tabs.findIndex(t => t.id === tab.id)
-        if (index !== -1) {
-          const orphanedTab = { ...tab, orphanFromConnectionId: oldConnectionId }
-          this.tabs = [
-            ...this.tabs.slice(0, index),
-            orphanedTab,
-            ...this.tabs.slice(index + 1),
-          ]
-        }
-      })
-
-      if (this.activeTabId && !this.tabs.some(t => t.id === this.activeTabId)) {
-        const nonOrphanTab = this.tabs.find(t => !t.orphanFromConnectionId)
-        const orphanTab = this.tabs.find(t => t.orphanFromConnectionId)
-        this.activeTabId = nonOrphanTab?.id ?? orphanTab?.id ?? null
       }
     },
 
@@ -501,24 +492,34 @@ export const useTabStore = defineStore('tabs', {
     },
 
     setActiveTab(tabId: string) {
-      if (this.tabs.some(t => t.id === tabId)) {
+      const tab = this.tabById(tabId)
+      if (tab) {
         this.activeTabId = tabId
+        this.workspaceTabs[tab.connectionId ?? ''] = tabId
       }
     },
 
-    /**
-     * Rebind an orphaned tab to a connection so its SQL can execute again.
-     * Clears the orphan marker and points the tab at the given connection.
-     */
-    reattachTab(tabId: string, connectionId: string, database?: string) {
-      const tab = this.tabs.find(t => t.id === tabId)
+    setTableSubPage(tabId: string, subPage: TableViewSubPage) {
+      const tab = this.tabById(tabId)
+      if (tab?.tableView)
+        tab.tableView.subPage = subPage
+    },
+
+    attachQueryTab(tabId: string, connectionId: string, database?: string) {
+      const tab = this.tabById(tabId)
       if (!tab)
         return
+
+      const previous = tab.connectionId ?? ''
+      if (this.workspaceTabs[previous] === tabId)
+        delete this.workspaceTabs[previous]
       tab.connectionId = connectionId
+      tab.database = database
+      tab.schema = undefined
       tab.orphanFromConnectionId = undefined
-      if (database !== undefined) {
-        tab.database = database
-      }
+      this.clearResults(tabId)
+      this.clearExplain(tabId)
+      tab.lastExecutedSql = undefined
     },
 
     markTabSaved(tabId: string, filePath?: string) {
@@ -527,7 +528,7 @@ export const useTabStore = defineStore('tabs', {
         tab.hasUnsavedChanges = false
         if (filePath) {
           tab.filePath = filePath
-          const fileName = filePath.split('/').pop() || filePath
+          const fileName = filePath.split(/[\\/]/).pop() || filePath
           tab.name = fileName
         }
       }
@@ -544,20 +545,31 @@ export const useTabStore = defineStore('tabs', {
   },
 
   persist: {
-    pick: ['tabs', 'activeTabId'],
+    pick: [
+      'tabs',
+      'activeTabId',
+      'workspaceIds',
+      'recentWorkspaces',
+      'workspaceTabs',
+    ],
     serializer: {
-      serialize: (data: any) => {
-        if (data.tabs) {
-          data.tabs = data.tabs.map((t: any) => ({
-            ...t,
-            explainPlan: undefined,
-            explainError: undefined,
-            isExplaining: false,
-          }))
+      serialize: (data: Partial<TabStoreState>) => JSON.stringify({
+        ...data,
+        tabs: data.tabs?.map(tab => ({
+          ...tab,
+          isExecuting: false,
+          explainPlan: undefined,
+          explainError: undefined,
+          isExplaining: false,
+        })),
+      }),
+      deserialize: (text: string) => {
+        const data = JSON.parse(text) as Partial<TabStoreState>
+        return {
+          ...data,
+          tabs: data.tabs?.map(tab => ({ ...tab, isExecuting: false })),
         }
-        return JSON.stringify(data)
       },
-      deserialize: (data: string) => JSON.parse(data),
     },
   },
 })
