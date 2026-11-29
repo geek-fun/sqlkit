@@ -52,7 +52,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <aside class="border-r bg-chrome flex flex-shrink-0 flex-col h-full w-14 z-50">
+  <aside class="border-r bg-chrome flex flex-shrink-0 flex-col h-full w-[var(--app-nav-rail-width)] z-50">
     <!-- User identity (was the logo; the app mark moved to the title bar) -->
     <div class="border-b flex h-12 items-center justify-center">
       <UserMenu />

@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { usePlatform } from '@/composables/usePlatform'
-import { shouldReserveMacTrafficLightInset, useWindowControls } from '@/composables/useWindowControls'
 import { useTransferStore } from '@/store/transferStore'
 import WindowControls from './WindowControls.vue'
 
 defineProps<{
   hideAiButton?: boolean
+  workspaceHeader?: boolean
+  isMac: boolean
+  reserveTrafficLights: boolean
 }>()
 
 const emit = defineEmits<{
@@ -19,30 +19,25 @@ const emit = defineEmits<{
 
 const transferStore = useTransferStore()
 const { taskCount } = storeToRefs(transferStore)
-
-const windowControls = useWindowControls()
-const { isMac, platformReady } = usePlatform()
-
-const trafficLightInset = computed(() => {
-  if (!platformReady.value)
-    return '78px'
-  return shouldReserveMacTrafficLightInset(isMac.value, windowControls.isFullscreen.value, true)
-    ? '78px'
-    : '0px'
-})
 </script>
 
 <template>
-  <div
-    class="border-b bg-chrome flex shrink-0 gap-1 h-10 items-center overflow-hidden"
-    :style="{ paddingLeft: trafficLightInset }"
+  <header
+    class="flex shrink-0 gap-1 h-10 items-center overflow-hidden"
+    :style="{ paddingLeft: !workspaceHeader && reserveTrafficLights ? '78px' : undefined }"
     :class="[
       isMac ? '' : 'flex-row-reverse',
+      workspaceHeader ? 'bg-background' : 'border-b bg-chrome',
     ]"
     data-tauri-drag-region
   >
     <WindowControls class="shrink-0" />
-    <div class="px-2 flex flex-1 h-full min-w-0 items-center">
+    <div class="pr-2 flex flex-1 h-full min-w-0 items-center" :class="{ 'pl-2': !workspaceHeader }">
+      <div
+        v-if="workspaceHeader"
+        class="border-r bg-chrome shrink-0 h-full w-[var(--app-nav-rail-width)]"
+        data-tauri-drag-region
+      />
       <div class="flex h-full min-w-0 items-center">
         <slot>
           <span class="text-xs text-muted-foreground font-semibold select-none" data-tauri-drag-region>SqlKit</span>
@@ -77,5 +72,5 @@ const trafficLightInset = computed(() => {
         </TooltipProvider>
       </div>
     </div>
-  </div>
+  </header>
 </template>

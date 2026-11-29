@@ -1236,7 +1236,7 @@ function closeResultPanel() {
 </script>
 
 <template>
-  <AppLayout>
+  <AppLayout workspace-header>
     <template v-if="tabStore.workspaceIds?.length" #header>
       <ConnectionWorkspaceTabs
         ref="workspaceTabsRef"

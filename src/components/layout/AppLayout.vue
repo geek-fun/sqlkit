@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { openUpgradeDialog } from '@/components/upgrade'
+import { usePlatform } from '@/composables/usePlatform'
+import { shouldReserveMacTrafficLightInset, useWindowControls } from '@/composables/useWindowControls'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import AiAssistantSidebar from './AiAssistantSidebar.vue'
 import AppHeader from './AppHeader.vue'
@@ -9,11 +11,18 @@ import TaskSidebar from './TaskSidebar.vue'
 
 const props = defineProps<{
   hideAiButton?: boolean
+  workspaceHeader?: boolean
 }>()
 
 type SidePanel = 'none' | 'ai' | 'tasks'
 
 const sidePanel = ref<SidePanel>('none')
+const { isMac, platformReady } = usePlatform()
+const { isFullscreen } = useWindowControls()
+const reserveTrafficLights = computed(() =>
+  !platformReady.value || shouldReserveMacTrafficLightInset(isMac.value, isFullscreen.value),
+)
+const navRailWidth = computed(() => reserveTrafficLights.value ? '80px' : '3.5rem')
 
 const entitlementStore = useEntitlementStore()
 
@@ -35,9 +44,12 @@ function toggleTaskManager() {
 </script>
 
 <template>
-  <div class="flex flex-col h-screen overflow-hidden">
+  <div class="flex flex-col h-screen overflow-hidden" :style="{ '--app-nav-rail-width': navRailWidth }">
     <AppHeader
       :hide-ai-button="props.hideAiButton ?? false"
+      :workspace-header="props.workspaceHeader"
+      :is-mac="isMac"
+      :reserve-traffic-lights="reserveTrafficLights"
       @toggle-ai="toggleAi"
       @toggle-task-manager="toggleTaskManager"
     >

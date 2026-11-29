@@ -243,7 +243,7 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
   expect(saves).toHaveLength(1)
 })
 
-test('fits the table tools beside the view switches when there is room', async ({ page }, testInfo) => {
+test('joins the connection tab to the workspace and adapts the table toolbar', async ({ page, tauri }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 920 })
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/connections')
@@ -259,6 +259,29 @@ test('fits the table tools beside the view switches when there is room', async (
   await expect(page.getByRole('button', { name: 'AI Assistant' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tasks', exact: true })).toBeVisible()
 
+  const navRail = page.getByRole('complementary')
+  const workspaceTab = page.getByRole('tab', { name: warehouse.name }).locator('..')
+  const workspacePanel = page.getByRole('tabpanel')
+  const queryTabs = page.locator('.query-tabs')
+
+  const expectWorkspaceAlignment = async () => {
+    const [navBounds, tabBounds, panelBounds] = await Promise.all([
+      navRail.boundingBox(),
+      workspaceTab.boundingBox(),
+      workspacePanel.boundingBox(),
+    ])
+    expect(tabBounds!.x).toBeCloseTo(navBounds!.x + navBounds!.width)
+    expect(tabBounds!.y + tabBounds!.height).toBeCloseTo(panelBounds!.y)
+    await expect(page.getByRole('banner')).toHaveCSS('border-bottom-width', '0px')
+    await expect(workspaceTab).toHaveCSS('border-bottom-width', '0px')
+    const workspaceColor = await queryTabs.evaluate(tabs => getComputedStyle(tabs).backgroundColor)
+    await expect(workspaceTab).toHaveCSS('background-color', workspaceColor)
+  }
+
+  const macControls = await page.evaluate(() => navigator.platform.startsWith('Mac'))
+  await expect(navRail).toHaveCSS('width', macControls ? '80px' : '56px')
+  await expectWorkspaceAlignment()
+
   const view = page.getByRole('button', { name: 'Data', exact: true })
   const filters = page.getByRole('button', { name: 'Apply Filters', exact: true })
   const verticalGap = async () => Math.abs((await view.boundingBox())!.y - (await filters.boundingBox())!.y)
@@ -271,6 +294,7 @@ test('fits the table tools beside the view switches when there is room', async (
   await page.emulateMedia({ colorScheme: 'light' })
   await expect.poll(verticalGap).toBeGreaterThan(20)
   await expect(filters).toBeInViewport()
+  await expectWorkspaceAlignment()
   await page.locator('.query-tabs .tab-item').evaluate(async (tab) => {
     await Promise.all(tab.getAnimations().map(animation => animation.finished))
   })
@@ -283,6 +307,11 @@ test('fits the table tools beside the view switches when there is room', async (
   await page.getByRole('heading', { name: ledger.name }).dblclick()
   const selectedConnection = page.getByRole('tab', { name: ledger.name })
   await expect(selectedConnection).toHaveAttribute('aria-selected', 'true')
+  await expect(selectedConnection).toBeInViewport({ ratio: 1 })
+
+  tauri.handle('plugin:window|is_fullscreen', () => true)
+  await page.reload()
+  await expect(navRail).toHaveCSS('width', '56px')
   await expect(selectedConnection).toBeInViewport({ ratio: 1 })
 })
 

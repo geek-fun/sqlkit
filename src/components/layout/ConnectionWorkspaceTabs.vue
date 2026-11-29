@@ -148,10 +148,10 @@ defineExpose({ focusActive })
           v-for="({ id, connection, connected, statusLabel }, index) in connections"
           :key="id"
           role="presentation"
-          class="group border rounded-lg flex shrink-0 h-8 max-w-52 items-center"
+          class="group flex shrink-0 max-w-52 items-center"
           :class="{
-            'text-foreground border-primary bg-background': activeId === id,
-            'text-muted-foreground hover:bg-accent hover:text-foreground': activeId !== id,
+            'text-foreground pb-1 border-t border-x border-primary rounded-t-lg bg-chrome self-end h-9': activeId === id,
+            'text-muted-foreground border rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
             'border-transparent bg-secondary': activeId !== id && connected,
             'border-input': activeId !== id && !connected,
             'border-dashed': !connected,
