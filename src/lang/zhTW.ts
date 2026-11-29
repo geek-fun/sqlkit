@@ -928,6 +928,8 @@ export const zhTW = {
     queries: {
       workspace: {
         tabs: '連線工作區',
+        scrollLeft: '向左捲動連線分頁',
+        scrollRight: '向右捲動連線分頁',
         databases: '資料庫',
         close: '關閉 {name}',
         reconnect: '重新連線',

@@ -929,6 +929,8 @@ export const ptBR = {
     queries: {
       workspace: {
         tabs: 'Áreas de trabalho de conexões',
+        scrollLeft: 'Rolar abas de conexão para a esquerda',
+        scrollRight: 'Rolar abas de conexão para a direita',
         databases: 'Bancos de dados',
         close: 'Fechar {name}',
         reconnect: 'Reconectar',

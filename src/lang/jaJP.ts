@@ -928,6 +928,8 @@ export const jaJP = {
     queries: {
       workspace: {
         tabs: '接続ワークスペース',
+        scrollLeft: '接続タブを左にスクロール',
+        scrollRight: '接続タブを右にスクロール',
         databases: 'データベース',
         close: '{name} を閉じる',
         reconnect: '再接続',
