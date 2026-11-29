@@ -239,6 +239,7 @@ Interactive components must cover default, hover, focus-visible, active / select
 
 - Navigation is neutral by default. An active entry may use a neutral background and blue icon without an additional solid blue block. Provide `aria-current` or equivalent semantics.
 - Keep query tabs compact. Distinguish the active tab with background / weight, and unsaved changes with a small marker and accessible explanation. Do not tint the whole tab as a warning.
+- Round the title-bar connection tabs to distinguish them from the table and editor tabs. Connected workspaces use vendor colors. Use a grayscale logo and a dashed outline for offline workspaces, and a blue outline for selection. Give each tab a status tooltip and accessible description.
 - Close buttons must appear on hover or keyboard focus. Explain the consequences of closing unsaved work; visual simplification must not remove the save path.
 - Always make the current connection, database / schema, and execution target identifiable. Supplement production-environment risks with text / icons rather than relying on remembered connection colors.
 
