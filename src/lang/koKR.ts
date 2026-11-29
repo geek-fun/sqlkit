@@ -929,6 +929,8 @@ export const koKR = {
     queries: {
       workspace: {
         tabs: '연결 작업 공간',
+        scrollLeft: '연결 탭을 왼쪽으로 스크롤',
+        scrollRight: '연결 탭을 오른쪽으로 스크롤',
         databases: '데이터베이스',
         close: '{name} 닫기',
         reconnect: '다시 연결',

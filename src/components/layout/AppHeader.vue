@@ -41,37 +41,41 @@ const trafficLightInset = computed(() => {
     ]"
     data-tauri-drag-region
   >
-    <WindowControls />
-    <div class="px-2 flex flex-1 h-full w-0 items-center">
-      <slot>
-        <span class="text-xs text-muted-foreground font-semibold select-none" data-tauri-drag-region>SqlKit</span>
-      </slot>
+    <WindowControls class="shrink-0" />
+    <div class="px-2 flex flex-1 h-full min-w-0 items-center">
+      <div class="flex h-full min-w-0 items-center">
+        <slot>
+          <span class="text-xs text-muted-foreground font-semibold select-none" data-tauri-drag-region>SqlKit</span>
+        </slot>
+      </div>
       <div class="flex-1 h-full min-w-8" data-tauri-drag-region />
-      <TooltipProvider>
-        <Tooltip v-if="!hideAiButton">
-          <TooltipTrigger as-child>
-            <Button variant="ghost" size="icon" class="shrink-0 h-8 w-8" :aria-label="$t('aside.aiAssistant')" @click="emit('toggleAi')">
-              <span class="i-carbon-chat-bot h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{{ $t('aside.aiAssistant') }}</TooltipContent>
-        </Tooltip>
+      <div class="flex shrink-0 items-center">
+        <TooltipProvider>
+          <Tooltip v-if="!hideAiButton">
+            <TooltipTrigger as-child>
+              <Button variant="ghost" size="icon" class="shrink-0 h-8 w-8" :aria-label="$t('aside.aiAssistant')" @click="emit('toggleAi')">
+                <span class="i-carbon-chat-bot h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{{ $t('aside.aiAssistant') }}</TooltipContent>
+          </Tooltip>
 
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <Button variant="ghost" size="icon" class="shrink-0 h-8 w-8 relative" :aria-label="$t('transfer.tasks.title')" @click="emit('toggleTaskManager')">
-              <span class="i-carbon-list-boxes h-4 w-4" />
-              <span
-                v-if="taskCount > 0"
-                class="text-caption text-foreground font-medium px-1 border border-border rounded-full bg-secondary flex h-4 min-w-4 items-center justify-center absolute -right-0.5 -top-0.5"
-              >
-                {{ taskCount > 9 ? '9+' : taskCount }}
-              </span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{{ $t('transfer.tasks.title') }}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <Button variant="ghost" size="icon" class="shrink-0 h-8 w-8 relative" :aria-label="$t('transfer.tasks.title')" @click="emit('toggleTaskManager')">
+                <span class="i-carbon-list-boxes h-4 w-4" />
+                <span
+                  v-if="taskCount > 0"
+                  class="text-caption text-foreground font-medium px-1 border border-border rounded-full bg-secondary flex h-4 min-w-4 items-center justify-center absolute -right-0.5 -top-0.5"
+                >
+                  {{ taskCount > 9 ? '9+' : taskCount }}
+                </span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{{ $t('transfer.tasks.title') }}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </div>
     </div>
   </div>
 </template>

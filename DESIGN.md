@@ -163,7 +163,7 @@ The following hierarchy constrains new UI; it does not require rewriting all exi
 
 ### Desktop workspace structure
 
-The app shell uses a top window bar and left feature navigation. Queries uses the window bar for open connection workspaces. Each connection workspace owns its database tree, table and SQL tabs, and last selected tab. Saved queries remain global, with scripts for the active connection shown first. Keep a native drag region and leave AI and Tasks anchored at the right edge of the window bar.
+The app shell uses a top window bar and left feature navigation. Queries uses the window bar for open connection workspaces. Each connection workspace owns its database tree, table and SQL tabs, and last selected tab. Saved queries remain global, with scripts for the active connection shown first. Keep a native drag region and leave AI and Tasks anchored at the right edge of the window bar. When connection tabs overflow, scroll them within their own region and show scroll arrows next to the strip.
 
 The database tree shows catalogs and schemas directly. Opening a SQL tab from the tree sets its target. Keep the tab's database visible in the editor toolbar as users browse other objects. Inside a table tab, put the view switches and data actions on one toolbar at widths that fit both groups. Stack those groups in smaller panes.
 

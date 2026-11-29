@@ -929,6 +929,8 @@ export const enUS = {
     queries: {
       workspace: {
         tabs: 'Connection workspaces',
+        scrollLeft: 'Scroll connection tabs left',
+        scrollRight: 'Scroll connection tabs right',
         databases: 'Databases',
         close: 'Close {name}',
         reconnect: 'Reconnect',

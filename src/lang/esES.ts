@@ -929,6 +929,8 @@ export const esES = {
     queries: {
       workspace: {
         tabs: 'Espacios de trabajo de conexiones',
+        scrollLeft: 'Desplazar pestañas de conexión a la izquierda',
+        scrollRight: 'Desplazar pestañas de conexión a la derecha',
         databases: 'Bases de datos',
         close: 'Cerrar {name}',
         reconnect: 'Reconectar',

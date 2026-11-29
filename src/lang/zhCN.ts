@@ -929,6 +929,8 @@ export const zhCN = {
     queries: {
       workspace: {
         tabs: '连接工作区',
+        scrollLeft: '向左滚动连接标签页',
+        scrollRight: '向右滚动连接标签页',
         databases: '数据库',
         close: '关闭 {name}',
         reconnect: '重新连接',

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useResizeObserver, useScroll } from '@vueuse/core'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DbTypeIcon } from '@/components/database-browser'
@@ -23,7 +24,11 @@ const statusLabels = {
   [ConnectionStatus.DISCONNECTED]: 'common.status.disconnected',
   [ConnectionStatus.ERROR]: 'common.status.error',
 }
-const strip = ref<HTMLElement>()
+const rail = ref<HTMLElement>()
+const viewport = ref<HTMLElement>()
+const tabList = ref<HTMLElement>()
+const hasOverflow = ref(false)
+const { arrivedState, measure } = useScroll(viewport)
 const connections = computed(() => props.ids.flatMap((id) => {
   const connection = connectionStore.getConnectionById(id)
   if (!connection)
@@ -41,12 +46,65 @@ const connections = computed(() => props.ids.flatMap((id) => {
 }))
 
 const tabId = (id: string) => `connection-workspace-${id}`
-const activeButton = () => strip.value?.querySelector<HTMLButtonElement>('[aria-selected="true"]')
+const activeButton = () => tabList.value?.querySelector<HTMLButtonElement>('[aria-selected="true"]')
+
+const revealActive = () => {
+  const view = viewport.value
+  const active = activeButton()?.parentElement
+  if (!view || !active)
+    return
+
+  const bounds = view.getBoundingClientRect()
+  const tab = active.getBoundingClientRect()
+  const offset = tab.left < bounds.left
+    ? tab.left - bounds.left
+    : Math.max(0, tab.right - bounds.right)
+  view.scrollLeft += offset
+}
+
+const focusActive = () => {
+  revealActive()
+  activeButton()?.focus({ preventScroll: true })
+}
+
+useResizeObserver([rail, viewport, tabList], () => {
+  if (!rail.value || !tabList.value)
+    return
+
+  hasOverflow.value = tabList.value.scrollWidth > rail.value.clientWidth
+  revealActive()
+  measure()
+})
 
 watch([
   () => props.activeId,
-  strip,
-], () => activeButton()?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), { flush: 'post' })
+  viewport,
+  hasOverflow,
+], revealActive, { flush: 'post' })
+
+const scrollTabs = (direction: -1 | 1) => {
+  const view = viewport.value
+  if (view)
+    view.scrollLeft += direction * view.clientWidth
+}
+
+const handleWheel = (event: WheelEvent) => {
+  const view = viewport.value
+  if (!view || !hasOverflow.value || event.ctrlKey || event.shiftKey)
+    return
+
+  const mode = event.deltaMode
+  if (Math.abs(event.deltaX) >= Math.abs(event.deltaY))
+    return
+
+  const scale = mode === WheelEvent.DOM_DELTA_LINE
+    ? 16
+    : mode === WheelEvent.DOM_DELTA_PAGE
+      ? view.clientWidth
+      : 1
+  event.preventDefault()
+  view.scrollLeft += event.deltaY * scale
+}
 
 const handleKeys = async (event: KeyboardEvent, index: number) => {
   const last = connections.value.length - 1
@@ -66,61 +124,92 @@ const handleKeys = async (event: KeyboardEvent, index: number) => {
   event.preventDefault()
   emit('select', next.id)
   await nextTick()
-  activeButton()?.focus()
+  focusActive()
 }
 
-const focusActive = () => activeButton()?.focus()
 defineExpose({ focusActive })
 </script>
 
 <template>
-  <div
-    v-if="connections.length"
-    ref="strip"
-    role="tablist"
-    :aria-label="$t('pages.queries.workspace.tabs')"
-    class="workspace-strip flex gap-1.5 h-full min-w-0 items-center overflow-x-auto"
-  >
+  <div v-if="connections.length" ref="rail" class="flex h-full min-w-0 items-center">
     <div
-      v-for="({ id, connection, connected, statusLabel }, index) in connections"
-      :key="id"
-      role="presentation"
-      class="group border rounded-lg flex shrink-0 h-8 max-w-52 items-center"
-      :class="{
-        'text-foreground border-primary bg-background': activeId === id,
-        'text-muted-foreground hover:bg-accent hover:text-foreground': activeId !== id,
-        'border-transparent bg-secondary': activeId !== id && connected,
-        'border-input': activeId !== id && !connected,
-        'border-dashed': !connected,
-      }"
+      ref="viewport"
+      class="workspace-strip h-full min-w-0 overflow-x-auto overflow-y-hidden"
+      @wheel="handleWheel"
     >
-      <button
-        :id="tabId(id)"
-        type="button"
-        role="tab"
-        :aria-selected="activeId === id"
-        :aria-controls="activeId === id ? 'query-workspace' : undefined"
-        :tabindex="activeId === id ? 0 : -1"
-        :title="`${connection.name} · ${statusLabel}`"
-        :aria-description="statusLabel"
-        class="text-body pl-2.5 pr-1 rounded-md flex gap-1.5 h-full min-w-0 cursor-pointer items-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        :class="{ 'font-medium': activeId === id }"
-        @click="emit('select', id)"
-        @keydown="handleKeys($event, index)"
+      <div
+        id="connection-workspace-tabs"
+        ref="tabList"
+        role="tablist"
+        :aria-label="t('pages.queries.workspace.tabs')"
+        class="flex gap-1.5 h-full w-max items-center"
       >
-        <DbTypeIcon :type="connection.type" :size="14" class="shrink-0" :class="{ grayscale: !connected }" aria-hidden="true" />
-        <span class="truncate">{{ connection.name }}</span>
-      </button>
+        <div
+          v-for="({ id, connection, connected, statusLabel }, index) in connections"
+          :key="id"
+          role="presentation"
+          class="group border rounded-lg flex shrink-0 h-8 max-w-52 items-center"
+          :class="{
+            'text-foreground border-primary bg-background': activeId === id,
+            'text-muted-foreground hover:bg-accent hover:text-foreground': activeId !== id,
+            'border-transparent bg-secondary': activeId !== id && connected,
+            'border-input': activeId !== id && !connected,
+            'border-dashed': !connected,
+          }"
+        >
+          <button
+            :id="tabId(id)"
+            type="button"
+            role="tab"
+            :aria-selected="activeId === id"
+            :aria-controls="activeId === id ? 'query-workspace' : undefined"
+            :tabindex="activeId === id ? 0 : -1"
+            :title="`${connection.name} · ${statusLabel}`"
+            :aria-description="statusLabel"
+            class="text-body pl-2.5 pr-1 rounded-md flex gap-1.5 h-full min-w-0 cursor-pointer items-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            :class="{ 'font-medium': activeId === id }"
+            @click="emit('select', id)"
+            @keydown="handleKeys($event, index)"
+          >
+            <DbTypeIcon :type="connection.type" :size="14" class="shrink-0" :class="{ grayscale: !connected }" aria-hidden="true" />
+            <span class="truncate">{{ connection.name }}</span>
+          </button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            class="mr-1 shrink-0 focus-visible:opacity-100 group-hover:opacity-100"
+            :class="activeId === id ? '' : 'opacity-0'"
+            :aria-label="$t('pages.queries.workspace.close', { name: connection.name })"
+            :title="$t('pages.queries.workspace.close', { name: connection.name })"
+            @click="emit('close', id)"
+          >
+            <span class="i-lucide-x h-3.5 w-3.5" />
+          </Button>
+        </div>
+      </div>
+    </div>
+    <div v-if="hasOverflow" class="pl-1.5 flex shrink-0 items-center">
       <Button
         variant="ghost"
         size="icon-xs"
-        class="mr-1 shrink-0 focus-visible:opacity-100 group-hover:opacity-100"
-        :class="activeId === id ? '' : 'opacity-0'"
-        :aria-label="$t('pages.queries.workspace.close', { name: connection.name })"
-        :title="$t('pages.queries.workspace.close', { name: connection.name })"
-        @click="emit('close', id)"
+        :disabled="arrivedState.left"
+        :aria-label="t('pages.queries.workspace.scrollLeft')"
+        :title="t('pages.queries.workspace.scrollLeft')"
+        aria-controls="connection-workspace-tabs"
+        @click="scrollTabs(-1)"
       >
-        <span class="i-lucide-x h-3.5 w-3.5" />
+        <span class="i-lucide-chevron-left h-3.5 w-3.5" aria-hidden="true" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        :disabled="arrivedState.right"
+        :aria-label="t('pages.queries.workspace.scrollRight')"
+        :title="t('pages.queries.workspace.scrollRight')"
+        aria-controls="connection-workspace-tabs"
+        @click="scrollTabs(1)"
+      >
+        <span class="i-lucide-chevron-right h-3.5 w-3.5" aria-hidden="true" />
       </Button>
     </div>
   </div>
@@ -128,6 +217,11 @@ defineExpose({ focusActive })
 
 <style scoped>
 .workspace-strip {
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
+}
+
+.workspace-strip::-webkit-scrollbar {
+  display: none;
 }
 </style>

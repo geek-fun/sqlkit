@@ -285,3 +285,77 @@ test('fits the table tools beside the view switches when there is room', async (
   await expect(selectedConnection).toHaveAttribute('aria-selected', 'true')
   await expect(selectedConnection).toBeInViewport({ ratio: 1 })
 })
+
+test('scrolls overflowing connection tabs without covering header actions', async ({ page, tauri }, testInfo) => {
+  const connections = [
+    warehouse,
+    ...Array.from({ length: 7 }, (_, index) => demoConnection(
+      `reporting-${index + 1}`,
+      `Regional Reporting Workspace ${index + 1}`,
+      'PostgreSQL',
+      'accounting',
+      5432,
+    )),
+  ]
+  tauri.handle('list_connections', () => connections)
+  await page.addInitScript((ids) => {
+    localStorage.setItem('tabs', JSON.stringify({
+      tabs: [],
+      workspaceIds: ids,
+      recentWorkspaces: [ids[0]],
+    }))
+  }, connections.map(connection => connection.id))
+  await page.setViewportSize({ width: 560, height: 720 })
+  await page.goto('/queries')
+
+  const tabs = page.getByRole('tablist', { name: 'Connection workspaces' })
+  const firstTab = tabs.getByRole('tab', { name: warehouse.name })
+  const lastTab = tabs.getByRole('tab').last()
+  const scrollLeft = page.getByRole('button', { name: 'Scroll connection tabs left' })
+  const scrollRight = page.getByRole('button', { name: 'Scroll connection tabs right' })
+  const assistant = page.getByRole('button', { name: 'AI Assistant', exact: true })
+  const tasks = page.getByRole('button', { name: 'Tasks', exact: true })
+
+  await expect(tabs.getByRole('tab')).toHaveCount(connections.length)
+  await expect(scrollLeft).toBeDisabled()
+  await expect(scrollRight).toBeEnabled()
+  await expect(assistant).toBeInViewport({ ratio: 1 })
+  await expect(tasks).toBeInViewport({ ratio: 1 })
+
+  const assistantBounds = (await assistant.boundingBox())!
+  const tasksBounds = (await tasks.boundingBox())!
+  const scrollRightBounds = (await scrollRight.boundingBox())!
+  expect(scrollRightBounds.x + scrollRightBounds.width).toBeLessThanOrEqual(assistantBounds.x)
+
+  const scrollOffset = () => tabs.locator('..').evaluate(view => view.scrollLeft)
+  await scrollRight.click()
+  await expect.poll(scrollOffset).toBeGreaterThan(0)
+  await scrollLeft.click()
+  await expect.poll(scrollOffset).toBe(0)
+  await firstTab.hover()
+  await page.mouse.wheel(0, 240)
+  await expect.poll(scrollOffset).toBeGreaterThan(0)
+  await expect(firstTab).toHaveAttribute('aria-selected', 'true')
+
+  await firstTab.press('End')
+  await expect(lastTab).toBeFocused()
+  await expect(lastTab).toBeInViewport({ ratio: 1 })
+  await expect(scrollRight).toBeDisabled()
+  expect(await assistant.boundingBox()).toEqual(assistantBounds)
+  expect(await tasks.boundingBox()).toEqual(tasksBounds)
+  await page.screenshot({
+    path: testInfo.outputPath('connection-overflow.png'),
+  })
+
+  await assistant.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await tasks.click()
+  await expect(page.getByText('No transfer tasks')).toBeVisible()
+
+  await page.setViewportSize({ width: 2240, height: 920 })
+  await expect(scrollLeft).toHaveCount(0)
+  await expect(scrollRight).toHaveCount(0)
+  await expect(firstTab).toBeInViewport({ ratio: 1 })
+  await expect(lastTab).toBeInViewport({ ratio: 1 })
+})
