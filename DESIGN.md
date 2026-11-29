@@ -163,7 +163,7 @@ The following hierarchy constrains new UI; it does not require rewriting all exi
 
 ### Desktop workspace structure
 
-The app shell uses a top window bar and left feature navigation. Queries uses the window bar for open connection workspaces. Each connection workspace owns its database tree, table and SQL tabs, and last selected tab. Saved queries remain global, with scripts for the active connection shown first. Keep a native drag region and leave AI and Tasks anchored at the right edge of the window bar. When connection tabs overflow, scroll them within their own region and show scroll arrows next to the strip.
+The app shell uses a top window bar and left feature navigation. Queries uses the window bar for open connection workspaces. Each connection workspace owns its database tree, table and SQL tabs, and last selected tab. Saved queries remain global, with scripts for the active connection shown first. Keep a native drag region and leave AI and Tasks anchored at the right edge of the window bar. When connection tabs overflow, scroll them within their own region and show scroll arrows next to the strip. Start the connection tab strip at the feature rail’s right edge. Join the selected tab to the database and editor workspace with a continuous chrome surface.
 
 The database tree shows catalogs and schemas directly. Opening a SQL tab from the tree sets its target. Keep the tab's database visible in the editor toolbar as users browse other objects. Inside a table tab, put the view switches and data actions on one toolbar at widths that fit both groups. Stack those groups in smaller panes.
 
@@ -171,7 +171,7 @@ The database tree shows catalogs and schemas directly. Opening a SQL tab from th
 | --- | --- | --- |
 | Initial window | 1600 × 1000 | `src-tauri/tauri.conf.json`; not a minimum window size |
 | Window bar and connection workspace tabs | 40px | `AppHeader.vue`, `ConnectionWorkspaceTabs.vue` |
-| Feature navigation | 56px wide, 36 × 36px entries, 20px icons | `AppSidebar.vue` |
+| Feature navigation | 56px wide, 80px with visible macOS traffic lights, 36 × 36px entries, 20px icons | `AppLayout.vue`, `AppSidebar.vue` |
 | Query sidebar | Initially 250px, resize range 200–400px | `QueriesPage.vue` |
 | Object tree rows | 28px row height (20px line + 8px padding), 13px text, 14px icons | `SchemaTree.vue` |
 | Query tabs | 35px high, 13px labels, maximum 200px per tab | `QueryTabs.vue` |
@@ -239,7 +239,7 @@ Interactive components must cover default, hover, focus-visible, active / select
 
 - Navigation is neutral by default. An active entry may use a neutral background and blue icon without an additional solid blue block. Provide `aria-current` or equivalent semantics.
 - Keep query tabs compact. Distinguish the active tab with background / weight, and unsaved changes with a small marker and accessible explanation. Do not tint the whole tab as a warning.
-- Round the title-bar connection tabs to distinguish them from the table and editor tabs. Connected workspaces use vendor colors. Use a grayscale logo and a dashed outline for offline workspaces, and a blue outline for selection. Give each tab a status tooltip and accessible description.
+- Round the title-bar connection tabs to distinguish them from the table and editor tabs. Connected workspaces use vendor colors. Use a grayscale logo and a dashed outline for offline workspaces, and a blue outline for selection. Omit the selected tab’s bottom edge where it joins the workspace. Give each tab a status tooltip and accessible description.
 - Close buttons must appear on hover or keyboard focus. Explain the consequences of closing unsaved work; visual simplification must not remove the save path.
 - Always make the current connection, database / schema, and execution target identifiable. Supplement production-environment risks with text / icons rather than relying on remembered connection colors.
 
