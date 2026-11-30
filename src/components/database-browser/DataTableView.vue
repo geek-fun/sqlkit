@@ -3,7 +3,7 @@ import type { PageSize } from '@/composables/pagination'
 import type { TableViewSubPage } from '@/store'
 import { invoke } from '@tauri-apps/api/core'
 import { save as showSaveDialog } from '@tauri-apps/plugin-dialog'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PaginationControls } from '@/components/pagination'
 import { Button } from '@/components/ui/button'
@@ -72,14 +72,42 @@ const subPages: SubPage[] = [
   'triggers',
 ]
 
+const tableScrollRef = ref<HTMLElement | null>(null)
+let savedScroll = { top: 0, left: 0 }
+
+const saveTableScroll = () => {
+  if (tableScrollRef.value) {
+    savedScroll = {
+      top: tableScrollRef.value.scrollTop,
+      left: tableScrollRef.value.scrollLeft,
+    }
+  }
+}
+
+const restoreTableScroll = () => {
+  if (tableScrollRef.value) {
+    tableScrollRef.value.scrollTop = savedScroll.top
+    tableScrollRef.value.scrollLeft = savedScroll.left
+  }
+}
+
 watch(() => props.initialSubPage, (subPage) => {
-  if (subPage)
+  if (subPage && subPage !== activeSubPage.value) {
+    if (activeSubPage.value === 'data')
+      saveTableScroll()
     activeSubPage.value = subPage
+    if (subPage === 'data')
+      void nextTick(restoreTableScroll)
+  }
 })
 
 const selectSubPage = (page: SubPage) => {
+  if (activeSubPage.value === 'data' && page !== 'data')
+    saveTableScroll()
   activeSubPage.value = page
   emit('update:subPage', page)
+  if (page === 'data')
+    void nextTick(restoreTableScroll)
 }
 
 // Counts reported by the metadata sub-pages, shown in their footer.
@@ -134,7 +162,6 @@ const { currentPage, pageSize: rowsPerPage, pageCount: totalPages, offset, setPa
 const loading = ref(false)
 const countLoading = ref(false)
 const countAvailable = ref(false)
-const tableScrollRef = ref<HTMLElement | null>(null)
 const error = ref<string | null>(null)
 const executionTimeMs = ref<number | null>(null)
 const columnInfoList = ref<ColumnTypeInfo[]>([])
@@ -918,8 +945,22 @@ watch(sort.sortState, () => {
 const formatValue = formatTableValue
 const isNullValue = isTableNullValue
 
+let keydownBound = false
+const bindKeydown = () => {
+  if (!keydownBound) {
+    document.addEventListener('keydown', onGlobalKeydown)
+    keydownBound = true
+  }
+}
+const unbindKeydown = () => {
+  if (keydownBound) {
+    document.removeEventListener('keydown', onGlobalKeydown)
+    keydownBound = false
+  }
+}
+
 onMounted(async () => {
-  document.addEventListener('keydown', onGlobalKeydown)
+  bindKeydown()
   const connected = await ensureConnection()
   if (connected) {
     fetchColumnInfo()
@@ -927,8 +968,23 @@ onMounted(async () => {
   }
 })
 
+onActivated(() => {
+  bindKeydown()
+  if (activeSubPage.value === 'data')
+    restoreTableScroll()
+  if (connectionError.value && connectionStore.getConnectionStatus(props.connectionId) === ConnectionStatus.CONNECTED)
+    void handleRetry()
+})
+
+onDeactivated(() => {
+  if (activeSubPage.value === 'data')
+    saveTableScroll()
+  showColumnMenu.value = false
+  unbindKeydown()
+})
+
 onBeforeUnmount(() => {
-  document.removeEventListener('keydown', onGlobalKeydown)
+  unbindKeydown()
 })
 
 watch(
@@ -1337,49 +1393,45 @@ watch(
       </PaginationControls>
     </template>
 
-    <!-- Schema sub-page -->
-    <SchemaTab
-      v-else-if="activeSubPage === 'schema'"
-      :connection-id="props.connectionId"
-      :database="props.database"
-      :schema="props.schema ?? null"
-      :table-name="props.tableName"
-      class="flex-1"
-      @count-change="setSubPageCount('schema', $event)"
-    />
-
-    <!-- Indexes sub-page -->
-    <IndexesTab
-      v-else-if="activeSubPage === 'indexes'"
-      :connection-id="props.connectionId"
-      :database="props.database"
-      :schema="props.schema ?? null"
-      :table-name="props.tableName"
-      class="flex-1"
-      @count-change="setSubPageCount('indexes', $event)"
-    />
-
-    <!-- Foreign Keys sub-page -->
-    <ForeignKeysTab
-      v-else-if="activeSubPage === 'foreign_keys'"
-      :connection-id="props.connectionId"
-      :database="props.database"
-      :schema="props.schema ?? null"
-      :table-name="props.tableName"
-      class="flex-1"
-      @count-change="setSubPageCount('foreign_keys', $event)"
-    />
-
-    <!-- Triggers sub-page -->
-    <TriggersTab
-      v-else-if="activeSubPage === 'triggers'"
-      :connection-id="props.connectionId"
-      :database="props.database"
-      :schema="props.schema ?? null"
-      :table-name="props.tableName"
-      class="flex-1"
-      @count-change="setSubPageCount('triggers', $event)"
-    />
+    <!-- Metadata sub-pages (kept alive per table tab to avoid refetching on sub-page switches) -->
+    <KeepAlive>
+      <SchemaTab
+        v-if="activeSubPage === 'schema'"
+        :connection-id="props.connectionId"
+        :database="props.database"
+        :schema="props.schema ?? null"
+        :table-name="props.tableName"
+        class="flex-1"
+        @count-change="setSubPageCount('schema', $event)"
+      />
+      <IndexesTab
+        v-else-if="activeSubPage === 'indexes'"
+        :connection-id="props.connectionId"
+        :database="props.database"
+        :schema="props.schema ?? null"
+        :table-name="props.tableName"
+        class="flex-1"
+        @count-change="setSubPageCount('indexes', $event)"
+      />
+      <ForeignKeysTab
+        v-else-if="activeSubPage === 'foreign_keys'"
+        :connection-id="props.connectionId"
+        :database="props.database"
+        :schema="props.schema ?? null"
+        :table-name="props.tableName"
+        class="flex-1"
+        @count-change="setSubPageCount('foreign_keys', $event)"
+      />
+      <TriggersTab
+        v-else-if="activeSubPage === 'triggers'"
+        :connection-id="props.connectionId"
+        :database="props.database"
+        :schema="props.schema ?? null"
+        :table-name="props.tableName"
+        class="flex-1"
+        @count-change="setSubPageCount('triggers', $event)"
+      />
+    </KeepAlive>
 
     <!-- Status footer for metadata sub-pages -->
     <div

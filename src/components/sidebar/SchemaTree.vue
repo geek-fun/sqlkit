@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TableInfo } from '@/store/databaseStore'
-import { computed, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -34,15 +34,17 @@ const metadata = computed(() => databaseStore.metadata[props.connectionId])
 const isConnected = computed(() => connectionStore.getConnectionStatus(props.connectionId) === ConnectionStatus.CONNECTED)
 const activeConnection = computed(() => connectionStore.getConnectionById(props.connectionId))
 const capabilities = computed(() => activeConnection.value && getDbCapabilities(activeConnection.value.type))
-const allDatabases = computed(() => [
-  ...new Set(metadata.value?.databases.map(db => db.name)),
-])
+const allDatabases = computed(() => Array.from(
+  new Set(metadata.value?.databases.map(db => db.name)),
+))
 const visibleDatabases = computed(() => tree.value.databaseFilter && allDatabases.value.includes(tree.value.databaseFilter)
   ? [tree.value.databaseFilter]
   : allDatabases.value)
 const loadingDatabases = ref(new Set<string>())
 const loading = ref(false)
 const searchInput = ref<InstanceType<typeof Input>>()
+const scrollContainer = ref<HTMLElement>()
+let savedScrollTop = 0
 const menuDatabase = ref<string | null>(null)
 const contextMenuTable = ref<{ table: TableInfo, database: string, schema?: string, x: number, y: number } | null>(null)
 const groups = [
@@ -112,10 +114,31 @@ const setGroup = (group: Group, database: string, schema: string | undefined, op
     void databaseStore.fetchSchemaObjects(props.connectionId, database, schema ?? database)
 }
 
+const hasLoadedDatabase = (database: string) => Boolean(metadata.value?.schemas[database])
+
+const databaseNeedsLoad = (database: string, refresh: boolean) => {
+  if (refresh || !metadata.value?.schemas[database])
+    return true
+  return schemasFor(database).some((schema) => {
+    const key = schema
+      ? `${database}.${schema}`
+      : database
+    if (!metadata.value?.tables[key])
+      return true
+    const hasOpenObjectGroup = visibleGroups.value.some(
+      group => group.name !== 'tables' && tree.value.openGroups[itemKey(database, schema, group)],
+    )
+    return hasOpenObjectGroup && !databaseStore.getSchemaObjects(props.connectionId, database, schema ?? database)
+  })
+}
+
 const loadDatabase = async (database: string, refresh = false) => {
-  if (loadingDatabases.value.has(database))
+  if (loadingDatabases.value.has(database) || !databaseNeedsLoad(database, refresh))
     return
-  loadingDatabases.value = new Set([...loadingDatabases.value, database])
+  loadingDatabases.value = new Set([
+    ...Array.from(loadingDatabases.value),
+    database,
+  ])
   try {
     if (refresh || !metadata.value?.schemas[database])
       await databaseStore.fetchSchemas(props.connectionId, database)
@@ -126,12 +149,15 @@ const loadDatabase = async (database: string, refresh = false) => {
         : database
       if (refresh || !metadata.value?.tables[key])
         await databaseStore.fetchTables(props.connectionId, database, schema)
-      if (visibleGroups.value.some(group => group.name !== 'tables' && tree.value.openGroups[itemKey(database, schema, group)]))
+      const hasOpenObjectGroup = visibleGroups.value.some(
+        group => group.name !== 'tables' && tree.value.openGroups[itemKey(database, schema, group)],
+      )
+      if (hasOpenObjectGroup && (refresh || !databaseStore.getSchemaObjects(props.connectionId, database, schema ?? database)))
         await databaseStore.fetchSchemaObjects(props.connectionId, database, schema ?? database)
     }))
   }
   finally {
-    loadingDatabases.value = new Set([...loadingDatabases.value].filter(name => name !== database))
+    loadingDatabases.value = new Set(Array.from(loadingDatabases.value).filter(name => name !== database))
   }
 }
 
@@ -153,6 +179,7 @@ const selectDatabase = (database: string) => {
   if (!database)
     return
 
+  connectionStore.setCurrentDatabase(props.connectionId, database)
   if (tree.value.database !== database)
     selectScope(database)
   if (!tree.value.expandedDatabases.includes(database))
@@ -171,30 +198,65 @@ const toggleSchema = (database: string, schema: string) => {
   tree.value.openGroups[key] = !(tree.value.openGroups[key] ?? true)
 }
 
+const syncTreeSelection = () => {
+  const defaultDatabase = connectionStore.getCurrentDatabase(props.connectionId)
+  if (tree.value.databaseFilter === undefined) {
+    if (allDatabases.value.length > 0) {
+      tree.value.databaseFilter = defaultDatabase && allDatabases.value.includes(defaultDatabase)
+        ? defaultDatabase
+        : ''
+    }
+  }
+  else if (tree.value.databaseFilter && !allDatabases.value.includes(tree.value.databaseFilter)) {
+    tree.value.databaseFilter = ''
+  }
+  tree.value.expandedDatabases = tree.value.expandedDatabases.filter(database => allDatabases.value.includes(database))
+  if (!allDatabases.value.includes(tree.value.database)) {
+    tree.value.database = tree.value.databaseFilter
+      || (allDatabases.value.includes(defaultDatabase)
+        ? defaultDatabase
+        : allDatabases.value[0] ?? '')
+    tree.value.schema = ''
+    if (tree.value.database && tree.value.expandedDatabases.length === 0)
+      tree.value.expandedDatabases = [tree.value.database]
+  }
+  else if (tree.value.databaseFilter && !tree.value.expandedDatabases.includes(tree.value.databaseFilter)) {
+    tree.value.expandedDatabases = [...tree.value.expandedDatabases, tree.value.databaseFilter]
+  }
+}
+
 const loadTree = async (refresh: boolean) => {
   if (!isConnected.value || loading.value)
     return
+  const needsDatabases = refresh || !metadata.value
+  if (!needsDatabases) {
+    syncTreeSelection()
+    const databasesToLoad = tree.value.expandedDatabases.filter(
+      database => allDatabases.value.includes(database) && databaseNeedsLoad(database, false),
+    )
+    if (databasesToLoad.length === 0)
+      return
+  }
   loading.value = true
   try {
-    if (refresh || !metadata.value)
+    if (needsDatabases)
       await databaseStore.fetchDatabases(props.connectionId, refresh)
-    if (tree.value.databaseFilter && !allDatabases.value.includes(tree.value.databaseFilter))
-      tree.value.databaseFilter = ''
-    tree.value.expandedDatabases = tree.value.expandedDatabases.filter(database => allDatabases.value.includes(database))
-    const defaultDatabase = connectionStore.getCurrentDatabase(props.connectionId)
-    if (!allDatabases.value.includes(tree.value.database)) {
-      tree.value.database = allDatabases.value.includes(defaultDatabase)
-        ? defaultDatabase
-        : allDatabases.value[0] ?? ''
-      tree.value.schema = ''
-      if (tree.value.database && tree.value.expandedDatabases.length === 0)
-        tree.value.expandedDatabases = [tree.value.database]
-    }
-    await Promise.all(tree.value.expandedDatabases.filter(database => allDatabases.value.includes(database)).map(database => loadDatabase(database, refresh)))
+    syncTreeSelection()
+    await Promise.all(
+      tree.value.expandedDatabases
+        .filter(database => allDatabases.value.includes(database))
+        .map(database => loadDatabase(database, refresh)),
+    )
   }
   finally {
     loading.value = false
   }
+}
+
+const needsStaleRefresh = () => {
+  const lastConnected = activeConnection.value?.lastUsed?.getTime() ?? 0
+  const lastRefresh = Date.parse(metadata.value?.lastRefresh ?? '')
+  return Number.isNaN(lastRefresh) || lastConnected > lastRefresh
 }
 
 watch([
@@ -204,9 +266,7 @@ watch([
   if (!connected)
     return
   const reconnected = connId === prevConnId && wasConnected === false
-  const lastConnected = activeConnection.value?.lastUsed?.getTime() ?? 0
-  const lastRefresh = Date.parse(metadata.value?.lastRefresh ?? '')
-  void loadTree(reconnected || Number.isNaN(lastRefresh) || lastConnected > lastRefresh)
+  void loadTree(reconnected || needsStaleRefresh())
 }, { immediate: true })
 
 watch(() => tree.value.searchOpen, (open) => {
@@ -242,6 +302,19 @@ const showTableMenu = (event: MouseEvent, table: TableInfo, database: string, sc
 const closeContextMenus = () => {
   contextMenuTable.value = null
 }
+
+onActivated(() => {
+  if (scrollContainer.value)
+    scrollContainer.value.scrollTop = savedScrollTop
+  if (isConnected.value && needsStaleRefresh())
+    void loadTree(true)
+})
+
+onDeactivated(() => {
+  savedScrollTop = scrollContainer.value?.scrollTop ?? 0
+  menuDatabase.value = null
+  closeContextMenus()
+})
 
 type ContextAction = 'viewData' | 'viewStructure' | 'selectTopN' | 'createScript' | 'exportData' | 'showErDiagram' | 'dropTable' | 'truncateTable'
 
@@ -279,7 +352,7 @@ defineExpose({ refresh, loading, selectDatabase })
         </div>
       </div>
     </Transition>
-    <div v-if="isConnected" class="flex-1 overflow-x-hidden overflow-y-auto">
+    <div v-if="isConnected" ref="scrollContainer" class="flex-1 overflow-x-hidden overflow-y-auto">
       <div v-for="database in visibleDatabases" :key="database">
         <div class="group flex items-center hover:bg-accent/40">
           <button
@@ -316,7 +389,7 @@ defineExpose({ refresh, loading, selectDatabase })
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <div v-if="tree.expandedDatabases.includes(database) && !loadingDatabases.has(database)" class="ml-4">
+        <div v-if="tree.expandedDatabases.includes(database) && (!loadingDatabases.has(database) || hasLoadedDatabase(database))" class="ml-4">
           <div v-for="schema in schemasFor(database)" :key="schema ?? ''">
             <div v-if="schema" class="group flex items-center">
               <button type="button" class="text-xs text-muted-foreground px-2 py-1 flex flex-1 gap-1.5 cursor-pointer items-center hover:bg-accent/40" :aria-expanded="tree.openGroups[itemKey(database, schema)] ?? true" @click="toggleSchema(database, schema)">

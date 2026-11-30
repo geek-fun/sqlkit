@@ -10,6 +10,7 @@ jest.mock('@tauri-apps/api/core', () => ({
 // Workspace tree state is reactive Pinia state in the app
 const mockTree = reactive({
   database: '',
+  databaseFilter: undefined as string | undefined,
   schema: '',
   expandedDatabases: [] as string[],
   openGroups: {} as Record<string, boolean>,
@@ -17,6 +18,8 @@ const mockTree = reactive({
   search: '',
 })
 
+let mockCurrentDatabase = 'app'
+const mockSetCurrentDatabase = jest.fn()
 const mockFetchDatabases = jest.fn().mockResolvedValue(undefined)
 const mockFetchSchemas = jest.fn().mockResolvedValue(undefined)
 const mockFetchTables = jest.fn().mockResolvedValue(undefined)
@@ -32,7 +35,8 @@ jest.mock('@/store', () => ({
   useConnectionStore: () => ({
     getConnectionStatus: () => 'connected',
     getConnectionById: () => ({ type: 'postgresql' }),
-    getCurrentDatabase: () => 'app',
+    getCurrentDatabase: () => mockCurrentDatabase,
+    setCurrentDatabase: mockSetCurrentDatabase,
   }),
   useDatabaseStore: () => ({
     metadata: {
@@ -101,8 +105,13 @@ const searchInput = () => document.querySelector<HTMLInputElement>('input[aria-l
 
 describe('schema tree search', () => {
   beforeEach(() => {
+    mockCurrentDatabase = 'app'
+    mockTree.database = ''
+    mockTree.databaseFilter = undefined
+    mockTree.expandedDatabases = []
     mockTree.searchOpen = false
     mockTree.search = ''
+    mockSetCurrentDatabase.mockClear()
     mockFetchDatabases.mockClear()
     mockFetchSchemas.mockClear()
     mockFetchTables.mockClear()
@@ -147,5 +156,31 @@ describe('schema tree search', () => {
     await (wrapper.vm as unknown as { refresh: () => Promise<void> }).refresh()
 
     expect(mockFetchDatabases).toHaveBeenCalledWith('c1', true)
+  })
+
+  it('does not refetch already-cached metadata on mount', async () => {
+    mockTree.database = 'app'
+    mockTree.expandedDatabases = ['app']
+    const wrapper = await mountTree()
+
+    expect(mockFetchDatabases).not.toHaveBeenCalled()
+    expect(mockFetchSchemas).not.toHaveBeenCalled()
+    expect(mockFetchTables).not.toHaveBeenCalled()
+    expect((wrapper.vm as unknown as { loading: boolean }).loading).toBe(false)
+    expect(mockTree.databaseFilter).toBe('app')
+  })
+
+  it('defaults the database selector to All Databases when the connection has no configured database', async () => {
+    mockCurrentDatabase = ''
+    await mountTree()
+
+    expect(mockTree.databaseFilter).toBe('')
+  })
+
+  it('keeps All Databases when explicitly selected by the user', async () => {
+    mockTree.databaseFilter = ''
+    await mountTree()
+
+    expect(mockTree.databaseFilter).toBe('')
   })
 })

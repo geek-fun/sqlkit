@@ -188,9 +188,9 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
           <polyline points="14 2 14 8 20 8" />
         </svg>
 
-        <!-- Tab title -->
-        <span class="max-w-32 truncate" :title="getTabTitle(tab)">
-          {{ getTabTitle(tab) }}
+        <!-- Tab title (reserves medium-weight width so switching active tab never shifts neighbors) -->
+        <span class="tab-title-stack max-w-32 min-w-0" :data-label="getTabTitle(tab)" :title="getTabTitle(tab)">
+          <span class="truncate">{{ getTabTitle(tab) }}</span>
         </span>
 
         <!-- Unsaved indicator -->
@@ -214,7 +214,7 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
 
         <!-- Close button -->
         <button
-          class="rounded flex flex-shrink-0 h-4 w-4 transition-colors items-center justify-center hover:bg-muted-foreground/20 focus-visible:opacity-100 group-hover:opacity-100"
+          class="rounded flex flex-shrink-0 h-4 w-4 transition-[opacity,background-color] duration-150 items-center justify-center hover:bg-muted-foreground/20 focus-visible:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
           :class="{ 'opacity-0': !isActiveTab(tab.id) }"
           :aria-label="t('common.buttons.close')"
           @click="handleCloseClick($event, tab)"
@@ -268,5 +268,21 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
 .tab-item {
   min-width: 0;
   max-width: 200px;
+}
+
+.tab-title-stack {
+  display: grid;
+}
+
+.tab-title-stack::after {
+  content: attr(data-label);
+  content: attr(data-label) / '';
+  font-weight: 500;
+  height: 0;
+  visibility: hidden;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
 }
 </style>

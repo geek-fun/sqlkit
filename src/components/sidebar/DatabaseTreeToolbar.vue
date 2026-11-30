@@ -84,7 +84,6 @@ function handleAction(kind: ActionKind) {
   <div class="px-2 border-b flex shrink-0 gap-1 h-[35px] items-center">
     <SearchableSelect
       v-if="connected"
-      :key="connectionId"
       :model-value="databaseFilter"
       :options="databaseOptions"
       :aria-label="t('sidebar.database.selectDatabase')"

@@ -4,7 +4,7 @@ import type { ForeignKeyInfo } from '@/datasources/erDiagramApi'
 import type { ColumnInfo } from '@/types/connection'
 import { invoke } from '@tauri-apps/api/core'
 import { useElementBounding, useResizeObserver } from '@vueuse/core'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertDialog,
@@ -506,9 +506,29 @@ useResizeObserver(viewportRef, () => {
 })
 
 // ─── Lifecycle ────────────────────────────────────────
+let savedViewportScroll = { top: 0, left: 0 }
+
 onMounted(async () => {
   await fetchAvailableSchemas()
   fetchSchemaData()
+})
+
+onActivated(() => {
+  if (viewportRef.value) {
+    viewportRef.value.scrollTop = savedViewportScroll.top
+    viewportRef.value.scrollLeft = savedViewportScroll.left
+  }
+})
+
+onDeactivated(() => {
+  if (viewportRef.value) {
+    savedViewportScroll = {
+      top: viewportRef.value.scrollTop,
+      left: viewportRef.value.scrollLeft,
+    }
+  }
+  onHeaderMouseUp()
+  onViewportMouseUp()
 })
 
 onUnmounted(() => {

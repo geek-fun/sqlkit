@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useResizeObserver, useScroll } from '@vueuse/core'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DbTypeIcon } from '@/components/database-browser'
 import { Button } from '@/components/ui/button'
@@ -59,7 +59,8 @@ const revealActive = () => {
   const offset = tab.left < bounds.left
     ? tab.left - bounds.left
     : Math.max(0, tab.right - bounds.right)
-  view.scrollLeft += offset
+  if (Math.abs(offset) > 1)
+    view.scrollLeft += offset
 }
 
 const focusActive = () => {
@@ -67,13 +68,19 @@ const focusActive = () => {
   activeButton()?.focus({ preventScroll: true })
 }
 
-useResizeObserver([rail, viewport, tabList], () => {
+const updateOverflow = () => {
   if (!rail.value || !tabList.value)
     return
 
   hasOverflow.value = tabList.value.scrollWidth > rail.value.clientWidth
   revealActive()
   measure()
+}
+
+useResizeObserver([rail, viewport, tabList], updateOverflow)
+
+onActivated(() => {
+  void nextTick(updateOverflow)
 })
 
 watch([
@@ -82,10 +89,24 @@ watch([
   hasOverflow,
 ], revealActive, { flush: 'post' })
 
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
 const scrollTabs = (direction: -1 | 1) => {
   const view = viewport.value
-  if (view)
+  if (!view)
+    return
+  if (typeof view.scrollBy === 'function') {
+    view.scrollBy({
+      left: direction * view.clientWidth,
+      behavior: prefersReducedMotion()
+        ? 'auto'
+        : 'smooth',
+    })
+  }
+  else {
     view.scrollLeft += direction * view.clientWidth
+  }
 }
 
 const handleWheel = (event: WheelEvent) => {
@@ -148,10 +169,10 @@ defineExpose({ focusActive })
           v-for="({ id, connection, connected, statusLabel }, index) in connections"
           :key="id"
           role="presentation"
-          class="group workspace-tab flex shrink-0 items-center"
+          class="group workspace-tab flex shrink-0 transition-[background-color,color] duration-150 ease-out items-center self-end motion-reduce:transition-none"
           :class="{
-            'text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome self-end h-9': activeId === id,
-            'text-muted-foreground rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
+            'text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome h-9': activeId === id,
+            'text-muted-foreground mb-1 px-px pt-px rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
           }"
         >
           <button
@@ -168,13 +189,15 @@ defineExpose({ focusActive })
             @click="emit('select', id)"
             @keydown="handleKeys($event, index)"
           >
-            <DbTypeIcon :type="connection.type" :size="14" class="shrink-0" :class="{ grayscale: !connected }" aria-hidden="true" />
-            <span class="truncate">{{ connection.name }}</span>
+            <DbTypeIcon :type="connection.type" :size="14" class="shrink-0 transition-[filter] duration-150 motion-reduce:transition-none" :class="{ grayscale: !connected }" aria-hidden="true" />
+            <span class="workspace-tab-label min-w-0" :data-label="connection.name">
+              <span class="truncate">{{ connection.name }}</span>
+            </span>
           </button>
           <Button
             variant="ghost"
             size="icon-xs"
-            class="mr-1 shrink-0 focus-visible:opacity-100 group-hover:opacity-100"
+            class="mr-1 shrink-0 transition-opacity duration-150 focus-visible:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
             :class="activeId === id ? '' : 'opacity-0'"
             :aria-label="$t('pages.queries.workspace.close', { name: connection.name })"
             :title="$t('pages.queries.workspace.close', { name: connection.name })"
@@ -226,6 +249,22 @@ defineExpose({ focusActive })
 .workspace-tab:only-child {
   max-width: 13rem;
   max-width: min(13rem, 100cqw);
+}
+
+.workspace-tab-label {
+  display: grid;
+}
+
+.workspace-tab-label::after {
+  content: attr(data-label);
+  content: attr(data-label) / '';
+  font-weight: 500;
+  height: 0;
+  visibility: hidden;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
 }
 
 .workspace-scroll-controls {

@@ -27,11 +27,11 @@ const { taskCount } = storeToRefs(transferStore)
     :style="{ paddingLeft: !workspaceHeader && reserveTrafficLights ? '78px' : undefined }"
     :class="[
       isMac ? '' : 'flex-row-reverse',
-      workspaceHeader ? 'bg-background' : 'border-b bg-chrome',
+      workspaceHeader ? 'workspace-header relative bg-background' : 'border-b bg-chrome',
     ]"
     data-tauri-drag-region
   >
-    <WindowControls class="shrink-0" />
+    <WindowControls class="shrink-0 relative z-10" />
     <div class="pr-2 flex flex-1 h-full min-w-0 items-center" :class="{ 'pl-2': !workspaceHeader }">
       <div
         v-if="workspaceHeader"
@@ -40,7 +40,7 @@ const { taskCount } = storeToRefs(transferStore)
       />
       <div
         class="flex h-full min-w-0 items-center"
-        :class="{ 'flex-1': workspaceHeader }"
+        :class="{ 'flex-1 relative z-10': workspaceHeader }"
         data-tauri-drag-region
       >
         <slot>
@@ -48,7 +48,7 @@ const { taskCount } = storeToRefs(transferStore)
         </slot>
       </div>
       <div class="h-full min-w-8" :class="{ 'flex-1': !workspaceHeader }" data-tauri-drag-region />
-      <div class="flex shrink-0 items-center">
+      <div class="flex shrink-0 items-center relative z-10">
         <TooltipProvider>
           <Tooltip v-if="!hideAiButton">
             <TooltipTrigger as-child>
@@ -78,3 +78,17 @@ const { taskCount } = storeToRefs(transferStore)
     </div>
   </header>
 </template>
+
+<style scoped>
+.workspace-header::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: var(--app-nav-rail-width);
+  right: 0;
+  height: 1px;
+  background-color: hsl(var(--border));
+  pointer-events: none;
+  z-index: 0;
+}
+</style>
