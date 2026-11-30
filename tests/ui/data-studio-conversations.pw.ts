@@ -153,6 +153,28 @@ const setupConversations = async (page: Page, tauri: Handler, locale = 'enUS', t
   }
 }
 
+test('shows the Recent section and borderless New Chat when all conversations are recent', async ({ page, tauri }, testInfo) => {
+  const { rows } = await setupConversations(page, tauri)
+  rows.delete('pinned')
+  rows.delete('archived')
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto('/data-studio')
+
+  const sidebar = page.getByRole('complementary', { name: 'Conversations' })
+  await expect(sidebar.getByRole('heading', { name: 'Recent', exact: true })).toBeVisible()
+  await expect(sidebar.getByRole('list', { name: 'Recent' })).toContainText('Investigate query timeouts')
+  await expect(sidebar.getByRole('button', { name: /^(Pinned|Archived)/ })).toHaveCount(0)
+  const newChat = sidebar.getByRole('button', { name: 'New Chat', exact: true })
+  await expect(newChat).toHaveCSS('border-top-width', '0px')
+  await sidebar.screenshot({
+    path: testInfo.outputPath('recent-only-sidebar.png'),
+    animations: 'disabled',
+  })
+  await newChat.focus()
+  await newChat.press('Enter')
+  await expect(page.locator('header').first().getByRole('heading', { name: 'New Chat', exact: true })).toBeVisible()
+})
+
 test('runs the conversation lifecycle through Data Studio', async ({ page, tauri }) => {
   const { deletes, purges, failDelete } = await setupConversations(page, tauri)
   await page.goto('/data-studio')
@@ -239,6 +261,7 @@ test('opens archived history in the AI Assistant and saves retention through its
   await expect(assistant.locator('textarea')).toBeDisabled()
   await assistant.getByTitle('History', { exact: true }).click()
   await expect(drawer.getByRole('button', { name: /^Archived/ })).toHaveAttribute('aria-expanded', 'false')
+  await expect(drawer.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
   await drawer.getByRole('button', { name: /^Archived/ }).click()
   await expect(drawer.getByRole('button', { name: /^January cleanup/ })).toHaveAttribute('aria-current', 'true')
   await drawer.getByRole('link', { name: 'Settings', exact: true }).click()
