@@ -934,6 +934,7 @@ export const esES = {
         databases: 'Bases de datos',
         close: 'Cerrar {name}',
         reconnect: 'Reconectar',
+        offlineHelp: 'Vuelve a conectar para explorar bases de datos y ejecutar consultas.',
         connectFailed: 'No se pudo conectar con {name}',
         connectionMissing: 'Cambia la conexión de la consulta guardada para abrirla. {name} ya no está disponible.',
         running: 'Espera a que terminen las consultas de este espacio de trabajo antes de cerrarlo.',

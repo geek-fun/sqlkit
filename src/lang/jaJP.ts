@@ -933,6 +933,7 @@ export const jaJP = {
         databases: 'データベース',
         close: '{name} を閉じる',
         reconnect: '再接続',
+        offlineHelp: 'データベースの参照やクエリの実行には、再接続が必要です。',
         connectFailed: '{name} に接続できませんでした',
         connectionMissing: '{name} は利用できません。保存済みクエリの接続を変更してから開いてください。',
         running: 'このワークスペースのクエリが完了してから閉じてください。',

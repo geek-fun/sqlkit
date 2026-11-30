@@ -934,6 +934,7 @@ export const enUS = {
         databases: 'Databases',
         close: 'Close {name}',
         reconnect: 'Reconnect',
+        offlineHelp: 'Reconnect to browse databases and run queries.',
         connectFailed: 'Could not connect to {name}',
         connectionMissing: 'Change the saved query’s connection to open it. {name} is no longer available.',
         running: 'Wait for the queries in this workspace to finish before closing it.',
