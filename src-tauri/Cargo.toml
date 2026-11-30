@@ -91,7 +91,7 @@ http = "1"
 log = "0.4"
 futures = "0.3"
 # data-studio-agent: pinned to latest release tag.
-data-studio-agent = { git = "https://github.com/geek-fun/data-studio-agent.git", tag = "v0.2.2" }
+data-studio-agent = { git = "https://github.com/geek-fun/data-studio-agent.git", tag = "v0.2.3" }
 
 # Archive extraction (JRE downloads)
 flate2 = "1.0"
