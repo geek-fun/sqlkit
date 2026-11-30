@@ -118,7 +118,7 @@ test('restores each tree, active child tab, and table view when switching connec
   const ledgerTab = page.getByRole('tab', { name: ledger.name })
   const databaseSelector = page.getByRole('combobox', { name: 'Select database' })
   await expect(warehouseTab).toHaveAttribute('aria-selected', 'true')
-  await expect(databaseSelector).toHaveText('All Databases')
+  await expect(databaseSelector).toHaveText('inventory')
   await expect(page.getByRole('button', { name: 'Select connection', exact: true })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'orders', exact: true }).dblclick()
@@ -145,7 +145,7 @@ test('restores each tree, active child tab, and table view when switching connec
   await expect(ledgerTab).toHaveAttribute('aria-selected', 'true')
   await expect(warehouseTab.locator('..')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(page.getByRole('button', { name: 'payments', exact: true })).toBeVisible()
-  await expect(databaseSelector).toHaveText('All Databases')
+  await expect(databaseSelector).toHaveText('accounting')
   await databaseSelector.click()
   await expect(page.getByRole('option', { name: 'archive', exact: true })).toHaveCount(0)
   await page.getByRole('option', { name: 'accounting', exact: true }).click()
@@ -211,6 +211,9 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
   await page.getByRole('button', { name: 'Saved Queries', exact: true }).click()
   await expect(page.locator('[title$=".sql"]')).toHaveText(['inventory.sql', 'balances.sql', 'scratch.sql'])
 
+  // Switch to All Databases to browse archive alongside inventory in the tree.
+  await page.getByRole('combobox', { name: 'Select database' }).click()
+  await page.getByRole('option', { name: 'All Databases', exact: true }).click()
   await page.getByRole('button', { name: 'Database actions · archive' }).focus()
   await page.getByRole('button', { name: 'Database actions · archive' }).click()
   await page.getByRole('menuitem', { name: 'New Query', exact: true }).click()
@@ -307,7 +310,7 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
   await expect(ledgerTab).toHaveAccessibleDescription('Connected')
   await expect(ledgerTab.locator('img')).toHaveCSS('filter', 'none')
   await expect(reconnect).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Select database' })).toHaveText('All Databases')
+  await expect(page.getByRole('combobox', { name: 'Select database' })).toHaveText('accounting')
   await expect(page.getByRole('button', { name: 'Reload database list' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'payments', exact: true })).toBeVisible()
   await expect(page.locator('[title$=".sql"]').first()).toHaveText('balances.sql')
@@ -375,6 +378,11 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
     await expect(page.getByRole('banner')).toHaveCSS('border-bottom-width', '0px')
     await expect(workspaceTab).toHaveCSS('border-bottom-width', '0px')
     const navBorderColor = await navRail.evaluate(rail => getComputedStyle(rail).borderRightColor)
+    const headerSeam = await page.getByRole('banner').evaluate((banner) => {
+      const seam = getComputedStyle(banner, '::before')
+      return { height: seam.height, backgroundColor: seam.backgroundColor }
+    })
+    expect(headerSeam).toEqual({ height: '1px', backgroundColor: navBorderColor })
     await expect(workspaceTab).toHaveCSS('border-top-style', 'solid')
     await expect(workspaceTab).toHaveCSS('border-top-color', navBorderColor)
     await expect(offlineTab).toHaveCSS('border-top-width', '0px')
@@ -495,4 +503,89 @@ test('scrolls overflowing connection tabs without covering header actions', asyn
   await expect(scrollRight).toHaveCount(0)
   await expect(firstTab).toBeInViewport({ ratio: 1 })
   await expect(lastTab).toBeInViewport({ ratio: 1 })
+})
+
+test('preserves table filter, editor state, and loaded data without refetching when switching connection tabs', async ({ page, tauri }) => {
+  let warehouseDataFetches = 0
+  let warehouseDbFetches = 0
+  tauri.handle('list_databases', ({ connectionId }) => {
+    if (connectionId === warehouse.id)
+      warehouseDbFetches++
+    const databases = connectionId === warehouse.id
+      ? ['inventory', 'archive']
+      : ['accounting']
+    return databases.map(name => ({ name, is_system: false }))
+  })
+  tauri.handle('get_table_data', ({ connectionId }) => {
+    if (connectionId === warehouse.id)
+      warehouseDataFetches++
+    return {
+      columns: ['id', 'sku', 'quantity'],
+      columnTypes: ['int', 'varchar', 'int'],
+      rows: Array.from({ length: 20 }, (_, index) => ({ id: index + 1, sku: `ITEM-${1000 + index}`, quantity: (index * 7) % 53 })),
+    }
+  })
+
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  await page.getByRole('button', { name: 'orders', exact: true }).dblclick()
+  await expect(page.getByText('ITEM-1000')).toBeVisible()
+
+  const filterInput = page.getByPlaceholder(/^Filter \(SQL WHERE/)
+  await filterInput.fill('quantity > 10')
+  await page.getByRole('button', { name: 'Apply Filters', exact: true }).click()
+  await expect.poll(() => warehouseDataFetches).toBe(2)
+
+  // Open a SQL tab in warehouse and enter text so we can check undo history survives switches.
+  await page.locator('.query-tabs').getByRole('button', { name: 'New query', exact: true }).click()
+  const editor = page.locator('.sql-editor-container')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.insertText('SELECT 42;')
+  await expect(editor.locator('.view-line')).toHaveText('SELECT 42;')
+
+  // Switch back to the orders table tab, then open ledger via Connections.
+  await page.locator('.query-tabs').getByText('orders', { exact: true }).click()
+  await expect(filterInput).toHaveValue('quantity > 10')
+  expect(warehouseDataFetches).toBe(2)
+
+  await page.getByRole('button', { name: 'Connections', exact: true }).click()
+  await page.getByRole('heading', { name: ledger.name }).dblclick()
+  await page.getByRole('button', { name: 'payments', exact: true }).dblclick()
+  await expect(page.getByText('ITEM-1000')).toBeVisible()
+
+  // Switch back to warehouse connection tab — no refetches, no tab geometry shift, and filter state is intact.
+  const warehouseBtn = page.getByRole('tab', { name: warehouse.name })
+  const ledgerBtn = page.getByRole('tab', { name: ledger.name })
+  const [warehouseBefore, ledgerBefore] = await Promise.all([
+    warehouseBtn.boundingBox(),
+    ledgerBtn.boundingBox(),
+  ])
+  const fetchesBeforeSwitch = warehouseDataFetches
+  const dbFetchesBeforeSwitch = warehouseDbFetches
+  await warehouseBtn.click()
+  const [warehouseAfter, ledgerAfter] = await Promise.all([
+    warehouseBtn.boundingBox(),
+    ledgerBtn.boundingBox(),
+  ])
+  expect(warehouseAfter!.x).toBeCloseTo(warehouseBefore!.x, 0)
+  expect(warehouseAfter!.y).toBeCloseTo(warehouseBefore!.y, 0)
+  expect(warehouseAfter!.width).toBeCloseTo(warehouseBefore!.width, 0)
+  expect(ledgerAfter!.x).toBeCloseTo(ledgerBefore!.x, 0)
+  expect(ledgerAfter!.y).toBeCloseTo(ledgerBefore!.y, 0)
+  expect(ledgerAfter!.width).toBeCloseTo(ledgerBefore!.width, 0)
+  await expect(filterInput).toHaveValue('quantity > 10')
+  await expect(page.getByText('ITEM-1000')).toBeVisible()
+  expect(warehouseDataFetches).toBe(fetchesBeforeSwitch)
+  expect(warehouseDbFetches).toBe(dbFetchesBeforeSwitch)
+
+  // Switch back to the SQL tab in warehouse, hop to ledger and back, and verify Monaco undo still works.
+  await page.locator('.query-tabs').getByText('Query 2', { exact: true }).click()
+  await expect(editor.locator('.view-line')).toHaveText('SELECT 42;')
+  await page.getByRole('tab', { name: ledger.name }).click()
+  await page.getByRole('tab', { name: warehouse.name }).click()
+  await expect(editor.locator('.view-line')).toHaveText('SELECT 42;')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+Z')
+  await expect(editor.locator('.view-line')).not.toHaveText('SELECT 42;')
 })

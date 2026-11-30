@@ -5,7 +5,7 @@ import type { TableInfo } from '@/store/databaseStore'
 import type { QueryTab, TableViewSubPage } from '@/store/tabStore'
 import type { ApiResponse } from '@/types/api'
 import { invoke } from '@tauri-apps/api/core'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { isSshTunnelStrippedError, shouldStripSshTunnel } from '@/common'
@@ -33,6 +33,8 @@ import { useEntitlementStore } from '@/store/entitlementStore'
 import { isApiSuccess } from '@/types/api'
 import { isCqlDatabase } from '@/types/connection'
 
+defineOptions({ name: 'QueriesPage' })
+
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -44,6 +46,8 @@ const entitlementStore = useEntitlementStore()
 const { modifierKey } = usePlatform()
 
 const resultPanels = ref<Record<string, boolean>>({})
+const workspaceTreeEpochs = ref<Record<string, number>>({})
+const workspaceTreeKey = (id: string) => `${id}:${workspaceTreeEpochs.value[id] ?? 0}`
 const sidebarWidth = ref(250)
 const isResizingSidebar = ref(false)
 const workspaceTabsRef = ref<InstanceType<typeof ConnectionWorkspaceTabs>>()
@@ -205,6 +209,10 @@ const closeWorkspace = async (id: string) => {
   tabStore.tabsForWorkspace(id).forEach(tab => delete resultPanels.value[tab.id])
   tabStore.closeWorkspace(id)
   delete databaseStore.workspaceTrees[id]
+  workspaceTreeEpochs.value = {
+    ...workspaceTreeEpochs.value,
+    [id]: (workspaceTreeEpochs.value[id] ?? 0) + 1,
+  }
   workspaceToClose.value = null
   syncWorkspaceRoute()
   await nextTick()
@@ -275,6 +283,30 @@ const isErDiagramConnectionValid = computed(() => {
   if (!connId)
     return false
   return connectionStore.getConnectionStatus(connId) === ConnectionStatus.CONNECTED
+})
+
+type ActiveViewKind = 'table' | 'table-offline' | 'er' | 'er-offline' | 'listing' | 'listing-offline' | 'editor'
+
+const activeViewKind = computed<ActiveViewKind>(() => {
+  const tab = activeTab.value
+  if (!tab)
+    return 'editor'
+  if (tab.tableView) {
+    return !tab.orphanFromConnectionId && isTableViewConnectionValid.value
+      ? 'table'
+      : 'table-offline'
+  }
+  if (tab.erDiagram) {
+    return !tab.orphanFromConnectionId && isErDiagramConnectionValid.value
+      ? 'er'
+      : 'er-offline'
+  }
+  if (tab.listingTab) {
+    return !tab.orphanFromConnectionId && workspaceConnected.value
+      ? 'listing'
+      : 'listing-offline'
+  }
+  return 'editor'
 })
 
 function isConnectionActive(connId: string | null | undefined): boolean {
@@ -509,8 +541,33 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   }
 }
 
-onMounted(() => window.addEventListener('keydown', handleGlobalKeydown))
-onUnmounted(() => window.removeEventListener('keydown', handleGlobalKeydown))
+let globalKeydownBound = false
+const bindGlobalKeydown = () => {
+  if (!globalKeydownBound) {
+    window.addEventListener('keydown', handleGlobalKeydown)
+    globalKeydownBound = true
+  }
+}
+const unbindGlobalKeydown = () => {
+  if (globalKeydownBound) {
+    window.removeEventListener('keydown', handleGlobalKeydown)
+    globalKeydownBound = false
+  }
+}
+
+onMounted(bindGlobalKeydown)
+onActivated(() => {
+  bindGlobalKeydown()
+  connectionStore.setActiveConnection(workspaceId.value)
+})
+onDeactivated(() => {
+  unbindGlobalKeydown()
+  stopSidebarResize()
+})
+onUnmounted(() => {
+  unbindGlobalKeydown()
+  stopSidebarResize()
+})
 
 function handleCreateScript(table: TableInfo, database: string, schema?: string) {
   const schemaPrefix = schema
@@ -1332,23 +1389,25 @@ function closeResultPanel() {
             :bottom-open="!savedQueriesCollapsed"
           >
             <template #top>
-              <SchemaTree
-                v-if="workspaceId"
-                v-show="workspaceConnected"
-                :key="workspaceId"
-                ref="schemaTreeRef"
-                :connection-id="workspaceId"
-                @select-table="handleSelectTable"
-                @create-script="handleCreateScript"
-                @select-top-n="handleSelectTopN"
-                @view-structure="handleViewStructure"
-                @export-data="handleExportData"
-                @show-er-diagram="handleShowErDiagram"
-                @drop-table="handleDropTable"
-                @truncate-table="handleTruncateTable"
-                @open-ddl-tab="handleOpenDdlTab"
-                @open-query-tab="handleOpenQueryTab"
-              />
+              <KeepAlive :max="20">
+                <SchemaTree
+                  v-if="workspaceId"
+                  v-show="workspaceConnected"
+                  :key="workspaceTreeKey(workspaceId)"
+                  ref="schemaTreeRef"
+                  :connection-id="workspaceId"
+                  @select-table="handleSelectTable"
+                  @create-script="handleCreateScript"
+                  @select-top-n="handleSelectTopN"
+                  @view-structure="handleViewStructure"
+                  @export-data="handleExportData"
+                  @show-er-diagram="handleShowErDiagram"
+                  @drop-table="handleDropTable"
+                  @truncate-table="handleTruncateTable"
+                  @open-ddl-tab="handleOpenDdlTab"
+                  @open-query-tab="handleOpenQueryTab"
+                />
+              </KeepAlive>
             </template>
             <template #bottom>
               <SavedQueriesPanel
@@ -1382,22 +1441,49 @@ function closeResultPanel() {
             @new="handleNewTab"
           />
 
-          <!-- Data Table View — uses tab's own connectionId so it works regardless of sidebar selection -->
-          <DataTableView
-            v-if="activeTab?.tableView && !activeTab.orphanFromConnectionId && isTableViewConnectionValid"
-            :key="`${activeTab.connectionId}-${activeTab.id}-${activeTab.tableView.database}-${activeTab.tableView.tableName}`"
-            :connection-id="activeTab.connectionId || ''"
-            :database="activeTab.tableView.database"
-            :schema="activeTab.tableView.schema"
-            :table-name="activeTab.tableView.tableName"
-            :initial-sub-page="activeTab.tableView.subPage ?? 'data'"
-            class="flex-1"
-            @update:sub-page="(page) => activeTab && updateTableSubPage(activeTab.id, page)"
-          />
+          <!-- Kept-alive table, ER diagram, and listing views preserve state across tab & workspace switches -->
+          <KeepAlive :max="24">
+            <DataTableView
+              v-if="activeViewKind === 'table' && activeTab?.tableView"
+              :key="`${activeTab.connectionId}-${activeTab.id}-${activeTab.tableView.database}-${activeTab.tableView.tableName}`"
+              :connection-id="activeTab.connectionId || ''"
+              :database="activeTab.tableView.database"
+              :schema="activeTab.tableView.schema"
+              :table-name="activeTab.tableView.tableName"
+              :initial-sub-page="activeTab.tableView.subPage ?? 'data'"
+              class="flex-1"
+              @update:sub-page="(page) => activeTab && updateTableSubPage(activeTab.id, page)"
+            />
 
-          <!-- Invalid table-view state (no active connection) -->
+            <ErDiagramView
+              v-else-if="activeViewKind === 'er' && activeTab?.erDiagram"
+              :key="activeTab.id"
+              :connection-id="activeTab.connectionId || ''"
+              :database="activeTab.erDiagram.database"
+              :schema="activeTab.erDiagram.schema"
+              class="flex-1"
+              @open-table="handleOpenTableFromErDiagram"
+            />
+
+            <ListingTab
+              v-else-if="activeViewKind === 'listing' && activeTab?.listingTab"
+              :key="`${activeTab.connectionId}-${activeTab.id}-${activeTab.listingTab.type}-${activeTab.listingTab.database}`"
+              :connection-id="activeTab.connectionId || ''"
+              :database="activeTab.listingTab.database"
+              :schema="activeTab.listingTab.schema ?? null"
+              :type="activeTab.listingTab.type"
+              :objects="listingTabObjects ?? []"
+              :loading="listingTabObjects === null"
+              :error="null"
+              class="flex-1"
+              @refresh="handleRefreshListingTab"
+              @open-object="(obj: any) => handleOpenFromListing({ name: obj.name, type: obj.object_type, schema: obj.schema }, activeTab?.listingTab?.database || '')"
+            />
+          </KeepAlive>
+
+          <!-- Offline / orphaned fallback for table, ER diagram, and listing tabs -->
           <div
-            v-else-if="activeTab?.tableView && !isTableViewConnectionValid"
+            v-if="activeViewKind === 'table-offline' || activeViewKind === 'er-offline' || activeViewKind === 'listing-offline'"
             class="flex flex-1 items-center justify-center"
           >
             <div class="text-muted-foreground text-center">
@@ -1408,63 +1494,10 @@ function closeResultPanel() {
             </div>
           </div>
 
-          <!-- ER Diagram view -->
-          <ErDiagramView
-            v-else-if="activeTab?.erDiagram && !activeTab.orphanFromConnectionId && isErDiagramConnectionValid"
-            :key="activeTab.id"
-            :connection-id="activeTab.connectionId || ''"
-            :database="activeTab.erDiagram.database"
-            :schema="activeTab.erDiagram.schema"
-            class="flex-1"
-            @open-table="handleOpenTableFromErDiagram"
-          />
-
-          <!-- Invalid ER diagram state (disconnected or orphaned) -->
-          <div
-            v-else-if="activeTab?.erDiagram"
-            class="flex flex-1 items-center justify-center"
-          >
-            <div class="text-muted-foreground text-center">
-              <span class="i-carbon-warning mx-auto mb-2 h-8 w-8 block" />
-              <p class="text-sm">
-                {{ t('pages.queries.status.connectionLost') }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Listing Tab (Views / Procedures / Functions) -->
-          <ListingTab
-            v-else-if="activeTab?.listingTab && !activeTab.orphanFromConnectionId && workspaceConnected"
-            :key="`${activeTab.connectionId}-${activeTab.id}-${activeTab.listingTab.type}-${activeTab.listingTab.database}`"
-            :connection-id="activeTab.connectionId || ''"
-            :database="activeTab.listingTab.database"
-            :schema="activeTab.listingTab.schema ?? null"
-            :type="activeTab.listingTab.type"
-            :objects="listingTabObjects ?? []"
-            :loading="listingTabObjects === null"
-            :error="null"
-            class="flex-1"
-            @refresh="handleRefreshListingTab"
-            @open-object="(obj: any) => handleOpenFromListing({ name: obj.name, type: obj.object_type, schema: obj.schema }, activeTab?.listingTab?.database || '')"
-          />
-
-          <!-- Invalid listing-tab state (disconnected or orphaned) -->
-          <div
-            v-else-if="activeTab?.listingTab"
-            class="flex flex-1 items-center justify-center"
-          >
-            <div class="text-muted-foreground text-center">
-              <span class="i-carbon-warning mx-auto mb-2 h-8 w-8 block" />
-              <p class="text-sm">
-                {{ t('pages.queries.status.connectionLost') }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Query editor area (shown for normal query tabs) -->
-          <template v-else>
+          <!-- Query editor area (kept mounted via v-show so SQLEditor's KeepAlive cache survives tab/workspace switches) -->
+          <div v-show="activeViewKind === 'editor'" class="flex flex-1 flex-col min-h-0 overflow-hidden">
             <!-- Query actions -->
-            <div v-if="activeTab" class="text-xs text-muted-foreground px-2 border-b border-border bg-chrome flex shrink-0 gap-0.5 min-h-9 items-center">
+            <div v-if="activeViewKind === 'editor' && activeTab" class="text-xs text-muted-foreground px-2 border-b border-border bg-chrome flex shrink-0 gap-0.5 min-h-9 items-center">
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger as-child>
@@ -1560,27 +1593,29 @@ function closeResultPanel() {
 
             <!-- Editor -->
             <div class="flex-1 overflow-hidden">
-              <SQLEditor
-                v-if="activeTab"
-                :key="activeTab.id"
-                v-model="editorContent"
-                height="100%"
-                :dialect="activeMonacoDialect"
-                :cql="isCqlEditor"
-                :completion-context="completionContext"
-                :is-executing="activeTab.isExecuting"
-                :font-size="appStore.editorConfig.fontSize"
-                :tab-size="appStore.editorConfig.tabSize"
-                :word-wrap="appStore.editorConfig.wordWrap"
-                :minimap="appStore.editorConfig.showMinimap"
-                :show-line-numbers="appStore.editorConfig.showLineNumbers"
-                :format-sql="handleFormatSql"
-                @execute="(details) => executeQuery(details)"
-                @explain="handleExplainStatement"
-                @statement-not-found="toast.error(t('pages.queries.notifications.noStatementFound'))"
-                @save="handleSaveQuery"
-              />
-              <div v-else class="flex h-full items-center justify-center">
+              <KeepAlive :max="24">
+                <SQLEditor
+                  v-if="activeViewKind === 'editor' && activeTab"
+                  :key="activeTab.id"
+                  v-model="editorContent"
+                  height="100%"
+                  :dialect="activeMonacoDialect"
+                  :cql="isCqlEditor"
+                  :completion-context="completionContext"
+                  :is-executing="activeTab.isExecuting"
+                  :font-size="appStore.editorConfig.fontSize"
+                  :tab-size="appStore.editorConfig.tabSize"
+                  :word-wrap="appStore.editorConfig.wordWrap"
+                  :minimap="appStore.editorConfig.showMinimap"
+                  :show-line-numbers="appStore.editorConfig.showLineNumbers"
+                  :format-sql="handleFormatSql"
+                  @execute="(details) => executeQuery(details)"
+                  @explain="handleExplainStatement"
+                  @statement-not-found="toast.error(t('pages.queries.notifications.noStatementFound'))"
+                  @save="handleSaveQuery"
+                />
+              </KeepAlive>
+              <div v-if="activeViewKind === 'editor' && !activeTab" class="flex h-full items-center justify-center">
                 <div class="px-6 text-center max-w-md">
                   <!-- Welcome message -->
                   <span class="i-carbon-document text-muted-foreground mx-auto mb-4 h-12 w-12 block" />
@@ -1603,7 +1638,7 @@ function closeResultPanel() {
 
             <!-- Result Panel -->
             <QueryResultPanel
-              v-if="showResultPanel"
+              v-if="activeViewKind === 'editor' && showResultPanel"
               :results="activeTab?.results"
               :error="activeTab?.error"
               :is-executing="activeTab?.isExecuting"
@@ -1617,7 +1652,7 @@ function closeResultPanel() {
               @close="closeResultPanel"
               @refresh="handleNewTab"
             />
-          </template>
+          </div>
         </div>
       </div>
     </div>

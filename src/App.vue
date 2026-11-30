@@ -121,7 +121,11 @@ watch(
 </script>
 
 <template>
-  <RouterView />
+  <RouterView v-slot="{ Component }">
+    <KeepAlive include="QueriesPage">
+      <component :is="Component" />
+    </KeepAlive>
+  </RouterView>
   <AppNotifications />
   <UpdateNotification />
   <UpgradeDialog />

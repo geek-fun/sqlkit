@@ -2,7 +2,7 @@
 import type { CompletionContextInput } from '@/composables/sqlCompletion/types'
 import type { MonacoEditorOptions, SQLDialect } from '@/composables/useMonacoEditor'
 import type { StatementToExecute } from '@/composables/useSqlStatements'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ProgressBar } from '@/components/ui/progress'
 import { useMonacoEditor } from '@/composables/useMonacoEditor'
@@ -88,6 +88,27 @@ const { initEditor, getValue, setValue, updateTheme, updateOptions, updateLangua
 )
 
 let editorInstance: ReturnType<typeof initEditor> | null = null
+let savedViewState: ReturnType<NonNullable<ReturnType<typeof initEditor>>['saveViewState']> = null
+let isActive = true
+let lastSyncedModelValue = props.modelValue
+let listenersBound = false
+let layoutRafId: number | null = null
+
+const bindDocumentListeners = () => {
+  if (!listenersBound) {
+    document.addEventListener('click', handleDocumentClick)
+    document.addEventListener('keydown', handleDocumentKeydown)
+    listenersBound = true
+  }
+}
+
+const unbindDocumentListeners = () => {
+  if (listenersBound) {
+    document.removeEventListener('click', handleDocumentClick)
+    document.removeEventListener('keydown', handleDocumentKeydown)
+    listenersBound = false
+  }
+}
 
 function hideContextMenu() {
   contextMenuVisible.value = false
@@ -144,25 +165,78 @@ onMounted(() => {
 
   if (editorInstance) {
     editorInstance.onDidChangeModelContent(() => {
-      if (isSettingValueFromProp.value)
+      if (!isActive || isSettingValueFromProp.value)
         return
-      emit('update:modelValue', getValue())
+      const value = getValue()
+      lastSyncedModelValue = value
+      emit('update:modelValue', value)
     })
   }
 
   updateLanguage(props.dialect)
   setCompletionContext(props.completionContext ?? {})
 
-  document.addEventListener('click', handleDocumentClick)
-  document.addEventListener('keydown', handleDocumentKeydown)
+  bindDocumentListeners()
+})
+
+onActivated(() => {
+  isActive = true
+  bindDocumentListeners()
+  updateTheme(isDark.value)
+  updateLanguage(props.dialect)
+  setCompletionContext(props.completionContext ?? {})
+  updateOptions({
+    showLineNumbers: props.showLineNumbers,
+    wordWrap: props.wordWrap,
+    fontSize: props.fontSize,
+    tabSize: props.tabSize,
+    minimap: props.minimap,
+  })
+  if (props.modelValue !== lastSyncedModelValue) {
+    lastSyncedModelValue = props.modelValue
+    if (props.modelValue !== getValue()) {
+      isSettingValueFromProp.value = true
+      setValue(props.modelValue || '')
+      isSettingValueFromProp.value = false
+    }
+  }
+  const syncLayoutAndView = () => {
+    layoutRafId = null
+    if (!isActive || !editorInstance)
+      return
+    editorInstance.layout()
+    if (savedViewState)
+      editorInstance.restoreViewState(savedViewState)
+  }
+  syncLayoutAndView()
+  if (layoutRafId !== null)
+    cancelAnimationFrame(layoutRafId)
+  layoutRafId = requestAnimationFrame(syncLayoutAndView)
+})
+
+onDeactivated(() => {
+  isActive = false
+  if (layoutRafId !== null) {
+    cancelAnimationFrame(layoutRafId)
+    layoutRafId = null
+  }
+  savedViewState = editorInstance?.saveViewState() ?? null
+  hideContextMenu()
+  unbindDocumentListeners()
 })
 
 onUnmounted(() => {
-  document.removeEventListener('click', handleDocumentClick)
-  document.removeEventListener('keydown', handleDocumentKeydown)
+  if (layoutRafId !== null) {
+    cancelAnimationFrame(layoutRafId)
+    layoutRafId = null
+  }
+  unbindDocumentListeners()
 })
 
 watch(() => props.modelValue, (newValue) => {
+  if (!isActive)
+    return
+  lastSyncedModelValue = newValue
   if (newValue !== getValue()) {
     isSettingValueFromProp.value = true
     setValue(newValue || '')
@@ -170,7 +244,10 @@ watch(() => props.modelValue, (newValue) => {
   }
 })
 
-watch(isDark, dark => updateTheme(dark))
+watch(isDark, (dark) => {
+  if (isActive)
+    updateTheme(dark)
+})
 
 watch(() => props.showLineNumbers, val => updateOptions({ showLineNumbers: val }))
 watch(() => props.wordWrap, val => updateOptions({ wordWrap: val }))
@@ -178,9 +255,15 @@ watch(() => props.fontSize, val => updateOptions({ fontSize: val }))
 watch(() => props.tabSize, val => updateOptions({ tabSize: val }))
 watch(() => props.minimap, val => updateOptions({ minimap: val }))
 
-watch(() => props.dialect, val => updateLanguage(val), { immediate: true })
+watch(() => props.dialect, (val) => {
+  if (isActive)
+    updateLanguage(val)
+}, { immediate: true })
 
-watch(() => props.completionContext, val => setCompletionContext(val ?? {}), { deep: true, immediate: true })
+watch(() => props.completionContext, (val) => {
+  if (isActive)
+    setCompletionContext(val ?? {})
+}, { deep: true, immediate: true })
 
 function handleContextMenuExecute() {
   if (contextMenuLine.value === null)
