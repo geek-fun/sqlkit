@@ -1963,6 +1963,7 @@ export const enUS = {
     database: {
       placeholder: 'All Databases',
       selectDatabase: 'Select database',
+      search: 'Search databases...',
       refresh: 'Refresh',
       refreshTooltip: 'Reload database list',
     },

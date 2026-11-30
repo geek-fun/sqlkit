@@ -165,7 +165,7 @@ The following hierarchy constrains new UI; it does not require rewriting all exi
 
 The app shell uses a top window bar and left feature navigation. Queries uses the window bar for open connection workspaces. Each connection workspace owns its database tree, table and SQL tabs, and last selected tab. Saved queries remain global, with scripts for the active connection shown first. Keep a native drag region and leave AI and Tasks anchored at the right edge of the window bar. When connection tabs overflow, scroll them within their own region and show scroll arrows next to the strip. Start the connection tab strip at the feature rail’s right edge. Join the selected tab to the database and editor workspace with a continuous chrome surface.
 
-The database tree shows catalogs and schemas directly. Opening a SQL tab from the tree sets its target. Keep the tab's database visible in the editor toolbar as users browse other objects. Inside a table tab, put the view switches and data actions on one toolbar at widths that fit both groups. Stack those groups in smaller panes.
+The database selector in the tree toolbar lists databases for the active connection. Each workspace remembers its selection. A specific selection narrows the tree and supplies the database for new blank SQL tabs. All Databases restores the full tree. Opening a SQL tab from a tree item uses that item's database and schema. Keep the active tab's database visible in the editor toolbar as users browse other objects. Inside a table tab, put the view switches and data actions on one toolbar at widths that fit both groups. Stack those groups in smaller panes.
 
 | Current implementation | Baseline | Source |
 | --- | --- | --- |

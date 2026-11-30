@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { DbCapabilities } from './dbCapabilities'
+import type { ComboboxOption } from '@/components/ui/combobox'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
+import { SearchableSelect } from '@/components/ui/combobox'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,13 +12,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { DatabaseType, useConnectionStore } from '@/store'
+import { DatabaseType, useConnectionStore, useDatabaseStore } from '@/store'
 import { getDbCapabilities } from './dbCapabilities'
 
 type Props = {
   connectionId: string
   connected: boolean
   database: string
+  databaseFilter: string
   loading?: boolean
   searchOpen: boolean
 }
@@ -39,13 +42,32 @@ const props = defineProps<Props>()
 const emit = defineEmits<{
   (e: 'refresh'): void
   (e: 'search'): void
+  (e: 'selectDatabase', database: string): void
   (e: 'action', kind: ActionKind): void
 }>()
 
 const { t } = useI18n()
 const connectionStore = useConnectionStore()
+const databaseStore = useDatabaseStore()
 
 const activeConnection = computed(() => connectionStore.getConnectionById(props.connectionId))
+const databaseOptions = computed<ComboboxOption[]>(() => {
+  const databases = databaseStore.metadata[props.connectionId]?.databases ?? []
+  const databasesByName = new Map(databases.map(db => [db.name, db]))
+  const uniqueDatabases = Array.from(databasesByName.values())
+  return [
+    {
+      label: t('sidebar.database.placeholder'),
+      value: '',
+    },
+    ...uniqueDatabases.filter(db => !db.is_system).map(db => ({ label: db.name, value: db.name })),
+    ...uniqueDatabases.filter(db => db.is_system).map(db => ({
+      label: db.name,
+      value: db.name,
+      group: t('components.databaseBrowser.systemDatabases'),
+    })),
+  ]
+})
 
 const capabilities = computed<DbCapabilities>(() => {
   if (!activeConnection.value)
@@ -60,7 +82,25 @@ function handleAction(kind: ActionKind) {
 
 <template>
   <div class="px-2 border-b flex shrink-0 gap-1 h-[35px] items-center">
-    <span class="text-body font-medium pl-1 flex-1 truncate">{{ t('pages.queries.workspace.databases') }}</span>
+    <SearchableSelect
+      v-if="connected"
+      :key="connectionId"
+      :model-value="databaseFilter"
+      :options="databaseOptions"
+      :aria-label="t('sidebar.database.selectDatabase')"
+      :placeholder="t('sidebar.database.placeholder')"
+      :search-placeholder="t('sidebar.database.search')"
+      :search-threshold="1"
+      :disabled="loading && databaseOptions.length === 1"
+      variant="ghost"
+      class="text-body px-1 flex-1 gap-1 h-7 [&>svg]:ml-0"
+      @update:model-value="emit('selectDatabase', $event)"
+    >
+      <template #selected-prepend>
+        <span class="i-lucide-database text-yellow-500 shrink-0 h-3.5 w-3.5" aria-hidden="true" />
+      </template>
+    </SearchableSelect>
+    <span v-else class="text-body font-medium pl-1 flex-1 truncate">{{ t('pages.queries.workspace.databases') }}</span>
 
     <Button v-if="connected" variant="ghost" size="icon-sm" class="shrink-0" :aria-label="t('sidebar.search')" :title="t('sidebar.search')" :aria-pressed="searchOpen" @click="emit('search')">
       <span class="i-lucide-search h-3.5 w-3.5" />

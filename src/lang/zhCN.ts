@@ -1963,6 +1963,7 @@ export const zhCN = {
     database: {
       placeholder: '所有数据库',
       selectDatabase: '选择数据库',
+      search: '搜索数据库...',
       refresh: '刷新',
       refreshTooltip: '重新加载数据库列表',
     },

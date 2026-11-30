@@ -34,6 +34,7 @@ export type DatabaseMetadata = {
 
 type WorkspaceTree = {
   database: string
+  databaseFilter?: string
   schema: string
   expandedDatabases: string[]
   openGroups: Record<string, boolean>

@@ -1962,6 +1962,7 @@ export const jaJP = {
     database: {
       placeholder: 'すべてのデータベース',
       selectDatabase: 'データベースを選択',
+      search: 'データベースを検索...',
       refresh: '更新',
       refreshTooltip: 'データベース一覧を再読み込み',
     },

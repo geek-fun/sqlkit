@@ -37,6 +37,9 @@ const capabilities = computed(() => activeConnection.value && getDbCapabilities(
 const allDatabases = computed(() => [
   ...new Set(metadata.value?.databases.map(db => db.name)),
 ])
+const visibleDatabases = computed(() => tree.databaseFilter && allDatabases.value.includes(tree.databaseFilter)
+  ? [tree.databaseFilter]
+  : allDatabases.value)
 const loadingDatabases = ref(new Set<string>())
 const loading = ref(false)
 const searchInput = ref<InstanceType<typeof Input>>()
@@ -142,6 +145,21 @@ const toggleDatabase = (database: string) => {
   void loadDatabase(database)
 }
 
+const selectDatabase = (database: string) => {
+  if (database && !allDatabases.value.includes(database))
+    return
+
+  tree.databaseFilter = database
+  if (!database)
+    return
+
+  if (tree.database !== database)
+    selectScope(database)
+  if (!tree.expandedDatabases.includes(database))
+    tree.expandedDatabases = [...tree.expandedDatabases, database]
+  void loadDatabase(database)
+}
+
 const openDatabaseMenu = (database: string) => {
   selectScope(database)
   menuDatabase.value = database
@@ -160,6 +178,8 @@ const loadTree = async (refresh: boolean) => {
   try {
     if (refresh || !metadata.value)
       await databaseStore.fetchDatabases(props.connectionId)
+    if (tree.databaseFilter && !allDatabases.value.includes(tree.databaseFilter))
+      tree.databaseFilter = ''
     tree.expandedDatabases = tree.expandedDatabases.filter(database => allDatabases.value.includes(database))
     const defaultDatabase = connectionStore.getCurrentDatabase(props.connectionId)
     if (!allDatabases.value.includes(tree.database)) {
@@ -240,7 +260,7 @@ const handleContextAction = (action: ContextAction) => {
 }
 
 const refresh = () => loadTree(true)
-defineExpose({ refresh, loading })
+defineExpose({ refresh, loading, selectDatabase })
 </script>
 
 <template>
@@ -249,7 +269,7 @@ defineExpose({ refresh, loading })
       <Input ref="searchInput" v-model="tree.search" :placeholder="t('sidebar.search')" :aria-label="t('sidebar.search')" class="text-body h-7" />
     </div>
     <div v-if="isConnected" class="flex-1 overflow-x-hidden overflow-y-auto">
-      <div v-for="database in allDatabases" :key="database">
+      <div v-for="database in visibleDatabases" :key="database">
         <div class="group flex items-center hover:bg-accent/40">
           <button
             type="button"

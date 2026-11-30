@@ -1963,6 +1963,7 @@ export const esES = {
     database: {
       placeholder: 'Todas las bases de datos',
       selectDatabase: 'Seleccionar base de datos',
+      search: 'Buscar bases de datos...',
       refresh: 'Actualizar',
       refreshTooltip: 'Volver a cargar la lista de bases de datos',
     },

@@ -1963,6 +1963,7 @@ export const koKR = {
     database: {
       placeholder: '모든 데이터베이스',
       selectDatabase: '데이터베이스 선택',
+      search: '데이터베이스 검색...',
       refresh: '새로 고침',
       refreshTooltip: '데이터베이스 목록 다시 불러오기',
     },
