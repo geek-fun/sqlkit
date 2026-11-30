@@ -261,6 +261,7 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
 
   const navRail = page.getByRole('complementary')
   const workspaceTab = page.getByRole('tab', { name: warehouse.name }).locator('..')
+  const offlineTab = page.getByRole('tab', { name: ledger.name }).locator('..')
   const workspacePanel = page.getByRole('tabpanel')
   const queryTabs = page.locator('.query-tabs')
 
@@ -274,6 +275,11 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
     expect(tabBounds!.y + tabBounds!.height).toBeCloseTo(panelBounds!.y)
     await expect(page.getByRole('banner')).toHaveCSS('border-bottom-width', '0px')
     await expect(workspaceTab).toHaveCSS('border-bottom-width', '0px')
+    const navBorderColor = await navRail.evaluate(rail => getComputedStyle(rail).borderRightColor)
+    await expect(workspaceTab).toHaveCSS('border-top-style', 'solid')
+    await expect(workspaceTab).toHaveCSS('border-top-color', navBorderColor)
+    await expect(offlineTab).toHaveCSS('border-top-style', 'solid')
+    await expect(offlineTab).toHaveCSS('border-top-color', navBorderColor)
     const workspaceColor = await queryTabs.evaluate(tabs => getComputedStyle(tabs).backgroundColor)
     await expect(workspaceTab).toHaveCSS('background-color', workspaceColor)
   }
