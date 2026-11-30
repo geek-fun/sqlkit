@@ -1,10 +1,11 @@
 import type { ComputedRef, Ref } from 'vue'
 import type { ToolDefinition, ToolMetadata } from '@/datasources/agentApi'
+import type { LlmProvider, ModelRef } from '@/store/appStore'
 import type { AgentToolCall, AgentToolCallStatus, ConfirmationRule } from '@/store/dataStudioStore'
 import type { ChatContextConfig, ChatMessage, ChatMessageStatus, ChatPermissions, ChatSession, ChatSessionStatus, SendMessageOptions } from '@/types/chat'
 import { ulid } from 'ulidx'
 import { computed, ref } from 'vue'
-import { assembleSystemPrompt, buildAgentModeInstructions, buildAgentPermissionInstructions } from '@/common'
+import { assembleSystemPrompt, buildAgentModeInstructions, buildAgentPermissionInstructions, deriveSessionTitle, shouldAutoDeriveTitle } from '@/common'
 import { agentApi } from '@/datasources/agentApi'
 import { useConnectionStore } from '@/store/connectionStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -250,9 +251,14 @@ export function useChatAgent(config: UseChatAgentConfig) {
   const activeSession = computed(() => config.sessionStore.activeSession.value)
 
   const isLoading = computed(
-    () =>
-      activeSession.value?.status === 'running'
-      || activeSession.value?.status === 'waiting_confirmation',
+    () => {
+      const session = activeSession.value
+      if (!session)
+        return false
+      return session.status === 'running'
+        || session.status === 'waiting_confirmation'
+        || dataStudioStore.getSessionProgress(session.id)?.phase === 'preparing'
+    },
   )
   const error = computed(
     () =>
@@ -262,13 +268,27 @@ export function useChatAgent(config: UseChatAgentConfig) {
         : undefined),
   )
   const lastSettings = ref<Record<string, unknown> | null>(null)
+  let contextSettingsRevision = 0
+
+  const savedModelId = (id: string | null) =>
+    dataStudioStore.sessions?.find(session => session.id === id)?.model_id || undefined
+  const isOpen = (id: string | null) =>
+    dataStudioStore.sessions?.find(session => session.id === id)?.archived_at == null
 
   const runAgentLoop = async (
     sessionId: string,
     userMessageContent: string,
     schemaContext: string,
     contextSnapshot: ChatContextConfig,
-  ) => {
+    modelConfig: { provider: LlmProvider, model: ModelRef },
+    canDispatch: () => boolean,
+    discardPlaceholder: (id: string) => void,
+    autoTitle?: string,
+  ): Promise<boolean> => {
+    if (!canDispatch())
+      return false
+
+    let assistantId: string | undefined
     config.sessionStore.setSessionStatus(sessionId, 'running')
 
     try {
@@ -329,9 +349,6 @@ export function useChatAgent(config: UseChatAgentConfig) {
         sidebarContext,
       })
 
-      // Get provider+model config from app store (handles dynamic import inline)
-      const modelConfig = await appStore.getFeatureModelConfig(config.feature)
-
       // Get runtime tools
       const runtime = getSessionRuntime(sessionId)
 
@@ -368,7 +385,7 @@ export function useChatAgent(config: UseChatAgentConfig) {
         proxyMode: modelConfig.provider.proxyMode ?? 'none',
         tools: runtime?.tools ?? [],
         toolMetadata: runtime?.toolMetadata ?? {},
-        maxIterations: activeSession.value?.maxIterations ?? 25,
+        maxIterations: appStore.llmSettings.chat.maxIterations,
         attachedSources: sources,
         connectionConfig,
         apiCompatibility: modelConfig.provider.apiCompatibility,
@@ -378,9 +395,14 @@ export function useChatAgent(config: UseChatAgentConfig) {
         settings.connections = connectionConfig
       }
 
-      lastSettings.value = settings
-
       await initAgentRuntime()
+      if (!canDispatch())
+        return false
+
+      if (sessionId === config.sessionStore.activeSessionId.value) {
+        contextSettingsRevision += 1
+        lastSettings.value = settings
+      }
 
       // Create assistant placeholder message
       const assistantMsg: ChatMessage = {
@@ -391,6 +413,7 @@ export function useChatAgent(config: UseChatAgentConfig) {
         timestamp: Date.now(),
       }
 
+      assistantId = assistantMsg.id
       config.sessionStore.addMessage(sessionId, assistantMsg)
 
       // Track the assistant message ID in runtime
@@ -405,24 +428,48 @@ export function useChatAgent(config: UseChatAgentConfig) {
       }
 
       // Start the agent loop
-      await agentApi.runAgentLoop(sessionId, userMessageContent, settings)
+      if (autoTitle)
+        await agentApi.runAgentLoop(sessionId, userMessageContent, settings, autoTitle)
+      else
+        await agentApi.runAgentLoop(sessionId, userMessageContent, settings)
     }
     catch (err) {
       const message = err instanceof Error
         ? err.message
         : String(err)
-      localError.value = message
-      config.sessionStore.setSessionStatus(sessionId, 'error')
+      if (message === 'session_unavailable' || (assistantId == null && !canDispatch())) {
+        if (assistantId)
+          discardPlaceholder(assistantId)
+        return false
+      }
+      if (message !== 'cancelled') {
+        localError.value = message
+        config.sessionStore.setSessionStatus(sessionId, 'error')
+      }
     }
+    return true
   }
 
   const sendMessage = async (options: SendMessageOptions) => {
+    if (!isOpen(config.sessionStore.activeSessionId.value))
+      return
     localError.value = undefined
     let sessionId: string | null = null
+    let discardPendingSend: (() => void) | undefined
 
     try {
-      sessionId = await config.sessionStore.getOrCreateSession()
-      dataStudioStore.clearSessionError(sessionId)
+      const id = await config.sessionStore.getOrCreateSession()
+      sessionId = id
+      if (!isOpen(id))
+        return
+
+      const session = dataStudioStore.sessions?.find(session => session.id === id)
+      const firstPrompt = session?.messages.find(message => message.role === 'user' && deriveSessionTitle(message.content))
+      const autoTitle = session && shouldAutoDeriveTitle(session)
+        ? deriveSessionTitle(firstPrompt?.content ?? options.content)
+        : undefined
+
+      dataStudioStore.clearSessionError(id)
 
       if (config.sessionStore.clearSessionStop) {
         config.sessionStore.clearSessionStop(sessionId)
@@ -439,6 +486,18 @@ export function useChatAgent(config: UseChatAgentConfig) {
 
       dataStudioStore.insertPreparingPlaceholder(sessionId)
       dataStudioStore.setSessionProgress(sessionId, { phase: 'preparing' })
+      const preparation = dataStudioStore.getSessionProgress(id)
+      const isPreparing = () => dataStudioStore.getSessionProgress(id) === preparation
+      const canDispatch = () => isOpen(id) && isPreparing()
+      const discardPlaceholder = (messageId: string) => {
+        if (session)
+          dataStudioStore.discardUnsentMessage(id, messageId, session.updated_at)
+      }
+      discardPendingSend = () => {
+        discardPlaceholder(userMessage.id)
+        if (isPreparing())
+          config.sessionStore.setSessionStatus(id, 'idle')
+      }
 
       const context = options.context ?? config.contextProvider?.()
       const connections = context?.connections ?? {}
@@ -454,6 +513,10 @@ export function useChatAgent(config: UseChatAgentConfig) {
         toolsResponse = { tools: [], metadata: {} }
       }
 
+      if (!canDispatch()) {
+        discardPendingSend()
+        return
+      }
       sessionRuntimes.value = {
         ...sessionRuntimes.value,
         [sessionId]: {
@@ -464,15 +527,12 @@ export function useChatAgent(config: UseChatAgentConfig) {
 
       const { useAppStore } = await import('@/store/appStore')
       const appStore = useAppStore()
-      try {
-        await appStore.getFeatureModelConfig(config.feature)
-      }
-      catch (err) {
-        dataStudioStore.removePreparingPlaceholder(sessionId)
-        dataStudioStore.clearSessionProgress(sessionId)
-        localError.value = err instanceof Error
-          ? err.message
-          : String(err)
+      const modelId = savedModelId(id)
+      const modelConfig = modelId
+        ? await appStore.getFeatureModelConfig(config.feature, modelId)
+        : await appStore.getFeatureModelConfig(config.feature)
+      if (!canDispatch()) {
+        discardPendingSend()
         return
       }
 
@@ -488,13 +548,13 @@ export function useChatAgent(config: UseChatAgentConfig) {
         schema: canReadContext ? context?.schema : undefined,
         activePanel: canReadContext ? context?.activePanel : undefined,
       }
-      await runAgentLoop(sessionId, options.content, aiContext.schema, safeContext)
+      if (!await runAgentLoop(id, options.content, aiContext.schema, safeContext, modelConfig, canDispatch, discardPlaceholder, autoTitle))
+        discardPendingSend()
     }
     catch (err) {
-      if (sessionId) {
-        dataStudioStore.removePreparingPlaceholder(sessionId)
-        dataStudioStore.clearSessionProgress(sessionId)
-      }
+      discardPendingSend?.()
+      if (!isOpen(sessionId))
+        return
       localError.value = err instanceof Error
         ? err.message
         : String(err)
@@ -511,6 +571,8 @@ export function useChatAgent(config: UseChatAgentConfig) {
       return
     }
     try {
+      if (dataStudioStore.getSessionProgress(sessionId)?.phase === 'preparing')
+        config.sessionStore.setSessionStatus(sessionId, 'idle')
       await agentApi.cancelAgentLoop(sessionId)
     }
     catch (err) {
@@ -526,7 +588,7 @@ export function useChatAgent(config: UseChatAgentConfig) {
     action: 'allow_once' | 'allow_always' | 'deny' | 'deny_always' | 'cancel',
   ) => {
     const sessionId = config.sessionStore.activeSessionId.value
-    if (!sessionId)
+    if (!sessionId || !isOpen(sessionId))
       return
 
     // Resolve toolName from the tool call in the session
@@ -622,20 +684,29 @@ export function useChatAgent(config: UseChatAgentConfig) {
 
   const clearChat = async () => {
     const sessionId = config.sessionStore.activeSessionId.value
-    if (!sessionId)
+    if (!sessionId || !isOpen(sessionId))
       return
 
-    config.sessionStore.clearSession(sessionId)
+    await config.sessionStore.clearSession(sessionId)
     clearSessionRuntime(sessionId)
   }
 
-  const initContextSettings = async () => {
-    if (lastSettings.value)
+  const initContextSettings = async (refresh = false) => {
+    if (lastSettings.value && !refresh)
       return
+    if (refresh)
+      lastSettings.value = null
+    const revision = ++contextSettingsRevision
+    const sessionId = config.sessionStore.activeSessionId.value
     try {
       const { useAppStore } = await import('@/store/appStore')
       const appStore = useAppStore()
-      const { provider, model } = await appStore.getFeatureModelConfig(config.feature)
+      const modelId = savedModelId(sessionId)
+      const { provider, model } = modelId
+        ? await appStore.getFeatureModelConfig(config.feature, modelId)
+        : await appStore.getFeatureModelConfig(config.feature)
+      if (revision !== contextSettingsRevision)
+        return
       lastSettings.value = {
         provider: provider.name,
         apiCompatibility: provider.apiCompatibility,
@@ -648,7 +719,8 @@ export function useChatAgent(config: UseChatAgentConfig) {
       }
     }
     catch {
-      lastSettings.value = null
+      if (revision === contextSettingsRevision)
+        lastSettings.value = null
     }
   }
 

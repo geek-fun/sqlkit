@@ -4,12 +4,13 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { UPGRADE_URL } from '@/common'
+import { ARCHIVE_RETENTION_PRESETS, DEFAULT_ARCHIVE_RETENTION_DAYS, UPGRADE_URL } from '@/common'
 import { SettingsFeedback } from '@/components/settings'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { InfoTip } from '@/components/ui/info-tip'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { ProBadge } from '@/components/upgrade'
 import { useAppStore } from '@/store/appStore'
@@ -95,14 +96,14 @@ onMounted(loadSettings)
 
 let saveQueue: Promise<void> = Promise.resolve()
 let saveRevision = 0
-const saveChat = async (change: () => void) => {
+const saveChat = async (change: () => void, persist = () => appStore.persistLlmSettings()) => {
   change()
   const revision = ++saveRevision
   chatFeedback.value = {
     state: 'pending',
     label: t('pages.settings.feedback.saving'),
   }
-  saveQueue = saveQueue.catch(() => {}).then(() => appStore.persistLlmSettings())
+  saveQueue = saveQueue.catch(() => {}).then(persist)
   try {
     await saveQueue
     if (revision === saveRevision) {
@@ -124,6 +125,24 @@ const saveChat = async (change: () => void) => {
     }
   }
 }
+
+const retentionLabel = (days: number) => days === 0
+  ? t('pages.settings.ai.chat.archiveRetentionNever')
+  : t(days === DEFAULT_ARCHIVE_RETENTION_DAYS
+      ? 'pages.settings.ai.chat.archiveRetentionDefault'
+      : 'pages.settings.ai.chat.archiveRetentionDays', { days })
+
+const saveArchiveRetention = (value: unknown) => {
+  const days = ARCHIVE_RETENTION_PRESETS.find(days => String(days) === value)
+  if (days === undefined)
+    return
+  void saveChat(() => {}, async () => {
+    const result = await appStore.saveChatSettings({ archiveRetentionDays: days })
+    if (!result.success)
+      throw new Error(result.error || t('pages.settings.feedback.failed'))
+  })
+}
+
 function handleAdd() {
   editingProvider.value = undefined
   showFormDialog.value = true
@@ -227,6 +246,25 @@ function handleCloseDialog() {
             :checked="llmSettings.chat.autoCompact"
             @update:checked="(val: boolean | string) => saveChat(() => appStore.setAutoCompact(val === true || val === 'true'))"
           />
+        </div>
+
+        <div class="px-5 py-4 border border-border/70 rounded-3xl bg-card/70 flex flex-col gap-3 shadow-sm md:flex-row md:items-center md:justify-between">
+          <div class="flex gap-1.5 min-w-0 items-center">
+            <p id="archive-retention-label" class="text-base font-semibold">
+              {{ t('pages.settings.ai.chat.archiveRetentionLabel') }}
+            </p>
+            <InfoTip :text="t('pages.settings.ai.chat.archiveRetentionDescription')" />
+          </div>
+          <Select :model-value="String(llmSettings.chat.archiveRetentionDays)" @update:model-value="saveArchiveRetention">
+            <SelectTrigger class="shrink-0 w-44" aria-labelledby="archive-retention-label">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="days in ARCHIVE_RETENTION_PRESETS" :key="days" :value="String(days)">
+                {{ retentionLabel(days) }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <!-- Max iterations -->

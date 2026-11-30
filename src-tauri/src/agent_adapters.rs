@@ -5,12 +5,16 @@
 //! to the shared library.
 
 use std::collections::HashMap;
+use std::future::{poll_fn, Future};
+use std::pin::pin;
 
 use data_studio_agent as lib;
 use data_studio_agent::storage;
 use data_studio_agent::traits::{CancelMap, ConfirmMap, EventEmitter, SessionStore};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::agent::session_store::{prepare_session_run, SessionRunGate};
 
 // ---------------------------------------------------------------------------
 // TauriEventEmitter — bridges Tauri's Emitter into the lib's EventEmitter trait
@@ -33,6 +37,7 @@ pub async fn run_agent_loop(
     session_id: String,
     user_message: String,
     settings: Value,
+    auto_title: Option<String>,
     app: AppHandle,
 ) -> Result<(), String> {
     crate::entitlement::ensure_local_ultimate(
@@ -85,7 +90,10 @@ pub async fn run_agent_loop(
     // Required by the shared loop API; authorization is owned by the executor at both stages.
     let legacy_deny_hook = |_: &str, _: Option<&str>| false;
 
-    let result = lib::loop_runner::run_agent_loop(
+    let gate = app.state::<SessionRunGate>();
+    let mut admission = Some(gate.0.lock().await);
+    prepare_session_run(db_state.inner(), &session_id, auto_title).await?;
+    let mut run = pin!(lib::loop_runner::run_agent_loop(
         &session_id,
         &user_message,
         &settings,
@@ -98,7 +106,13 @@ pub async fn run_agent_loop(
         &cancel_map,
         &is_parallel_ok,
         &legacy_deny_hook,
-    )
+    ));
+    let result = poll_fn(|cx| {
+        // The shared runner registers cancellation before its first await.
+        let result = run.as_mut().poll(cx);
+        drop(admission.take());
+        result
+    })
     .await;
     let blocked = emitter
         .blocked
@@ -164,6 +178,7 @@ pub async fn compact_agent_session(
         "AI",
     )?;
     let db_state: State<storage::db::AgentDb> = app.state::<storage::db::AgentDb>();
+    prepare_session_run(db_state.inner(), &session_id, None).await?;
     let store = storage::session_store::SqliteSessionStore::new(db_state.inner().clone());
     let emitter = TauriEmitter(app.clone());
     lib::loop_runner::compact_agent_session(&session_id, &settings, &store, &emitter).await

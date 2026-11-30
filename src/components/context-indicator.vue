@@ -15,6 +15,7 @@ import {
 const props = defineProps<{
   sessionId: string | null
   settings: unknown | null
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ compacted: [usage: ContextUsage] }>()
@@ -100,12 +101,17 @@ async function togglePopover() {
 }
 
 async function onCompact() {
-  if (!props.sessionId || !props.settings || compacting.value)
+  const { sessionId, settings } = props
+  if (props.readOnly || !sessionId || !settings || compacting.value)
     return
   compacting.value = true
   try {
     await initAgentRuntime()
-    const next = await compactAgentSession(props.sessionId, props.settings)
+    if (props.readOnly || props.sessionId !== sessionId)
+      return
+    const next = await compactAgentSession(sessionId, settings)
+    if (props.sessionId !== sessionId)
+      return
     usage.value = next
     emit('compacted', next)
     toast.success(t('dataStudio.contextIndicator.compactSuccess') || 'Context compacted')
@@ -232,7 +238,7 @@ defineExpose({ refresh })
         </div>
       </dl>
 
-      <footer class="context-indicator__popover-footer">
+      <footer v-if="!readOnly" class="context-indicator__popover-footer">
         <button
           type="button"
           class="context-indicator__action"

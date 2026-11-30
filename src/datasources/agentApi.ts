@@ -9,9 +9,12 @@ export type AgentSession = {
   status: string
   sources: string
   permissions_mode: string
-  model_id: string
-  created_at: string
-  updated_at: string
+  model_id: string | null
+  created_at: number
+  updated_at: number
+  pinned_at: number | null
+  archived_at: number | null
+  title_customized: boolean
 }
 
 export type AgentMessage = {
@@ -118,6 +121,7 @@ export const agentApi = {
     sources?: string,
     permissionsMode?: string,
     modelId?: string | null,
+    titleCustomized?: boolean,
   ): Promise<AgentSession> => {
     const args: Record<string, unknown> = { title }
     if (sources !== undefined)
@@ -126,6 +130,8 @@ export const agentApi = {
       args.permissionsMode = permissionsMode
     if (modelId !== undefined)
       args.modelId = modelId
+    if (titleCustomized !== undefined)
+      args.titleCustomized = titleCustomized
     return invoke<AgentSession>('create_agent_session', args)
   },
 
@@ -148,6 +154,18 @@ export const agentApi = {
     await invoke('update_session_meta', args)
   },
 
+  renameAgentSession: (sessionId: string, title: string, customized: boolean): Promise<string | null> =>
+    invoke('rename_agent_session', { sessionId, title, customized }),
+
+  setSessionPinned: (sessionId: string, pinned: boolean): Promise<number | null> =>
+    invoke('set_session_pinned', { sessionId, pinned }),
+
+  setSessionArchived: (sessionId: string, archived: boolean): Promise<number | null> =>
+    invoke('set_session_archived', { sessionId, archived }),
+
+  purgeExpiredArchivedSessions: (retentionDays: number): Promise<string[]> =>
+    invoke('purge_expired_archived_sessions', { retentionDays }),
+
   deleteAgentSession: (sessionId: string): Promise<void> =>
     invoke('delete_agent_session', { sessionId }),
 
@@ -158,8 +176,13 @@ export const agentApi = {
     invoke<AgentMessage[]>('load_session_messages', { sessionId }),
 
   // Agent loop
-  runAgentLoop: (sessionId: string, userMessage: string, settings: unknown): Promise<void> =>
-    invoke('run_agent_loop', { sessionId, userMessage, settings }),
+  runAgentLoop: (sessionId: string, userMessage: string, settings: unknown, autoTitle?: string): Promise<void> =>
+    invoke('run_agent_loop', {
+      sessionId,
+      userMessage,
+      settings,
+      autoTitle,
+    }),
 
   cancelAgentLoop: (sessionId: string): Promise<void> =>
     invoke('cancel_agent_loop', { sessionId }),

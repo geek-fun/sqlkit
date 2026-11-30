@@ -20,14 +20,18 @@ const props = withDefaults(defineProps<{
   message: string
   detail?: string
   confirmLabel?: string
+  cancelLabel?: string
   confirmVariant?: 'destructive' | 'warning'
   loading?: boolean
+  keepOpenOnConfirm?: boolean
   class?: HTMLAttributes['class']
 }>(), {
   detail: undefined,
   confirmLabel: 'Confirm',
+  cancelLabel: 'Cancel',
   confirmVariant: 'destructive',
   loading: false,
+  keepOpenOnConfirm: false,
 })
 
 const emit = defineEmits<{
@@ -87,16 +91,18 @@ const confirmButtonClass = props.confirmVariant === 'warning'
 
       <AlertDialogFooter class="gap-2 sm:justify-end">
         <AlertDialogCancel :disabled="props.loading">
-          Cancel
+          {{ props.cancelLabel }}
         </AlertDialogCancel>
-        <AlertDialogAction
+        <component
+          :is="props.keepOpenOnConfirm ? 'button' : AlertDialogAction"
+          type="button"
           :class="confirmButtonClass"
           :disabled="props.loading"
           @click.prevent="handleConfirm"
         >
           <Spinner v-if="props.loading" size="sm" class="mr-1.5" />
           {{ props.confirmLabel }}
-        </AlertDialogAction>
+        </component>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>

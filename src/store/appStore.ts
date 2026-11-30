@@ -1,5 +1,6 @@
 import type { LanguageType } from '@/lang'
 import { defineStore } from 'pinia'
+import { DEFAULT_ARCHIVE_RETENTION_DAYS } from '@/common'
 import { storeApi } from '@/datasources/storeApi'
 import { lang, readLanguagePreference, resolveLocale } from '@/lang'
 
@@ -51,6 +52,7 @@ export type ChatRuntimeConfig = {
   wallClockBudgetMin: number
   tokenBudget: number
   systemPrompt?: string
+  archiveRetentionDays: number
 }
 
 export type ModelRef = {
@@ -72,6 +74,7 @@ const CHAT_RUNTIME_DEFAULTS: ChatRuntimeConfig = {
   wallClockBudgetMin: 30,
   tokenBudget: 20_000_000,
   systemPrompt: '',
+  archiveRetentionDays: DEFAULT_ARCHIVE_RETENTION_DAYS,
 }
 
 function createModelRef(providerId: string, providerKind: string, modelLabel: string): ModelRef {
@@ -147,6 +150,7 @@ function mergeLlmSettings(stored: {
       wallClockBudgetMin: stored.chat?.wallClockBudgetMin ?? CHAT_RUNTIME_DEFAULTS.wallClockBudgetMin,
       tokenBudget: stored.chat?.tokenBudget ?? CHAT_RUNTIME_DEFAULTS.tokenBudget,
       systemPrompt: stored.chat?.systemPrompt ?? '',
+      archiveRetentionDays: stored.chat?.archiveRetentionDays ?? DEFAULT_ARCHIVE_RETENTION_DAYS,
     },
   }
 }
@@ -390,6 +394,14 @@ export const useAppStore = defineStore('app', {
       await storeApi.setSecret('llmSettings', this.llmSettings)
     },
 
+    async readArchiveRetentionDays(): Promise<number> {
+      const settings = await storeApi.getSecret<{ chat?: Partial<ChatRuntimeConfig> } | undefined>(
+        'llmSettings',
+        undefined,
+      )
+      return settings?.chat?.archiveRetentionDays ?? DEFAULT_ARCHIVE_RETENTION_DAYS
+    },
+
     async persistLlmSettings() {
       this.llmSettings.models = reconcileModelRoutes(this.llmSettings)
       await storeApi.setSecret('llmSettings', this.llmSettings)
@@ -406,7 +418,7 @@ export const useAppStore = defineStore('app', {
       await this.persistLlmSettings()
     },
 
-    getResolvedFeatureModel(feature: string): { provider: LlmProvider, model: ModelRef } | undefined {
+    getResolvedFeatureModel(feature: string, preferredModelId?: string): { provider: LlmProvider, model: ModelRef } | undefined {
       const route = this.llmSettings.models[feature as keyof typeof this.llmSettings.models]
       if (!route)
         return undefined
@@ -414,9 +426,9 @@ export const useAppStore = defineStore('app', {
         ? this.availableModels.find(m => m.id === route.selectedModelId)
         : undefined
 
-      const modelId = route.useRecommendedModel || !selectedModel
+      const modelId = preferredModelId || (route.useRecommendedModel || !selectedModel
         ? resolveRecommendedModelId(this.llmSettings.providers, route)
-        : selectedModel.id
+        : selectedModel.id)
 
       if (!modelId)
         return undefined
@@ -434,9 +446,9 @@ export const useAppStore = defineStore('app', {
       return { provider, model: resolvedModel }
     },
 
-    async getFeatureModelConfig(feature: 'sidebarAssistant' | 'dataStudio'): Promise<{ provider: LlmProvider, model: ModelRef }> {
+    async getFeatureModelConfig(feature: 'sidebarAssistant' | 'dataStudio', preferredModelId?: string): Promise<{ provider: LlmProvider, model: ModelRef }> {
       await this.fetchLlmSettings()
-      const resolved = this.getResolvedFeatureModel(feature)
+      const resolved = this.getResolvedFeatureModel(feature, preferredModelId)
       if (!resolved) {
         const locale = lang.global.locale.value || 'enUS'
         const raw = lang.global.messages as Record<string, any>
