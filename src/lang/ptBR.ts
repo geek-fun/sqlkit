@@ -934,6 +934,7 @@ export const ptBR = {
         databases: 'Bancos de dados',
         close: 'Fechar {name}',
         reconnect: 'Reconectar',
+        offlineHelp: 'Reconecte para explorar os bancos de dados e executar consultas.',
         connectFailed: 'Não foi possível conectar a {name}',
         connectionMissing: 'Altere a conexão da consulta salva para abri-la. {name} não está mais disponível.',
         running: 'Aguarde o término das consultas nesta área de trabalho antes de fechá-la.',

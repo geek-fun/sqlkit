@@ -934,6 +934,7 @@ export const koKR = {
         databases: '데이터베이스',
         close: '{name} 닫기',
         reconnect: '다시 연결',
+        offlineHelp: '데이터베이스를 탐색하고 쿼리를 실행하려면 다시 연결하세요.',
         connectFailed: '{name}에 연결할 수 없습니다',
         connectionMissing: '{name}을(를) 더 이상 사용할 수 없습니다. 저장된 쿼리의 연결을 변경한 후 열어 주세요.',
         running: '이 작업 공간의 쿼리가 완료된 후 닫아 주세요.',

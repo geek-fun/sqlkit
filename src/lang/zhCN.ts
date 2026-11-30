@@ -934,6 +934,7 @@ export const zhCN = {
         databases: '数据库',
         close: '关闭 {name}',
         reconnect: '重新连接',
+        offlineHelp: '重新连接后即可浏览数据库并执行查询。',
         connectFailed: '无法连接到 {name}',
         connectionMissing: '{name} 已不可用。请更改此已保存查询的连接后再打开。',
         running: '请等待此工作区的查询完成后再关闭。',

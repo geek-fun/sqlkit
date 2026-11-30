@@ -155,7 +155,7 @@ test('restores each tree, active child tab, and table view when switching connec
   expect(attempts).toEqual([warehouse.id, ledger.id])
 })
 
-test('prioritizes attached scripts, keeps execution scoped, and protects unsaved workspace tabs', async ({ page, tauri }) => {
+test('prioritizes attached scripts, keeps execution scoped, and protects unsaved workspace tabs', async ({ page, tauri }, testInfo) => {
   const executed: Record<string, unknown>[] = []
   tauri.handle('execute_query', (args) => {
     executed.push(args)
@@ -209,12 +209,51 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
   await expect(ledgerTab.locator('img')).toHaveCSS('filter', 'grayscale(1)')
   await expect(editor.locator('.view-line')).toHaveText('SELECT 10 AS balance;')
   const reconnect = page.getByRole('button', { name: 'Reconnect', exact: true })
-  await expect(page.getByText('Disconnected', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByText('Databases', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Disconnected' })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByText('Reconnect to browse databases and run queries.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reload database list' })).toHaveCount(0)
   await expect(reconnect).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole('button', { name: 'Execute', exact: true })).toBeDisabled()
-  await reconnect.click()
+
+  const desktop = page.viewportSize()!
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.screenshot({
+    animations: 'disabled',
+    path: testInfo.outputPath('offline-light.png'),
+  })
+  await page.setViewportSize({ width: 920, height: 360 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.getByRole('button', { name: 'Saved Queries', exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(reconnect).toBeInViewport({ ratio: 1 })
+  await page.screenshot({
+    animations: 'disabled',
+    path: testInfo.outputPath('offline-compact-dark.png'),
+  })
+
+  let rejectAttempt!: (error: Error) => void
+  tauri.handle('connect_server', () => new Promise((_, reject) => {
+    rejectAttempt = reject
+  }))
+  await reconnect.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Reconnecting...' })).toBeVisible()
+  await expect(reconnect).toBeDisabled()
+  await expect.poll(() => Boolean(rejectAttempt)).toBe(true)
+  rejectAttempt(new Error('Connection timed out'))
+  await expect(page.getByRole('heading', { name: 'Connection failed' })).toBeVisible()
+  await expect(reconnect).toBeEnabled()
+  await expect(reconnect).toBeFocused()
+
+  await page.setViewportSize(desktop)
+  tauri.handle('connect_server', ({ config }) => ({
+    is_connected: true,
+    current_database: (config as ServerConfig).database,
+  }))
+  await reconnect.press('Enter')
   await expect(ledgerTab).toHaveAccessibleDescription('Connected')
   await expect(ledgerTab.locator('img')).toHaveCSS('filter', 'none')
+  await expect(reconnect).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Reload database list' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'payments', exact: true })).toBeVisible()
   await expect(page.locator('[title$=".sql"]').first()).toHaveText('balances.sql')
 

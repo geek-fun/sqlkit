@@ -14,7 +14,8 @@ import { DatabaseType, useConnectionStore } from '@/store'
 import { getDbCapabilities } from './dbCapabilities'
 
 type Props = {
-  connectionId: string | null
+  connectionId: string
+  connected: boolean
   database: string
   loading?: boolean
   searchOpen: boolean
@@ -44,11 +45,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const connectionStore = useConnectionStore()
 
-const activeConnection = computed(() =>
-  props.connectionId
-    ? connectionStore.getConnectionById(props.connectionId)
-    : null,
-)
+const activeConnection = computed(() => connectionStore.getConnectionById(props.connectionId))
 
 const capabilities = computed<DbCapabilities>(() => {
   if (!activeConnection.value)
@@ -62,13 +59,14 @@ function handleAction(kind: ActionKind) {
 </script>
 
 <template>
-  <div v-if="props.connectionId" class="px-2 border-b flex shrink-0 gap-1 h-[35px] items-center">
+  <div class="px-2 border-b flex shrink-0 gap-1 h-[35px] items-center">
     <span class="text-body font-medium pl-1 flex-1 truncate">{{ t('pages.queries.workspace.databases') }}</span>
 
-    <Button variant="ghost" size="icon-sm" class="shrink-0" :aria-label="t('sidebar.search')" :title="t('sidebar.search')" :aria-pressed="searchOpen" @click="emit('search')">
+    <Button v-if="connected" variant="ghost" size="icon-sm" class="shrink-0" :aria-label="t('sidebar.search')" :title="t('sidebar.search')" :aria-pressed="searchOpen" @click="emit('search')">
       <span class="i-lucide-search h-3.5 w-3.5" />
     </Button>
     <Button
+      v-if="connected"
       variant="ghost"
       size="icon"
       class="shrink-0 h-7 w-7"
@@ -80,7 +78,7 @@ function handleAction(kind: ActionKind) {
       <span class="i-carbon-renew h-3.5 w-3.5" :class="{ 'animate-spin': props.loading }" />
     </Button>
 
-    <DropdownMenu>
+    <DropdownMenu v-if="connected">
       <DropdownMenuTrigger as-child>
         <Button variant="ghost" size="icon" class="shrink-0 h-7 w-7" :title="t('sidebar.actionMenu.label')" :aria-label="t('sidebar.actionMenu.label')">
           <span class="i-carbon-overflow-menu-horizontal h-3.5 w-3.5" />

@@ -73,7 +73,17 @@ const getConnectionId = () => workspaceId.value
 const activeConnection = computed(() => workspaceId.value
   ? connectionStore.getConnectionById(workspaceId.value)
   : undefined)
-const workspaceConnected = computed(() => Boolean(getActiveConnectionId()))
+const workspaceStatus = computed(() => workspaceId.value
+  ? connectionStore.getConnectionStatus(workspaceId.value)
+  : ConnectionStatus.DISCONNECTED)
+const workspaceConnected = computed(() => workspaceStatus.value === ConnectionStatus.CONNECTED)
+const workspaceConnecting = computed(() => workspaceStatus.value === ConnectionStatus.CONNECTING)
+const workspaceConnectionFailed = computed(() => workspaceStatus.value === ConnectionStatus.ERROR)
+const workspaceStatusLabel = computed(() => {
+  if (workspaceConnecting.value)
+    return t('pages.queries.status.reconnecting')
+  return t(workspaceConnectionFailed.value ? 'common.status.failed' : 'common.status.disconnected')
+})
 const tree = computed(() => workspaceId.value ? databaseStore.workspaceTrees[workspaceId.value] : undefined)
 const selectedDatabase = computed(() => tree.value?.database ?? '')
 const selectedSchema = computed(() => tree.value?.schema ?? '')
@@ -171,7 +181,7 @@ const focusWorkspace = (id: string) => {
 
 const reconnectWorkspace = async () => {
   const id = workspaceId.value
-  if (!id || connectionStore.getConnectionStatus(id) === ConnectionStatus.CONNECTING)
+  if (!id || workspaceConnecting.value)
     return
 
   const connection = connectionStore.getConnectionById(id)
@@ -1262,8 +1272,9 @@ function closeResultPanel() {
           :style="{ width: `${sidebarWidth}px` }"
         >
           <DatabaseTreeToolbar
-            v-if="workspaceConnected"
+            v-if="workspaceId"
             :connection-id="workspaceId"
+            :connected="workspaceConnected"
             :database="selectedDatabase"
             :loading="schemaTreeRef?.loading"
             :search-open="tree?.searchOpen ?? false"
@@ -1272,9 +1283,35 @@ function closeResultPanel() {
             @action="handleDatabaseAction"
           />
 
+          <div v-if="workspaceId && !workspaceConnected" class="m-3 p-3 border rounded-lg bg-card shrink-0">
+            <div role="status">
+              <div class="flex gap-2.5 items-center">
+                <span class="rounded-md bg-accent flex shrink-0 h-7 w-7 items-center justify-center" aria-hidden="true">
+                  <span v-if="workspaceConnectionFailed" class="i-lucide-circle-alert text-destructive-text h-4 w-4" />
+                  <span v-else class="i-lucide-unplug text-muted-foreground h-4 w-4" />
+                </span>
+                <h2 class="text-body text-foreground font-semibold">
+                  {{ workspaceStatusLabel }}
+                </h2>
+              </div>
+              <p class="text-xs text-muted-foreground leading-relaxed mt-2">
+                {{ t('pages.queries.workspace.offlineHelp') }}
+              </p>
+            </div>
+            <Button
+              size="sm"
+              class="text-xs mt-3 gap-1.5 aria-disabled:opacity-65 aria-disabled:cursor-wait"
+              :aria-disabled="workspaceConnecting"
+              @click="reconnectWorkspace"
+            >
+              <span class="i-lucide-rotate-cw shrink-0 h-3.5 w-3.5" :class="{ 'motion-safe:animate-spin': workspaceConnecting }" aria-hidden="true" />
+              {{ t('pages.queries.workspace.reconnect') }}
+            </Button>
+          </div>
+
           <!-- Tree + Saved Queries split -->
           <SidebarSplitView
-            class="flex-1"
+            class="flex-1 min-h-0"
             :bottom-open="!savedQueriesCollapsed"
           >
             <template #top>
@@ -1295,19 +1332,6 @@ function closeResultPanel() {
                 @open-ddl-tab="handleOpenDdlTab"
                 @open-query-tab="handleOpenQueryTab"
               />
-              <div v-if="workspaceId && !workspaceConnected" class="p-3 flex flex-col gap-2 items-start">
-                <p class="text-body text-muted-foreground" role="status">
-                  {{ t(connectionStore.getConnectionStatus(workspaceId) === ConnectionStatus.CONNECTING ? 'sidebar.connection.connecting' : 'sidebar.connection.disconnected') }}
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  :disabled="connectionStore.getConnectionStatus(workspaceId) === ConnectionStatus.CONNECTING"
-                  @click="reconnectWorkspace"
-                >
-                  {{ t('pages.queries.workspace.reconnect') }}
-                </Button>
-              </div>
             </template>
             <template #bottom>
               <SavedQueriesPanel
@@ -1521,7 +1545,7 @@ function closeResultPanel() {
 
                   <!-- Action buttons -->
                   <div class="flex flex-col gap-2">
-                    <Button v-if="getConnectionId()" variant="default" size="sm" class="w-full" @click="handleNewTab">
+                    <Button v-if="workspaceId" :variant="workspaceConnected ? 'default' : 'outline'" size="sm" class="w-full" @click="handleNewTab">
                       {{ t('pages.queries.newTab') }}
                     </Button>
                     <Button v-if="!getConnectionId()" variant="outline" size="sm" class="w-full" @click="router.push('/connections')">

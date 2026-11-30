@@ -933,6 +933,7 @@ export const zhTW = {
         databases: '資料庫',
         close: '關閉 {name}',
         reconnect: '重新連線',
+        offlineHelp: '重新連線後即可瀏覽資料庫並執行查詢。',
         connectFailed: '無法連線至 {name}',
         connectionMissing: '{name} 已無法使用。請變更此已儲存查詢的連線後再開啟。',
         running: '請等待此工作區的查詢完成後再關閉。',
