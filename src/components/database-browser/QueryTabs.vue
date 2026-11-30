@@ -17,9 +17,12 @@ import { Button } from '@/components/ui/button'
 type Props = {
   tabs: QueryTab[]
   activeTabId: string | null
+  allowNew?: boolean
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  allowNew: true,
+})
 
 const emit = defineEmits<{
   (e: 'select', tabId: string): void
@@ -223,6 +226,7 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
 
     <!-- New tab button -->
     <Button
+      v-if="props.allowNew"
       variant="ghost"
       size="icon"
       class="text-muted-foreground shrink-0 h-7 w-7 hover:text-foreground"

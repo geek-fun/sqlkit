@@ -938,6 +938,7 @@ export const esES = {
         connectFailed: 'No se pudo conectar con {name}',
         connectionMissing: 'Cambia la conexión de la consulta guardada para abrirla. {name} ya no está disponible.',
         running: 'Espera a que terminen las consultas de este espacio de trabajo antes de cerrarlo.',
+        tabRunning: 'Espera a que termine esta consulta antes de moverla a otro espacio de trabajo.',
         unsavedTitle: '¿Cerrar el espacio de trabajo con consultas sin guardar?',
         unsavedMessage: 'Guarda o descarta las consultas sin guardar de {name} antes de cerrar el espacio de trabajo.',
         discard: 'Descartar y cerrar',

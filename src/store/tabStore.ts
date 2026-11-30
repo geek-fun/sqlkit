@@ -118,19 +118,32 @@ export const useTabStore = defineStore('tabs', {
             : []
         })),
       ]
-      const active = this.activeTab
-      this.tabs = this.tabs.map((tab) => {
+      this.tabs = this.tabs.flatMap((tab) => {
         const id = tab.connectionId ?? tab.orphanFromConnectionId
         if (!id || (known.has(id) && !tab.orphanFromConnectionId))
-          return tab
-        return known.has(id)
-          ? { ...tab, connectionId: id, orphanFromConnectionId: undefined }
-          : { ...tab, connectionId: undefined, orphanFromConnectionId: id }
+          return [tab]
+        if (known.has(id)) {
+          return [
+            { ...tab, connectionId: id, orphanFromConnectionId: undefined },
+          ]
+        }
+        if (tab.tableView || tab.erDiagram || tab.listingTab || !tab.hasUnsavedChanges)
+          return []
+        return [
+          { ...tab, connectionId: undefined, orphanFromConnectionId: id },
+        ]
       })
+      const active = this.activeTab
       this.workspaceIds = workspaceIds.filter(id => known.has(id))
       const open = new Set(this.workspaceIds)
+      const validTabOwner = new Map(this.tabs.map(tab => [tab.id, tab.connectionId ?? '']))
+      this.workspaceTabs = Object.fromEntries(
+        Object.entries(this.workspaceTabs).filter(([id, tabId]) =>
+          (id === '' || known.has(id)) && validTabOwner.get(tabId) === id,
+        ),
+      )
       if (active && !this.workspaceTabs[active.connectionId ?? ''])
-        this.workspaceTabs[active.connectionId ?? ''] = active.id
+        this.workspaceTabs = { ...this.workspaceTabs, [active.connectionId ?? '']: active.id }
       const migratedWorkspace = active?.connectionId && open.has(active.connectionId)
         ? active.connectionId
         : this.workspaceIds[0]
@@ -308,13 +321,19 @@ export const useTabStore = defineStore('tabs', {
     closeAllTabs() {
       this.tabs = []
       this.activeTabId = null
+      this.workspaceTabs = {}
     },
 
     closeTabsForConnection(connectionId: string) {
       const remaining = this.tabs.filter(t => t.connectionId !== connectionId)
       this.tabs = remaining
+      const { [connectionId]: _, ...restWorkspaceTabs } = this.workspaceTabs
+      this.workspaceTabs = restWorkspaceTabs
       if (this.activeTabId && !remaining.some(t => t.id === this.activeTabId)) {
-        this.activeTabId = remaining[0]?.id ?? null
+        const scoped = this.activeWorkspaceId
+          ? this.tabsForWorkspace(this.activeWorkspaceId)
+          : remaining
+        this.activeTabId = scoped[0]?.id ?? null
       }
     },
 

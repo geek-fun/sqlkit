@@ -110,7 +110,14 @@ export const useDatabaseStore = defineStore('databases', {
       return this.workspaceTrees[connectionId]
     },
 
-    async fetchDatabases(connectionId: string) {
+    pruneWorkspaceTrees(connectionIds: string[]) {
+      const known = new Set(connectionIds)
+      this.workspaceTrees = Object.fromEntries(
+        Object.entries(this.workspaceTrees).filter(([id]) => known.has(id)),
+      )
+    },
+
+    async fetchDatabases(connectionId: string, resetCache = false) {
       this.loading = true
       try {
         const result = await invoke<DatabaseSchema[]>('list_databases', {
@@ -155,8 +162,20 @@ export const useDatabaseStore = defineStore('databases', {
           }
         }
         else {
-          this.metadata[connectionId].databases = databases
-          this.metadata[connectionId].lastRefresh = new Date().toISOString()
+          const existing = this.metadata[connectionId]
+          this.metadata[connectionId] = {
+            databases,
+            schemas: resetCache
+              ? {}
+              : existing.schemas,
+            tables: resetCache
+              ? {}
+              : existing.tables,
+            objects: resetCache
+              ? {}
+              : existing.objects,
+            lastRefresh: new Date().toISOString(),
+          }
         }
       }
       catch (error) {

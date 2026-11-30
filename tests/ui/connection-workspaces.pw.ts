@@ -337,6 +337,8 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
   await closeDialog.getByRole('button', { name: 'Discard and Close' }).click()
   await expect(ledgerTab).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Saved Queries', exact: true })).toBeVisible()
+  await expect(page.getByRole('banner')).toHaveCSS('border-bottom-width', '1px')
+  await expect(page.locator('.query-tabs').getByRole('button', { name: 'New query', exact: true })).toHaveCount(0)
   expect(saves).toHaveLength(1)
 })
 

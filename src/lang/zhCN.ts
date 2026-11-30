@@ -938,6 +938,7 @@ export const zhCN = {
         connectFailed: '无法连接到 {name}',
         connectionMissing: '{name} 已不可用。请更改此已保存查询的连接后再打开。',
         running: '请等待此工作区的查询完成后再关闭。',
+        tabRunning: '请等待此查询完成后再将其移至其他工作区。',
         unsavedTitle: '要关闭含有未保存查询的工作区吗？',
         unsavedMessage: '关闭工作区前，请保存或放弃 {name} 中未保存的查询。',
         discard: '放弃并关闭',

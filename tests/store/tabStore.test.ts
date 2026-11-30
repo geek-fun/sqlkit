@@ -122,6 +122,41 @@ describe('tabStore', () => {
       expect(store.workspaceIds).toEqual([])
       expect(store.activeTabId).toBe(deleted.id)
     })
+
+    it('migrates an active legacy orphan to its restored workspace and drops dead non-draft tabs on deleted connections', () => {
+      const store = useTabStore()
+      const firstTab = store.createTab('first', 'inventory')
+      const migratedActive = store.createTab(undefined, 'accounting')
+      store.tabById(migratedActive.id)!.orphanFromConnectionId = 'second'
+      store.setActiveTab(migratedActive.id)
+      store.restoreWorkspaces(['first', 'second'])
+
+      expect(store.workspaceIds).toEqual(['first', 'second'])
+      expect(store.activeWorkspaceId).toBe('second')
+      expect(store.activeTabId).toBe(migratedActive.id)
+      expect(store.workspaceTabs.second).toBe(migratedActive.id)
+      expect(store.workspaceTabs['']).toBeUndefined()
+
+      // Delete 'second' while it has tableView, ER diagram, clean query, and two unsaved drafts
+      store.openTableViewTab('second', 'accounting', 'payments')
+      store.openErDiagramTab('second', 'accounting')
+      store.createTab('second', 'accounting')
+      const draft1 = store.createTab('second', 'accounting')
+      store.updateTabContent(draft1.id, 'SELECT 1')
+      const draft2 = store.createTab('second', 'accounting')
+      store.updateTabContent(draft2.id, 'SELECT 2')
+      store.setActiveTab(draft2.id)
+
+      store.restoreWorkspaces(['first'])
+      expect(store.workspaceIds).toEqual(['first'])
+      expect(store.activeWorkspaceId).toBe('first')
+      expect(store.activeTabId).toBe(firstTab.id)
+      expect(store.workspaceTabs.second).toBeUndefined()
+      expect(store.tabsForWorkspace(null).map(tab => tab.id)).toEqual([draft1.id, draft2.id])
+
+      store.closeWorkspace('first')
+      expect(store.activeTabId).toBe(draft2.id)
+    })
   })
 
   describe('openTableViewTab', () => {

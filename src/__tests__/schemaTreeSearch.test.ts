@@ -17,6 +17,10 @@ const mockTree = reactive({
   search: '',
 })
 
+const mockFetchDatabases = jest.fn().mockResolvedValue(undefined)
+const mockFetchSchemas = jest.fn().mockResolvedValue(undefined)
+const mockFetchTables = jest.fn().mockResolvedValue(undefined)
+
 jest.mock('@/store', () => ({
   ConnectionStatus: {
     DISCONNECTED: 'disconnected',
@@ -51,6 +55,9 @@ jest.mock('@/store', () => ({
     },
     workspaceTree: () => mockTree,
     getSchemaObjects: () => ({ views: [], procedures: [], functions: [] }),
+    fetchDatabases: mockFetchDatabases,
+    fetchSchemas: mockFetchSchemas,
+    fetchTables: mockFetchTables,
   }),
 }))
 
@@ -96,6 +103,9 @@ describe('schema tree search', () => {
   beforeEach(() => {
     mockTree.searchOpen = false
     mockTree.search = ''
+    mockFetchDatabases.mockClear()
+    mockFetchSchemas.mockClear()
+    mockFetchTables.mockClear()
   })
 
   afterEach(() => {
@@ -130,5 +140,12 @@ describe('schema tree search', () => {
 
     expect(searchInput()).toBeNull()
     expect(mockTree.search).toBe('')
+  })
+
+  it('requests a cache-resetting database refresh when refresh() is called', async () => {
+    const wrapper = await mountTree()
+    await (wrapper.vm as unknown as { refresh: () => Promise<void> }).refresh()
+
+    expect(mockFetchDatabases).toHaveBeenCalledWith('c1', true)
   })
 })
