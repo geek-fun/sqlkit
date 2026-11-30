@@ -319,6 +319,9 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
   const selectedConnection = page.getByRole('tab', { name: ledger.name })
   await expect(selectedConnection).toHaveAttribute('aria-selected', 'true')
   await expect(selectedConnection).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: `Close ${ledger.name}` })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: 'AI Assistant' })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: 'Tasks', exact: true })).toBeInViewport({ ratio: 1 })
 
   tauri.handle('plugin:window|is_fullscreen', () => true)
   await page.reload()

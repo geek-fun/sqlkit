@@ -131,7 +131,7 @@ defineExpose({ focusActive })
 </script>
 
 <template>
-  <div v-if="connections.length" ref="rail" class="flex h-full min-w-0 items-center">
+  <div v-if="connections.length" ref="rail" class="workspace-rail flex flex-1 h-full min-w-0 items-center" data-tauri-drag-region>
     <div
       ref="viewport"
       class="workspace-strip h-full min-w-0 overflow-x-auto overflow-y-hidden"
@@ -148,7 +148,7 @@ defineExpose({ focusActive })
           v-for="({ id, connection, connected, statusLabel }, index) in connections"
           :key="id"
           role="presentation"
-          class="group flex shrink-0 max-w-52 items-center"
+          class="group workspace-tab flex shrink-0 items-center"
           :class="{
             'text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome self-end h-9': activeId === id,
             'text-muted-foreground rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
@@ -185,7 +185,7 @@ defineExpose({ focusActive })
         </div>
       </div>
     </div>
-    <div v-if="hasOverflow" class="pl-1.5 flex shrink-0 items-center">
+    <div v-if="hasOverflow" class="workspace-scroll-controls pl-1.5 flex shrink-0 items-center">
       <Button
         variant="ghost"
         size="icon-xs"
@@ -213,6 +213,25 @@ defineExpose({ focusActive })
 </template>
 
 <style scoped>
+.workspace-rail {
+  container-type: inline-size;
+  --workspace-scroll-controls-width: 3.375rem;
+}
+
+.workspace-tab {
+  max-width: 13rem;
+  max-width: min(13rem, max(0px, calc(100cqw - var(--workspace-scroll-controls-width))));
+}
+
+.workspace-tab:only-child {
+  max-width: 13rem;
+  max-width: min(13rem, 100cqw);
+}
+
+.workspace-scroll-controls {
+  width: var(--workspace-scroll-controls-width);
+}
+
 .workspace-strip {
   overscroll-behavior-x: contain;
   scrollbar-width: none;

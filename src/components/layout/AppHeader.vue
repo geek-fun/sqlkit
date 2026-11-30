@@ -38,12 +38,16 @@ const { taskCount } = storeToRefs(transferStore)
         class="border-r bg-chrome shrink-0 h-full w-[var(--app-nav-rail-width)]"
         data-tauri-drag-region
       />
-      <div class="flex h-full min-w-0 items-center">
+      <div
+        class="flex h-full min-w-0 items-center"
+        :class="{ 'flex-1': workspaceHeader }"
+        data-tauri-drag-region
+      >
         <slot>
           <span class="text-xs text-muted-foreground font-semibold select-none" data-tauri-drag-region>SqlKit</span>
         </slot>
       </div>
-      <div class="flex-1 h-full min-w-8" data-tauri-drag-region />
+      <div class="h-full min-w-8" :class="{ 'flex-1': !workspaceHeader }" data-tauri-drag-region />
       <div class="flex shrink-0 items-center">
         <TooltipProvider>
           <Tooltip v-if="!hideAiButton">
