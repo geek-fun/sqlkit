@@ -1963,6 +1963,7 @@ export const ptBR = {
     database: {
       placeholder: 'Todos os bancos de dados',
       selectDatabase: 'Selecionar banco de dados',
+      search: 'Pesquisar bancos de dados...',
       refresh: 'Atualizar',
       refreshTooltip: 'Recarregar a lista de bancos de dados',
     },

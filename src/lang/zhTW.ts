@@ -1962,6 +1962,7 @@ export const zhTW = {
     database: {
       placeholder: '所有資料庫',
       selectDatabase: '選擇資料庫',
+      search: '搜尋資料庫...',
       refresh: '重新整理',
       refreshTooltip: '重新載入資料庫清單',
     },

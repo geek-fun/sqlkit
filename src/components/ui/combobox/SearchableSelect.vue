@@ -10,6 +10,7 @@ const props = withDefaults(
   defineProps<{
     options: ComboboxOption[]
     modelValue: string
+    ariaLabel?: string
     placeholder?: string
     searchPlaceholder?: string
     disabled?: boolean
@@ -188,6 +189,8 @@ watch(searchQuery, () => {
       <Button
         :variant="variant"
         role="combobox"
+        :aria-label="ariaLabel"
+        :title="ariaLabel ? selectedLabel : undefined"
         :aria-expanded="open"
         aria-haspopup="listbox"
         :aria-controls="listboxId"

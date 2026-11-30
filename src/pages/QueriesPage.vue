@@ -461,7 +461,7 @@ function handleToolbarFormat() {
 function handleNewTab() {
   const connId = getConnectionId()
   const database = connId
-    ? connectionStore.getCurrentDatabase(connId)
+    ? tree.value?.databaseFilter || connectionStore.getCurrentDatabase(connId)
     : ''
   tabStore.createTab(connId ?? undefined, database || undefined)
 }
@@ -1127,6 +1127,8 @@ async function handleDropDatabase() {
     toast.success(t('sidebar.databases.actions.dropDatabase.success', { name: dbName }))
     dropDatabaseDialogOpen.value = false
     const connectionTree = databaseStore.workspaceTrees[connId]
+    if (connectionTree?.databaseFilter === dbName)
+      connectionTree.databaseFilter = ''
     if (connectionTree?.database === dbName) {
       connectionTree.database = ''
       connectionTree.schema = ''
@@ -1276,9 +1278,11 @@ function closeResultPanel() {
             :connection-id="workspaceId"
             :connected="workspaceConnected"
             :database="selectedDatabase"
+            :database-filter="tree?.databaseFilter ?? ''"
             :loading="schemaTreeRef?.loading"
             :search-open="tree?.searchOpen ?? false"
             @search="toggleTreeSearch"
+            @select-database="schemaTreeRef?.selectDatabase($event)"
             @refresh="handleDatabaseRefresh"
             @action="handleDatabaseAction"
           />
