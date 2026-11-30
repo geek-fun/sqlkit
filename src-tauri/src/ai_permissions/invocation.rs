@@ -2,7 +2,7 @@ use super::{load_permission_policy, policy::PolicyAction, scope::AgentAccess, Ai
 use data_studio_agent::{
     capabilities::{
         registry,
-        types::{Capability, RiskLevel},
+        types::{Capability, RiskLevel, SourceKind},
     },
     tool_executor::{ToolCallPreparation, ToolExecutionError},
 };
@@ -11,10 +11,9 @@ use tauri::Manager;
 use tauri_plugin_store::StoreExt;
 
 struct Authorization {
-    policy: AiPolicy,
     risk: RiskLevel,
     confirmation: bool,
-    allowed_ids: Option<Vec<String>>,
+    app_local: bool,
 }
 
 fn authorize(
@@ -24,26 +23,29 @@ fn authorize(
     access: Option<&AgentAccess>,
 ) -> Result<Authorization, String> {
     let app = crate::APP_HANDLE.get().ok_or("App not initialized")?;
-    if let Some(id) = config.get("connectionId").and_then(Value::as_str) {
-        let connections = app
-            .store(".store.dat")
-            .map_err(|e| e.to_string())?
-            .get("connections")
-            .and_then(|value| value.as_array().cloned())
-            .unwrap_or_default();
-        if !connections
-            .iter()
-            .any(|connection| match &connection["id"] {
-                Value::String(value) => value == id,
-                Value::Number(value) => value.to_string() == id,
-                _ => false,
-            })
-        {
-            return Err("Saved connection is no longer available".into());
+    let cap = registry::registry().get(name).ok_or("Unknown capability")?;
+    let app_local = matches!(cap.source_kind, SourceKind::AppLocal);
+    if !app_local {
+        if let Some(id) = config.get("connectionId").and_then(Value::as_str) {
+            let connections = app
+                .store(".store.dat")
+                .map_err(|e| e.to_string())?
+                .get("connections")
+                .and_then(|value| value.as_array().cloned())
+                .unwrap_or_default();
+            if !connections
+                .iter()
+                .any(|connection| match &connection["id"] {
+                    Value::String(value) => value == id,
+                    Value::Number(value) => value.to_string() == id,
+                    _ => false,
+                })
+            {
+                return Err("Saved connection is no longer available".into());
+            }
         }
     }
     let policy = load_permission_policy(app)?;
-    let cap = registry::registry().get(name).ok_or("Unknown capability")?;
     let session = access.map(|access| access.current(name)).transpose()?;
     evaluate(policy, cap, args, config, session)
 }
@@ -55,7 +57,10 @@ fn evaluate(
     config: &Value,
     session: Option<super::scope::SessionAccess>,
 ) -> Result<Authorization, String> {
-    let id = config.get("connectionId").and_then(Value::as_str);
+    let app_local = matches!(cap.source_kind, SourceKind::AppLocal);
+    let id = (!app_local)
+        .then(|| config.get("connectionId").and_then(Value::as_str))
+        .flatten();
     let restriction = match (id, &session) {
         (Some(id), Some(session)) => Some(
             session
@@ -76,35 +81,10 @@ fn evaluate(
         .map(|session| session.confirmation_required(risk))
         .transpose()?
         .unwrap_or(false);
-    let allowed_ids = session.map(|session| {
-        session
-            .restrictions
-            .into_iter()
-            .filter_map(|(id, restriction)| {
-                let effective = policy.effective_permissions(&id);
-                [
-                    super::chain::Permission::Read,
-                    super::chain::Permission::Create,
-                    super::chain::Permission::Update,
-                    super::chain::Permission::Delete,
-                    super::chain::Permission::Manage,
-                ]
-                .iter()
-                .any(|action| {
-                    effective.get(*action) == Some(true)
-                        && restriction.get(*action) != Some(false)
-                        && (*action != super::chain::Permission::Manage
-                            || restriction.manage == Some(true))
-                })
-                .then_some(id)
-            })
-            .collect()
-    });
     Ok(Authorization {
-        policy,
         risk,
         confirmation,
-        allowed_ids,
+        app_local,
     })
 }
 
@@ -163,44 +143,20 @@ pub(crate) async fn invoke_ai(
     if access.is_some() {
         check_confirmation(config, initial.confirmation)?;
     }
-    let resolved = match config.get("connectionId").and_then(Value::as_str) {
-        Some(id) => Some(resolve_connection(id).await?),
-        None => None,
+    let resolved = if initial.app_local {
+        None
+    } else {
+        match config.get("connectionId").and_then(Value::as_str) {
+            Some(id) => Some(resolve_connection(id).await?),
+            None => None,
+        }
     };
     // Resolution can await connection/SSH setup. Revalidate at dispatch after it completes.
     let authorization = authorize(name, args, config, access).map_err(&denial)?;
     if access.is_some() {
         check_confirmation(config, authorization.confirmation)?;
     }
-    let raw = registry::invoke_capability_inner(name, args.clone(), resolved).await?;
-    if !name.ends_with("__list_connections") {
-        return Ok(raw);
-    }
-    let mut result: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-    if let Some(connections) = result.get("connections").and_then(Value::as_array) {
-        result["connections"] = Value::Array(
-            connections
-                .iter()
-                .filter(|connection| {
-                    let id = match &connection["id"] {
-                        Value::String(id) => id.clone(),
-                        Value::Number(id) => id.to_string(),
-                        _ => return false,
-                    };
-                    authorization
-                        .policy
-                        .effective_permissions(&id)
-                        .any_allowed()
-                        && authorization
-                            .allowed_ids
-                            .as_ref()
-                            .is_none_or(|ids| ids.contains(&id))
-                })
-                .cloned()
-                .collect(),
-        );
-    }
-    Ok(result.to_string())
+    Ok(registry::invoke_capability_inner(name, args.clone(), resolved).await?)
 }
 
 async fn resolve_connection(id: &str) -> Result<Value, String> {
@@ -479,21 +435,27 @@ mod tests {
         assert_eq!(denied_source(policy(), conversation), "conversation");
     }
     #[test]
-    fn discovery_is_limited_to_current_scope_and_effective_actions() {
+    fn app_local_capabilities_bypass_connection_access_and_attachment_checks() {
         let mut cap = cap();
-        cap.name = "app__list_connections";
+        cap.name = "sqlkit__list_connections";
         cap.source_kind = SourceKind::AppLocal;
-        let mut session = session();
-        session.restrictions.insert(
-            "42".into(),
-            PermissionRules::explicit(false, false, false, false, false),
-        );
-        assert!(
-            evaluate(policy(), &cap, &json!({}), &Value::Null, Some(session))
-                .unwrap()
-                .allowed_ids
-                .unwrap()
-                .is_empty()
-        );
+        cap.risk_level = RiskLevel::Safe;
+        let mut empty_session = session();
+        empty_session.restrictions.clear();
+        let deny_all_policy = AiPolicy {
+            permission_defaults: Some(PermissionRules::explicit(false, false, false, false, false)),
+            ..Default::default()
+        };
+
+        let decision = evaluate(
+            deny_all_policy,
+            &cap,
+            &json!({}),
+            &json!({"connectionId": "unattached-99"}),
+            Some(empty_session),
+        )
+        .expect("AppLocal capabilities should not require connection access or attachment");
+        assert!(decision.app_local);
+        assert!(!decision.confirmation);
     }
 }

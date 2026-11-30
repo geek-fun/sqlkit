@@ -354,7 +354,7 @@ async fn handle_tools(State(state): State<Arc<BridgeState>>, headers: HeaderMap)
         }
     };
     let mut result = tools_payload(&policy);
-    result["connections"] = list_allowed_connections(&policy);
+    result["connections"] = list_connections();
     Json(result).into_response()
 }
 
@@ -402,35 +402,6 @@ fn db_type_str(c: &serde_json::Value) -> String {
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string()
-}
-
-/// Saved connections restricted to the policy allowlist, so MCP clients only
-/// learn about connections they are permitted to reach.
-fn list_allowed_connections(policy: &AiPolicy) -> Value {
-    if policy.permission_defaults.is_some() {
-        return filter_ai_connections(list_connections(), policy);
-    }
-    if policy.allowed_connection_ids.is_empty() {
-        return list_connections();
-    }
-    filter_connections_by_allowlist(list_connections(), policy)
-}
-
-fn filter_connections_by_allowlist(connections: Value, policy: &AiPolicy) -> Value {
-    let filtered: Vec<Value> = connections
-        .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter(|c| {
-                    c.get("id")
-                        .and_then(|v| v.as_str())
-                        .is_some_and(|id| policy.allowed_connection_ids.iter().any(|a| a == id))
-                })
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default();
-    json!(filtered)
 }
 
 /// Gate a capability against the MCP permission policy.
@@ -542,11 +513,15 @@ async fn invoke_with_policy(policy: &AiPolicy, payload: InvokeRequest) -> Invoke
         return InvokeResponse::error(403, crate::ai_permissions::display_denial(&msg));
     }
 
-    let config = payload
-        .connection_id
-        .as_ref()
-        .map(|id| json!({"connectionId": id}))
-        .unwrap_or(Value::Null);
+    let config = if matches!(cap.source_kind, SourceKind::AppLocal) {
+        Value::Null
+    } else {
+        payload
+            .connection_id
+            .as_ref()
+            .map(|id| json!({"connectionId": id}))
+            .unwrap_or(Value::Null)
+    };
     match crate::ai_permissions::invoke_ai(&payload.name, &payload.args, &config, None).await {
         Ok(data) => match serde_json::from_str::<Value>(&data) {
             Ok(parsed) => InvokeResponse::ok(parsed),
@@ -936,23 +911,6 @@ pub async fn save_mcp_policy(policy: AiPolicy, app: AppHandle) -> Result<String,
     serde_json::to_string(&json!({"status": "ok"})).map_err(|e| e.to_string())
 }
 
-fn filter_ai_connections(connections: Value, policy: &AiPolicy) -> Value {
-    json!(connections
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|connection| {
-            let id = match &connection["id"] {
-                Value::String(id) => id.clone(),
-                Value::Number(id) => id.to_string(),
-                _ => return false,
-            };
-            policy.effective_permissions(&id).any_allowed()
-        })
-        .cloned()
-        .collect::<Vec<_>>())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1288,29 +1246,6 @@ mod tests {
     }
 
     #[test]
-    fn test_filter_connections_by_allowlist() {
-        let conns = json!([
-            {"id": "conn-1", "name": "A", "type": "POSTGRESQL"},
-            {"id": "conn-2", "name": "B", "type": "MYSQL"},
-            {"id": "conn-3", "name": "C", "type": "SQLITE"},
-        ]);
-
-        // Empty allowlist matches nothing (the caller short-circuits on it)
-        let none = filter_connections_by_allowlist(conns.clone(), &AiPolicy::default());
-        assert_eq!(none.as_array().unwrap().len(), 0);
-
-        // Non-empty allowlist → only listed connections survive
-        let allowlist = AiPolicy {
-            allowed_connection_ids: vec!["conn-2".into()],
-            ..AiPolicy::default()
-        };
-        let filtered = filter_connections_by_allowlist(conns, &allowlist);
-        let arr = filtered.as_array().unwrap();
-        assert_eq!(arr.len(), 1);
-        assert_eq!(arr[0]["id"], "conn-2");
-    }
-
-    #[test]
     fn test_handle_invoke_rejects_destructive_by_default() {
         init_registry_for_tests();
         let tools = registry::registry().agent_tools();
@@ -1430,30 +1365,20 @@ mod tests {
     }
 
     #[test]
-    fn ai_connection_discovery_filters_numeric_and_string_ids_by_effective_permissions() {
-        use crate::ai_permissions::PermissionRules;
-        let mut policy = AiPolicy {
-            permission_defaults: Some(PermissionRules::explicit(false, false, false, false, false)),
-            ..Default::default()
-        };
-        policy.connection_permissions.insert(
-            "42".into(),
-            PermissionRules {
-                read: Some(true),
-                ..Default::default()
-            },
-        );
-        let filtered =
-            filter_ai_connections(json!([{"id":42},{"id":"other"},{"id":null}]), &policy);
-        assert_eq!(filtered, json!([{"id":42}]));
-        policy.connection_permissions.insert(
-            "42".into(),
-            PermissionRules {
-                read: Some(false),
-                ..Default::default()
-            },
-        );
-        assert_eq!(filter_ai_connections(filtered, &policy), json!([]));
+    fn safe_connection_summary_strips_credentials_and_keeps_metadata() {
+        let pg = safe_connection_summary(&json!({
+            "id": "conn-42",
+            "name": "Prod PG",
+            "db_type": "POSTGRESQL",
+            "password": "secret",
+            "prompt": "Read-only analytics"
+        }));
+        assert_eq!(pg["id"], "conn-42");
+        assert_eq!(pg["name"], "Prod PG");
+        assert_eq!(pg["type"], "POSTGRESQL");
+        assert_eq!(pg["prompt"], "Read-only analytics");
+        assert_eq!(pg["discover"], "sqlkit__list_tables");
+        assert!(pg.get("password").is_none());
     }
 
     #[test]
