@@ -6,7 +6,7 @@ For each action (read, create data, update data, delete data, manage structure/a
 
 Data Studio only operates on attached connections. Inherited attachment permissions use the live connection policy, rather than a permission snapshot. Custom conversation restrictions can narrow access, but cannot grant an operation denied by the connection chain. Ask/Auto controls confirmation and never grants CRUD permissions. Backend checks run again before execution, including retries.
 
-An empty set of allowed actions denies access. There is no separate MCP exposure setting or connection allowlist. Connection metadata returned to AI clients excludes inaccessible connections; Data Studio discovery is additionally limited to its attached connections. The MCP server's availability and auto-start preference remain service settings.
+An empty set of allowed actions denies access. There is no separate MCP exposure setting or connection allowlist. Connection discovery (`sqlkit__list_connections` and MCP `/tools`) is connection-unrelated and returns non-sensitive saved connection metadata without per-connection access filtering; database operations enforce the full connection, system default, and Data Studio conversation attachment checks. The MCP server's availability and auto-start preference remain service settings.
 
 Read & modify data includes data deletion but excludes structure and administration. Mixed operations require every affected permission: SQL writes inspect statement tokens, bulk requests inspect every action, and aggregation pipelines that write require write and management access. Risk controls confirmation independently from action permissions.
 

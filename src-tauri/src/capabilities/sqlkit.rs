@@ -104,7 +104,7 @@ pub(crate) fn register_all(reg: &mut CapabilityRegistry) {
             "required": []
         }),
         risk_level: RiskLevel::Safe,
-        required_permission: "read",
+        required_permission: "none",
         source_kind: SourceKind::AppLocal,
         tags: &["agent"],
         parallel_ok: true,
