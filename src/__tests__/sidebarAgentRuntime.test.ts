@@ -14,6 +14,7 @@ jest.mock('@tauri-apps/api/event', () => ({
 }))
 jest.mock('@/common', () => ({
   ...jest.requireActual('@/common/agentPrompt'),
+  ...jest.requireActual('@/common/sessionTitle'),
   ...jest.requireActual('@/common/toolCallPresentation'),
 }))
 jest.mock('@/store/connectionStore', () => ({
@@ -44,8 +45,8 @@ const sessionRow = {
   id: 'sidebar',
   title: 'AI Assistant',
   status: 'idle',
-  created_at: '0',
-  updated_at: '0',
+  created_at: 0,
+  updated_at: 0,
 }
 const listeners = new Map<string, Set<EventCallback<unknown>>>()
 const emit = (event: string, payload: object) => {
@@ -111,6 +112,9 @@ describe('sidebar assistant event delivery', () => {
 
     const assistant = useSidebarChatAgent()
     await assistant.sendMessage('Summarize the data')
+    expect(invoke).toHaveBeenCalledWith('run_agent_loop', expect.objectContaining({
+      autoTitle: 'Summarize the data',
+    }))
     expect(useDataStudioStore().activeSessionId).toBeUndefined()
     expect(assistant.isLoading.value).toBe(false)
     expect(assistant.progress.value).toBeUndefined()
@@ -126,6 +130,40 @@ describe('sidebar assistant event delivery', () => {
       expect(assistant.error.value).toBe('Model request failed')
       expect(assistant.activeSession.value?.status).toBe('error')
     }
+  })
+
+  it('drops a pending send when its conversation is archived during preparation', async () => {
+    const response = { tools: [], metadata: {} }
+    let finishLookup!: (_value: typeof response) => void
+    let started!: () => void
+    const lookupStarted = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const lookup = new Promise<typeof response>((resolve) => {
+      finishLookup = resolve
+    })
+    jest.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'create_agent_session')
+        return sessionRow as never
+      if (command === 'get_available_tools') {
+        started()
+        return lookup as never
+      }
+      if (command === 'set_session_archived')
+        return 123 as never
+      throw new Error(`Unexpected command ${command}`)
+    })
+
+    const assistant = useSidebarChatAgent()
+    const send = assistant.sendMessage('This request is still preparing')
+    await lookupStarted
+    const store = useDataStudioStore()
+    await store.archiveSession('sidebar')
+    finishLookup(response)
+    await send
+
+    expect(invoke).not.toHaveBeenCalledWith('run_agent_loop', expect.anything())
+    expect(store.sessions[0]).toMatchObject({ archived_at: 123, updated_at: 0, messages: [] })
   })
 
   it.each(['modelConfig', 'aiContext'] as const)(

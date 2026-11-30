@@ -43,6 +43,7 @@ export const test = base.extend<{ tauri: TauriMock }>({
       'set_ui_locale': () => null,
       'consume_pending_auth': () => null,
       'clear_entitlement': () => null,
+      'purge_expired_archived_sessions': () => [],
       'plugin:updater|check': () => null,
       'plugin:window|is_maximized': () => false,
       'plugin:window|is_fullscreen': () => false,

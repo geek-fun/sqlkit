@@ -384,6 +384,11 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
       const store = useDataStudioStore()
       const session = getSessionById(store.sessions, session_id)
 
+      if (error === 'cancelled') {
+        store.setSessionStatus(session_id, 'idle')
+        store.removeOrphanedStreamingMessages(session_id)
+        return
+      }
       store.setSessionStatus(session_id, 'error')
       store.setSessionError(session_id, error)
       store.clearSessionProgress(session_id)

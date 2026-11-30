@@ -29,6 +29,8 @@ const props = withDefaults(
     feature?: string
     compact?: boolean
     showModelPicker?: boolean
+    readOnly?: boolean
+    sessionModelId?: string
   }>(),
   {
     error: undefined,
@@ -42,6 +44,8 @@ const props = withDefaults(
     feature: 'dataStudio',
     compact: false,
     showModelPicker: true,
+    readOnly: false,
+    sessionModelId: '',
   },
 )
 
@@ -61,7 +65,7 @@ const { llmSettings } = storeToRefs(appStore)
 const inputText = ref('')
 const scrollAreaRef = ref<{ viewportElement: HTMLElement | null } | null>(null)
 const reviewingTool = ref<AgentToolCall | null>(null)
-const recoveryBusy = computed(() => props.isLoading || (props.progress?.phase === 'preparing' && !props.error))
+const recoveryBusy = computed(() => props.readOnly || props.isLoading || (props.progress?.phase === 'preparing' && !props.error))
 const retryToolCall = (tool: AgentToolCall) => {
   if (recoveryBusy.value)
     return
@@ -139,6 +143,11 @@ function handleViewportScroll() {
   stickToBottom.value = isNearBottom(el)
 }
 
+watch(() => props.sessionId, () => {
+  reviewingTool.value = null
+  forceScrollToBottom()
+}, { flush: 'post' })
+
 watch(
   () => props.messages.length,
   () => requestAnimationFrame(() => scrollToBottomForce()),
@@ -187,7 +196,7 @@ const featureRoute = computed(() =>
     : llmSettings.value.models.dataStudio,
 )
 
-const selectedModelId = computed(() => featureRoute.value.selectedModelId ?? undefined)
+const selectedModelId = computed(() => props.sessionModelId || featureRoute.value.selectedModelId || undefined)
 const recentModelIds = computed(() => (selectedModelId.value
   ? [selectedModelId.value]
   : []))
@@ -195,6 +204,8 @@ const recentModelIds = computed(() => (selectedModelId.value
 // ── Input ─────────────────────────────────────────────────────────────
 
 function sendMessage() {
+  if (props.readOnly)
+    return
   const text = inputText.value.trim()
   if (!text || props.isLoading)
     return
@@ -213,12 +224,12 @@ function onEnterKeydown(e: KeyboardEvent) {
 }
 
 function handleContinue() {
-  if (props.isLoading)
+  if (props.readOnly || props.isLoading)
     return
   emit('send', 'continue')
 }
 
-const canSend = computed(() => inputText.value.trim().length > 0 && !props.isLoading)
+const canSend = computed(() => !props.readOnly && inputText.value.trim().length > 0 && !props.isLoading)
 
 // ── Model change ──────────────────────────────────────────────────────
 
@@ -292,7 +303,7 @@ onBeforeUnmount(() => {
         />
 
         <!-- Tool confirmation cards -->
-        <div v-for="msg in messages" :key="`conf-${msg.id}`">
+        <div v-for="msg in readOnly ? [] : messages" :key="`conf-${msg.id}`">
           <ToolConfirmationCard
             v-for="tc in ((msg as any).toolCalls?.filter((tc: any) => tc.requiresConfirmation && tc.status === 'pending') ?? [])"
             :key="tc.id"
@@ -316,7 +327,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Stop banner -->
-    <div v-if="stopReason && stopMessage" class="mx-4 mb-2 p-3 border rounded-xl flex gap-2 items-center justify-between" style="border-color: hsl(38 92% 50% / 0.35); background: hsl(38 92% 50% / 0.08);">
+    <div v-if="!readOnly && stopReason && stopMessage" class="mx-4 mb-2 p-3 border rounded-xl flex gap-2 items-center justify-between" style="border-color: hsl(38 92% 50% / 0.35); background: hsl(38 92% 50% / 0.08);">
       <div class="flex gap-2 items-start">
         <span class="i-carbon-pause-filled shrink-0 h-4 w-4" style="color: hsl(38 92% 50%);" />
         <div class="flex flex-col gap-0.5">
@@ -345,11 +356,11 @@ onBeforeUnmount(() => {
 
     <!-- Input area -->
     <div class="chat-input-area">
-      <p v-if="awaitingDecision" role="status" class="text-xs text-warning mb-2 px-1 flex gap-2 items-center">
+      <p v-if="!readOnly && awaitingDecision" role="status" class="text-xs text-warning mb-2 px-1 flex gap-2 items-center">
         <span aria-hidden="true" class="i-carbon-pause shrink-0 h-4 w-4" />
         {{ t('dataStudio.agent.message.awaitingPermissionDecision') }}
       </p>
-      <div v-if="stopReason && stopMessage" class="loop-stopped-banner" role="status">
+      <div v-if="!readOnly && stopReason && stopMessage" class="loop-stopped-banner" role="status">
         <div class="loop-stopped-banner__body">
           <span class="loop-stopped-banner__icon i-carbon-pause-filled" />
           <div class="loop-stopped-banner__texts">
@@ -381,13 +392,13 @@ onBeforeUnmount(() => {
           v-model="inputText"
           class="chat-textarea"
           rows="3"
-          :placeholder="inputPlaceholder || t('dataStudio.inputPlaceholder')"
+          :placeholder="readOnly ? t('dataStudio.history.archivedInputPlaceholder') : inputPlaceholder || t('dataStudio.inputPlaceholder')"
           autocomplete="off"
           autocorrect="off"
           autocapitalize="off"
           spellcheck="false"
           data-form-type="other"
-          :disabled="isLoading"
+          :disabled="readOnly || isLoading"
           @keydown.enter.exact="onEnterKeydown"
         />
 
@@ -400,9 +411,10 @@ onBeforeUnmount(() => {
             <ContextIndicator
               :session-id="sessionId"
               :settings="contextSettings ?? null"
+              :read-only="readOnly"
             />
             <ModelPicker
-              v-if="showModelPicker"
+              v-if="showModelPicker && !readOnly"
               :groups="modelGroups"
               :model-value="selectedModelId"
               :recent-model-ids="recentModelIds"
@@ -415,7 +427,7 @@ onBeforeUnmount(() => {
           <button
             class="send-button"
             :class="{ 'send-button--stop': isLoading }"
-            :disabled="!canSend && !isLoading"
+            :disabled="readOnly || (!canSend && !isLoading)"
             @click="isLoading ? emit('stopLoop') : sendMessage()"
           >
             <Spinner v-if="isLoading" size="sm" />
@@ -425,7 +437,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <ToolPermissionReview
-      v-if="reviewingTool && sessionId"
+      v-if="!readOnly && reviewingTool && sessionId"
       :key="reviewingTool.id"
       :open="true"
       :denial="reviewingTool.denial ?? { kind: 'permission', source: 'unknown', message: reviewingTool.result ?? '' }"

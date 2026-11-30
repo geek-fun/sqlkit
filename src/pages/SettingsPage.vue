@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import { SettingsAbout } from '@/components/settings/about'
 import { Card, CardContent } from '@/components/ui/card'
@@ -22,6 +23,13 @@ import PlanSection from '@/views/setting/plan-section.vue'
 const appStore = useAppStore()
 const { t, locale: _locale } = useI18n()
 const entitlementStore = useEntitlementStore()
+const route = useRoute()
+const activeTab = ref(route.query.tab === 'ai'
+  ? 'ai'
+  : 'general')
+watch(() => route.query.tab, tab => activeTab.value = tab === 'ai'
+  ? 'ai'
+  : 'general')
 
 const preferencesSaved = ref(false)
 watch(() => [
@@ -212,7 +220,7 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
 
       <!-- Tabbed settings content -->
       <Tabs
-        default-value="general"
+        v-model="activeTab"
         class="px-6 py-4 flex-1 overflow-y-auto"
       >
         <div class="mx-auto max-w-4xl">

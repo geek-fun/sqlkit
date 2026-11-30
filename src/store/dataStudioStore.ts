@@ -2,8 +2,9 @@ import type { AccessDenial, ToolCallArgs } from '@/common'
 import type { AgentMessage as AgentApiMessage, AttachedSourceRow, ConfirmationRuleRow } from '@/datasources/agentApi'
 import { defineStore } from 'pinia'
 import { ulid } from 'ulidx'
-import { parseToolArguments } from '@/common'
+import { normalizeCustomTitle, parseToolArguments, pickNextActiveSessionId } from '@/common'
 import { agentApi } from '@/datasources/agentApi'
+import { useAppStore } from './appStore'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -99,6 +100,9 @@ export type AgentSessionStopReason = 'iteration_cap' | 'wall_clock_budget' | 'to
 export type AgentSession = {
   id: string
   title: string
+  title_customized: boolean
+  archived_at: number | null
+  pinned_at: number | null
   sources: SessionSource[]
   permissionsMode: PermissionsMode
   messages: AgentMessage[]
@@ -303,6 +307,8 @@ type DataStudioStoreState = {
   sessions: AgentSession[]
   activeSessionId: string | undefined
   sidebarSessionId: string | undefined
+  sidebarOpen: boolean
+  sessionHistoryRevision: number
   confirmationRules: ConfirmationRule[]
   toolResultFullBodies: Record<string, string>
   sessionErrors: Record<string, string>
@@ -320,6 +326,8 @@ export const useDataStudioStore = defineStore('dataStudio', {
     sessions: [],
     activeSessionId: undefined,
     sidebarSessionId: undefined,
+    sidebarOpen: true,
+    sessionHistoryRevision: 0,
     confirmationRules: [],
     toolResultFullBodies: {},
     sessionErrors: {},
@@ -329,7 +337,7 @@ export const useDataStudioStore = defineStore('dataStudio', {
     sessionActiveTool: {},
   }),
   persist: {
-    pick: ['activeSessionId', 'sidebarSessionId'],
+    pick: ['activeSessionId', 'sidebarSessionId', 'sidebarOpen'],
   },
 
   getters: {
@@ -445,7 +453,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
           ? {
               ...s,
               sources: [...s.sources, sessionSource],
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -471,7 +478,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
                     }
                   : src,
               ),
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -489,7 +495,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
           ? {
               ...s,
               permissionsMode: mode,
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -517,7 +522,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
                     }
                   : src,
               ),
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -539,7 +543,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
                   ? { ...src, permissionsMode }
                   : src,
               ),
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -549,27 +552,36 @@ export const useDataStudioStore = defineStore('dataStudio', {
 
     // ── Session Management ─────────────────────────────────────────────────
 
+    toggleSidebar() {
+      this.sidebarOpen = !this.sidebarOpen
+    },
+
     async createSession(params?: { title?: string, model_id?: string }): Promise<AgentSession> {
-      // Use backend-generated ID to stay in sync with the server
+      const title = normalizeCustomTitle(params?.title ?? '') ?? ''
       const row = await agentApi.createAgentSession(
-        params?.title ?? 'New Chat',
+        title,
         undefined,
         'Ask',
         params?.model_id ?? null,
+        Boolean(title),
       )
 
       const session: AgentSession = {
         id: row.id, // Use the backend's UUID
         title: row.title,
+        title_customized: row.title_customized ?? false,
+        pinned_at: row.pinned_at ?? null,
+        archived_at: row.archived_at ?? null,
         sources: [],
         permissionsMode: 'Ask',
         messages: [],
         status: 'idle',
-        updated_at: Number(row.updated_at),
-        created_at: Number(row.created_at),
+        updated_at: row.updated_at,
+        created_at: row.created_at,
         model_id: row.model_id ?? '',
       }
 
+      this.sessionHistoryRevision += 1
       this.sessions = [...this.sessions, session]
       this.activeSessionId = session.id
       return session
@@ -601,18 +613,22 @@ export const useDataStudioStore = defineStore('dataStudio', {
       if (this.sidebarSessionId && this.sessions.some(s => s.id === this.sidebarSessionId))
         return this.sidebarSessionId
 
-      const row = await agentApi.createAgentSession('AI Assistant', undefined, 'Ask', null)
+      const row = await agentApi.createAgentSession('', undefined, 'Ask', null)
       const session: AgentSession = {
         id: row.id,
         title: row.title,
+        title_customized: row.title_customized ?? false,
+        pinned_at: row.pinned_at ?? null,
+        archived_at: row.archived_at ?? null,
         sources: [],
         permissionsMode: 'Ask',
         messages: [],
         status: 'idle',
-        updated_at: Number(row.updated_at),
-        created_at: Number(row.created_at),
+        updated_at: row.updated_at,
+        created_at: row.created_at,
         model_id: row.model_id ?? '',
       }
+      this.sessionHistoryRevision += 1
       this.sessions = [session, ...this.sessions]
       this.sidebarSessionId = session.id
       return session.id
@@ -643,7 +659,10 @@ export const useDataStudioStore = defineStore('dataStudio', {
           ? {
               ...s,
               messages: [...s.messages, msg],
-              updated_at: Date.now(),
+              updated_at: msg.preparingInProgress || msg.compactionInProgress
+                || (msg.role === 'assistant' && msg.status === 'streaming' && !msg.content)
+                ? s.updated_at
+                : Math.max(s.updated_at, msg.timestamp),
             }
           : s,
       )
@@ -879,7 +898,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
                   preparingInProgress: true,
                 },
               ],
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -895,7 +913,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
           ? {
               ...s,
               messages: s.messages.filter(m => !m.preparingInProgress),
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -940,7 +957,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
           ? {
               ...s,
               status,
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -987,7 +1003,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
               status: 'stopped',
               stopReason: reason,
               stopMessage: message,
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -1000,7 +1015,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
               ...s,
               stopReason: undefined,
               stopMessage: undefined,
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -1012,7 +1026,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
           ? {
               ...s,
               model_id: modelId,
-              updated_at: Date.now(),
             }
           : s,
       )
@@ -1032,7 +1045,6 @@ export const useDataStudioStore = defineStore('dataStudio', {
             ? {
                 ...s,
                 messages,
-                updated_at: Date.now(),
               }
             : s,
         )
@@ -1076,10 +1088,28 @@ export const useDataStudioStore = defineStore('dataStudio', {
       this.confirmationRules = this.confirmationRules.filter(r => r.id !== ruleId)
     },
 
+    discardUnsentMessage(sessionId: string, messageId: string, previousUpdatedAt: number) {
+      this.sessions = this.sessions.map((session) => {
+        if (session.id !== sessionId)
+          return session
+        const unsent = session.messages.find(message => message.id === messageId)
+        if (!unsent)
+          return session
+        const messages = session.messages.filter(message => message.id !== messageId)
+        const updatedAt = session.updated_at === unsent.timestamp
+          ? messages.reduce((latest, message) => message.preparingInProgress || message.compactionInProgress
+              ? latest
+              : Math.max(latest, message.timestamp), previousUpdatedAt)
+          : session.updated_at
+        return { ...session, messages, updated_at: updatedAt }
+      })
+    },
+
     // ── Session Lifecycle ──────────────────────────────────────────────────
 
     async clearSession(sessionId: string) {
       await agentApi.clearAgentSessionMessages(sessionId)
+      this.sessionHistoryRevision += 1
       const session = this.sessions.find(s => s.id === sessionId)
       const toolCallIds = (session?.messages ?? []).flatMap(m =>
         (m.toolCalls ?? []).map(tc => tc.id),
@@ -1089,14 +1119,16 @@ export const useDataStudioStore = defineStore('dataStudio', {
           ? {
               ...s,
               messages: [],
+              title: s.title_customized ? s.title : '',
+              updated_at: Date.now(),
               status: 'idle',
               stopReason: undefined,
               stopMessage: undefined,
-              updated_at: Date.now(),
             }
           : s,
       )
       this.clearSessionError(sessionId)
+      this.clearSessionProgress(sessionId)
       if (toolCallIds.length > 0) {
         const next = { ...this.toolResultFullBodies }
         toolCallIds.forEach(id => delete next[id])
@@ -1104,7 +1136,102 @@ export const useDataStudioStore = defineStore('dataStudio', {
       }
     },
 
-    async loadSessions() {
+    async renameSession(sessionId: string, input: string, customized = true): Promise<boolean> {
+      const session = this.sessions.find(s => s.id === sessionId)
+      const title = customized
+        ? normalizeCustomTitle(input)
+        : input.trim()
+      if (!title || !session || (!customized && session.title_customized))
+        return false
+
+      const saved = await agentApi.renameAgentSession(sessionId, title, customized)
+      const current = this.sessions.find(s => s.id === sessionId)
+      if (!saved || !current || (!customized && current.title_customized))
+        return false
+
+      this.sessionHistoryRevision += 1
+      this.sessions = this.sessions.map(s =>
+        s.id === sessionId
+          ? { ...s, title: saved, title_customized: customized }
+          : s,
+      )
+      return true
+    },
+
+    async togglePinSession(sessionId: string) {
+      const session = this.sessions.find(s => s.id === sessionId)
+      if (!session || session.archived_at != null)
+        return
+
+      const pinnedAt = await agentApi.setSessionPinned(sessionId, session.pinned_at == null)
+      this.sessionHistoryRevision += 1
+      this.sessions = this.sessions.map(s =>
+        s.id === sessionId && s.archived_at == null
+          ? { ...s, pinned_at: pinnedAt }
+          : s,
+      )
+    },
+
+    async archiveSession(sessionId: string) {
+      const archivedAt = await agentApi.setSessionArchived(sessionId, true)
+      this.sessionHistoryRevision += 1
+      this.sessions = this.sessions.map(s =>
+        s.id === sessionId
+          ? {
+              ...s,
+              archived_at: archivedAt,
+              pinned_at: null,
+              status: s.status === 'running' || s.status === 'waiting_confirmation'
+                ? 'idle'
+                : s.status,
+            }
+          : s,
+      )
+      this.clearSessionProgress(sessionId)
+      this.removePreparingPlaceholder(sessionId)
+      if (this.activeSessionId === sessionId)
+        this.activeSessionId = pickNextActiveSessionId(this.sessions)
+      if (this.sidebarSessionId === sessionId)
+        this.sidebarSessionId = undefined
+    },
+
+    async unarchiveSession(sessionId: string) {
+      const archivedAt = await agentApi.setSessionArchived(sessionId, false)
+      this.sessionHistoryRevision += 1
+      this.sessions = this.sessions.map(s =>
+        s.id === sessionId
+          ? { ...s, archived_at: archivedAt }
+          : s,
+      )
+    },
+
+    async purgeExpiredArchivedSessions(): Promise<string[]> {
+      const retentionDays = await useAppStore().readArchiveRetentionDays()
+      if (!Number.isInteger(retentionDays) || retentionDays <= 0 || retentionDays > 0xFFFFFFFF)
+        return []
+      const ids = await agentApi.purgeExpiredArchivedSessions(retentionDays)
+      if (ids.length)
+        this.removeSessionsFromHistory(ids)
+      return ids
+    },
+
+    removeSessionsFromHistory(ids: string[]) {
+      const removed = new Set(ids)
+      this.sessionHistoryRevision += 1
+      this.sessions = this.sessions.filter(s => !removed.has(s.id))
+      this.confirmationRules = this.confirmationRules.filter(rule => !removed.has(rule.sessionId))
+      ids.forEach((id) => {
+        this.clearSessionError(id)
+        this.clearSessionProgress(id)
+      })
+      if (this.activeSessionId && removed.has(this.activeSessionId))
+        this.activeSessionId = pickNextActiveSessionId(this.sessions)
+      if (this.sidebarSessionId && removed.has(this.sidebarSessionId))
+        this.sidebarSessionId = undefined
+    },
+
+    async loadSessions(): Promise<void> {
+      const revision = this.sessionHistoryRevision
       try {
         const backendSessions = await agentApi.loadAgentSessions()
         const loaded = await Promise.all(
@@ -1128,40 +1255,41 @@ export const useDataStudioStore = defineStore('dataStudio', {
             return {
               id: s.id,
               title: s.title,
+              title_customized: s.title_customized ?? false,
+              pinned_at: s.pinned_at ?? null,
+              archived_at: s.archived_at ?? null,
               sources,
               permissionsMode: (s.permissions_mode as PermissionsMode) ?? 'Ask',
               messages,
               status: (s.status as AgentSessionStatus) ?? 'idle',
-              updated_at: new Date(s.updated_at).getTime(),
-              created_at: new Date(s.created_at).getTime(),
+              updated_at: s.updated_at,
+              created_at: s.created_at,
               model_id: s.model_id ?? '',
             } satisfies AgentSession
           }),
         )
+        if (revision !== this.sessionHistoryRevision)
+          return this.loadSessions()
+
+        const canKeepArchive = this.activeSession?.archived_at != null
+        this.sessionHistoryRevision += 1
         this.sessions = loaded.filter(s => s.id !== '')
-        if (backendSessions.length > 0) {
-          const stillValid
-            = this.activeSessionId && this.sessions.some(s => s.id === this.activeSessionId)
-          if (!stillValid) {
-            this.activeSessionId = this.sessions[0]?.id ?? undefined
-          }
-        }
+        const stillValid = this.sessions.some(s =>
+          s.id === this.activeSessionId && (s.archived_at == null || canKeepArchive),
+        )
+        if (!stillValid)
+          this.activeSessionId = pickNextActiveSessionId(this.sessions)
+        if (this.sidebarSessionId && !this.sessions.some(s => s.id === this.sidebarSessionId))
+          this.sidebarSessionId = undefined
       }
       catch (error) {
         console.error('Failed to load sessions:', error)
-        this.sessions = []
       }
     },
 
     async removeSession(sessionId: string) {
       await agentApi.deleteAgentSession(sessionId)
-      this.sessions = this.sessions.filter(s => s.id !== sessionId)
-      if (this.activeSessionId === sessionId) {
-        this.activeSessionId = this.sessions[0]?.id ?? undefined
-      }
-      if (this.sidebarSessionId === sessionId) {
-        this.sidebarSessionId = undefined
-      }
+      this.removeSessionsFromHistory([sessionId])
     },
   },
 })

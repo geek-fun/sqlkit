@@ -46,6 +46,18 @@ jest.mock('@/components/ui/checkbox', () => ({
 jest.mock('@/components/ui/input', () => ({
   Input: { template: '<input />' },
 }))
+jest.mock('@/components/ui/select', () => Object.fromEntries(
+  [
+    'Select',
+    'SelectTrigger',
+    'SelectValue',
+    'SelectContent',
+    'SelectItem',
+  ].map(name => [
+    name,
+    { template: '<div><slot /></div>' },
+  ]),
+))
 jest.mock('@/components/ui/tooltip', () => ({
   Tooltip: { template: '<div><slot /></div>' },
   TooltipContent: { template: '<div><slot /></div>' },
@@ -78,6 +90,7 @@ const savedSettings = () => ({
   },
   chat: {
     autoCompact: false,
+    archiveRetentionDays: 60,
     maxIterations: 57,
     wallClockBudgetMin: 12,
     tokenBudget: 42_000,

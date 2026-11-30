@@ -120,7 +120,7 @@ export function useDataStudioChatAgent() {
       sessions: sessions as unknown as Ref<Array<ChatSession>>,
       activeSessionId: computed(() => dataStudioStore.activeSessionId ?? null),
       activeSession: activeSession as ComputedRef<ChatSession | undefined>,
-      addMessage: (_sessionId: string, message: ChatMessage) => {
+      addMessage: (sessionId: string, message: ChatMessage) => {
         dataStudioStore.addMessage({
           id: message.id,
           role: message.role as 'user' | 'assistant' | 'tool' | 'system',
@@ -132,7 +132,7 @@ export function useDataStudioChatAgent() {
           toolCalls: message.toolCalls,
           toolCallId: message.toolCallId,
           compaction: message.compaction,
-        })
+        }, sessionId)
       },
       updateStreamingContent: (_sessionId: string, messageId: string, chunk: string) =>
         dataStudioStore.updateStreamingContent(messageId, chunk),

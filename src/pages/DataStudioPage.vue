@@ -4,18 +4,24 @@ import { onClickOutside } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { resolveSessionDisplayTitle } from '@/common'
 import ChatPanel from '@/components/chat-panel.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 // NOTE: without this import the <PaidGate> tag resolves to an unknown element
 // and the page renders its content completely ungated (no auto-import plugin
 // exists in this repo — components must be imported explicitly).
 import { PaidGate } from '@/components/upgrade'
 import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
 import { useDataStudioChatAgent } from '@/composables/useDataStudioChatAgent'
+import { toast } from '@/composables/useNotifications'
 import { useAppStore } from '@/store'
 import { DatabaseType, useConnectionStore } from '@/store/connectionStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
+import ArchivedSessionBanner from '@/views/data-studio/components/archived-session-banner.vue'
+import DeleteSessionDialog from '@/views/data-studio/components/delete-session-dialog.vue'
 import ModifySourceModal from '@/views/data-studio/components/modify-source-modal.vue'
 import SessionHistoryPanel from '@/views/data-studio/components/session-history-panel.vue'
 
@@ -23,7 +29,7 @@ const { t } = useI18n()
 const connectionStore = useConnectionStore()
 const { connections } = storeToRefs(connectionStore)
 const dataStudioStore = useDataStudioStore()
-const { attachedSources, activeSession } = storeToRefs(dataStudioStore)
+const { attachedSources, activeSession, sidebarOpen } = storeToRefs(dataStudioStore)
 
 const { getDatabaseIcon } = useDatabaseIcon()
 
@@ -98,7 +104,14 @@ function handleConfirmation(msgId: string, event: { toolCallId: string, action: 
   rawHandleConfirmation(msgId, event.toolCallId, event.action)
 }
 
-const historyPanelOpen = ref(false)
+const pendingDeleteId = ref<string>()
+const isArchived = computed(() => activeSession.value?.archived_at != null)
+const sessionTitle = computed(() => activeSession.value
+  ? resolveSessionDisplayTitle(activeSession.value, t('dataStudio.history.newChat'))
+  : t('dataStudio.history.newChat'))
+const sidebarLabel = computed(() => t(sidebarOpen.value
+  ? 'dataStudio.history.collapseSidebar'
+  : 'dataStudio.history.expandSidebar'))
 const permissionMenuOpen = ref(false)
 const showModifyModal = ref(false)
 const selectedSourceIdx = ref<number>(-1)
@@ -217,21 +230,40 @@ async function setAutoMode(auto: boolean) {
   await dataStudioStore.setSessionPermissionsMode(auto ? 'Auto' : 'Ask')
 }
 
-async function switchSession(sessionId: string) {
+const switchSession = (sessionId: string) => {
   dataStudioStore.setActiveSession(sessionId)
-  await dataStudioStore.reloadSessionMessages(sessionId)
-  await dataStudioStore.loadConfirmationRulesFromDb(sessionId)
-  historyPanelOpen.value = false
+  const session = dataStudioStore.sessions.find(item => item.id === sessionId)
+  if (session && session.status !== 'running' && session.status !== 'waiting_confirmation')
+    void dataStudioStore.reloadSessionMessages(sessionId)
 }
 
-async function deleteSession(sessionId: string) {
-  await dataStudioStore.removeSession(sessionId)
+const startNewSession = () => dataStudioStore.setActiveSession('')
+
+const handleClearChat = async () => {
+  try {
+    await clearChat()
+  }
+  catch (error) {
+    toast.error(t('dataStudio.history.updateFailed'), {
+      description: String(error),
+    })
+  }
 }
 
-function startNewSession() {
-  dataStudioStore.setActiveSession('')
-  historyPanelOpen.value = false
-}
+watch(() => activeSession.value?.id, (id) => {
+  showModifyModal.value = false
+  resetAddSourceState()
+  permissionMenuOpen.value = false
+  if (id)
+    void dataStudioStore.loadConfirmationRulesFromDb(id)
+})
+
+watch([
+  () => activeSession.value?.id,
+  () => activeSession.value?.model_id,
+], () => {
+  void initContextSettings(true)
+})
 
 function openModifyModal(index: number) {
   selectedSourceIdx.value = index
@@ -246,12 +278,10 @@ async function onModelChange(modelId: string) {
 }
 
 async function initDataStudio() {
+  await dataStudioStore.purgeExpiredArchivedSessions().catch(() => {})
   await dataStudioStore.loadSessions()
   await connectionStore.fetchConnections()
   await dataStudioStore.loadAttachedSourcesFromDb()
-  if (dataStudioStore.activeSessionId) {
-    await dataStudioStore.loadConfirmationRulesFromDb(dataStudioStore.activeSessionId)
-  }
   await initContextSettings()
 }
 
@@ -284,63 +314,78 @@ function syncAllProviderModels() {
 </script>
 
 <template>
-  <AppLayout :hide-ai-button="true">
+  <AppLayout :hide-ai-button="true" workspace-header>
+    <template #header>
+      <div v-if="entitlementStore.isLocalUltimate" class="ps-2 flex flex-1 gap-2 h-full min-w-0 items-center">
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <Button
+                variant="ghost"
+                size="icon"
+                class="shrink-0 h-8 w-8"
+                :aria-label="sidebarLabel"
+                :aria-expanded="sidebarOpen"
+                aria-controls="data-studio-conversations"
+                @click="dataStudioStore.toggleSidebar()"
+              >
+                <span aria-hidden="true" class="h-4 w-4" :class="sidebarOpen ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{{ sidebarLabel }}</TooltipContent>
+          </Tooltip>
+          <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
+          <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle">
+            {{ sessionTitle }}
+          </h1>
+          <div class="flex-1 h-full min-w-2" data-tauri-drag-region />
+          <Tooltip v-if="isLoading && !isArchived">
+            <TooltipTrigger as-child>
+              <Button variant="ghost" size="icon" class="text-destructive-text shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.stop')" @click="cancelSession">
+                <span aria-hidden="true" class="i-carbon-stop-filled h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
+          </Tooltip>
+          <Tooltip v-else-if="hasMessages && !isArchived">
+            <TooltipTrigger as-child>
+              <Button variant="ghost" size="icon" class="shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.clearChat')" @click="handleClearChat">
+                <span aria-hidden="true" class="i-carbon-trash-can h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{{ t('dataStudio.agent.clearChat') }}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </div>
+      <div v-else class="flex-1 h-full" data-tauri-drag-region />
+    </template>
+
     <PaidGate feature="ai" class="h-full w-full">
-      <div class="bg-background flex h-full">
-        <!-- History Panel (left sidebar) -->
-        <div v-if="historyPanelOpen" class="border-r border-border shrink-0 w-72 overflow-y-auto">
-          <SessionHistoryPanel
-            @select="switchSession"
-            @delete="deleteSession"
-            @new-session="startNewSession"
-            @close="historyPanelOpen = false"
-          />
-        </div>
-
-        <!-- Main Conversation Area -->
-        <div class="flex flex-1 flex-col min-w-0">
-          <!-- Header -->
-          <div class="px-4 py-2 border-b border-border flex shrink-0 items-center justify-between">
-            <div class="flex gap-2 items-center">
-              <button
-                class="text-muted-foreground rounded inline-flex h-8 w-8 cursor-pointer transition-colors items-center justify-center hover:text-foreground hover:bg-muted"
-                :class="{ 'bg-muted text-foreground': historyPanelOpen }"
-                :title="t('dataStudio.history.title')"
-                @click="historyPanelOpen = !historyPanelOpen"
-              >
-                <span class="i-carbon-time h-3.5 w-3.5" />
-              </button>
-              <span class="text-caption tracking-wider font-bold px-3 py-0.5 border border-border rounded-full">
-                {{ t('dataStudio.title') }}
-              </span>
-            </div>
-            <div class="flex gap-2 items-center">
-              <button
-                v-if="isLoading"
-                class="text-destructive-text rounded inline-flex h-8 w-8 cursor-pointer transition-colors items-center justify-center hover:bg-destructive/10"
-                :title="t('dataStudio.agent.stop')"
-                @click="cancelSession"
-              >
-                <span class="i-carbon-stop-filled h-3.5 w-3.5" />
-              </button>
-              <button
-                class="text-muted-foreground rounded inline-flex h-8 w-8 cursor-pointer transition-colors items-center justify-center hover:text-foreground hover:bg-muted"
-                :title="t('dataStudio.history.newSession')"
-                @click="startNewSession"
-              >
-                <span class="i-carbon-add h-3.5 w-3.5" />
-              </button>
-              <button
-                v-if="hasMessages"
-                class="text-muted-foreground rounded inline-flex h-8 w-8 cursor-pointer transition-colors items-center justify-center hover:text-foreground hover:bg-muted"
-                :title="t('dataStudio.agent.clearChat')"
-                @click="clearChat"
-              >
-                <span class="i-carbon-trash-can h-3.5 w-3.5" />
-              </button>
-            </div>
+      <div class="bg-background flex h-full min-h-0">
+        <aside
+          id="data-studio-conversations"
+          class="bg-chrome shrink-0 overflow-hidden motion-safe:transition-[width]"
+          :class="sidebarOpen ? 'border-r w-[260px]' : 'w-0'"
+          :inert="!sidebarOpen"
+          :aria-hidden="!sidebarOpen"
+          :aria-label="t('dataStudio.history.sidebarLabel')"
+        >
+          <div class="h-full w-[259px]">
+            <SessionHistoryPanel
+              :active-session-id="dataStudioStore.activeSessionId"
+              @select="switchSession"
+              @delete="pendingDeleteId = $event"
+              @new-session="startNewSession"
+            />
           </div>
+        </aside>
 
+        <div class="flex flex-1 flex-col min-w-0">
+          <ArchivedSessionBanner
+            v-if="activeSession?.archived_at != null"
+            :session-id="activeSession.id"
+            :archived-at="activeSession.archived_at"
+          />
           <!-- Chat Panel -->
           <div class="flex-1 min-h-0">
             <ChatPanel
@@ -350,6 +395,8 @@ function syncAllProviderModels() {
               :empty-hint="emptyHint"
               :input-placeholder="t('dataStudio.inputPlaceholder')"
               :session-id="activeSession?.id ?? null"
+              :session-model-id="activeSession?.model_id"
+              :read-only="isArchived"
               :context-settings="lastSettings"
               :stop-reason="stopReason"
               :stop-message="stopMessage"
@@ -363,7 +410,7 @@ function syncAllProviderModels() {
               @model-picker-open="syncAllProviderModels"
               @dismiss-error="dismissError"
             >
-              <template #toolbar-left>
+              <template v-if="!isArchived" #toolbar-left>
                 <!-- Connected source chips -->
                 <button
                   v-for="(source, idx) in activeSessionSources"
@@ -529,14 +576,12 @@ function syncAllProviderModels() {
                   </div>
                 </div>
               </template>
-              <template #empty>
-                <div class="i-carbon-ibm-watsonx-assistant text-muted-foreground h-12 w-12" />
-              </template>
             </ChatPanel>
           </div>
         </div>
 
         <!-- Modals -->
+        <DeleteSessionDialog v-model="pendingDeleteId" />
         <ModifySourceModal v-model:open="showModifyModal" :source-idx="selectedSourceIdx" />
       </div>
     </PaidGate>
@@ -544,26 +589,6 @@ function syncAllProviderModels() {
 </template>
 
 <style scoped>
-.data-studio-container {
-  background: hsl(var(--background));
-}
-
-.data-studio-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.data-studio-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 20px;
-  border-bottom: 1px solid hsl(var(--border));
-  flex-shrink: 0;
-}
-
 .data-studio-conversation {
   flex: 1;
   min-height: 0;

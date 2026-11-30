@@ -22,6 +22,7 @@ import { useAppUpdater } from '@/composables/useAppUpdater'
 import { toast } from '@/composables/useNotifications'
 import { useAccountStore } from '@/store/accountStore'
 import { useAppStore } from '@/store/appStore'
+import { useDataStudioStore } from '@/store/dataStudioStore'
 import { useDeviceStore } from '@/store/deviceStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { currentBcp47Locale, lang } from './lang'
@@ -93,7 +94,12 @@ const sessionLifecycle = createSessionLifecycle({
   consumeAuth: () => invoke('consume_pending_auth'),
 })
 
+let archivePurgeTimer: ReturnType<typeof setInterval> | undefined
+const purgeArchives = () => useDataStudioStore().purgeExpiredArchivedSessions().catch(() => {})
+
 onMounted(async () => {
+  void purgeArchives()
+  archivePurgeTimer = setInterval(purgeArchives, 60 * 60 * 1000)
   checkForUpdates(false)
 
   // Tray → "Stopped (subscription required)" opens the upgrade dialog.
@@ -104,6 +110,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  clearInterval(archivePurgeTimer)
   disposeAgentRuntime()
   sessionLifecycle.dispose()
   cancelAvatarRenewal()

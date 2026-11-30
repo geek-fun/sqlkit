@@ -1,11 +1,19 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { agentApi } from '@/datasources/agentApi'
+import { storeApi } from '@/datasources/storeApi'
 import { useDataStudioStore } from '@/store/dataStudioStore'
 
 jest.mock('@/datasources/agentApi', () => ({
   agentApi: {
     loadSessionMessages: jest.fn(),
     loadAgentSessions: jest.fn(),
+    purgeExpiredArchivedSessions: jest.fn(),
+  },
+}))
+
+jest.mock('@/datasources/storeApi', () => ({
+  storeApi: {
+    getSecret: jest.fn(),
   },
 }))
 
@@ -74,6 +82,7 @@ const rows = [
 describe('agent history outcomes', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    jest.clearAllMocks()
     jest.mocked(agentApi.loadSessionMessages).mockResolvedValue(rows)
     jest.mocked(agentApi.loadAgentSessions).mockResolvedValue([
       {
@@ -83,8 +92,11 @@ describe('agent history outcomes', () => {
         sources: '[]',
         permissions_mode: 'Auto',
         model_id: '',
-        created_at: '2026-10-27T00:00:00Z',
-        updated_at: '2026-10-27T00:00:01Z',
+        created_at: Date.parse('2026-10-27T00:00:00Z'),
+        updated_at: Date.parse('2026-10-27T00:00:01Z'),
+        pinned_at: null,
+        archived_at: null,
+        title_customized: false,
       },
     ])
   })
@@ -105,8 +117,58 @@ describe('agent history outcomes', () => {
     expect(session.messages[0].toolCalls?.[3].denial?.kind).toBe('user')
     expect(session.messages[1].toolCallId).toBe('blocked')
     expect(session.messages[1].content).toBe(denial.message)
+    const timestamp = store.sessions[0].updated_at
     await store.reloadSessionMessages('chat')
     expect(store.sessions[0].messages[0].toolCalls?.[2].denial).toEqual(denial)
+    expect(store.sessions[0].updated_at).toBe(timestamp)
+  })
+
+  it('skips automatic deletion when the saved policy is Never or settings cannot be read', async () => {
+    const store = useDataStudioStore()
+    jest.mocked(storeApi.getSecret).mockResolvedValueOnce({
+      chat: { archiveRetentionDays: 0 },
+    } as never)
+    await expect(store.purgeExpiredArchivedSessions()).resolves.toEqual([])
+    jest.mocked(storeApi.getSecret).mockRejectedValueOnce(new Error('Settings unavailable'))
+    await expect(store.purgeExpiredArchivedSessions()).rejects.toThrow('Settings unavailable')
+    expect(agentApi.purgeExpiredArchivedSessions).not.toHaveBeenCalled()
+  })
+
+  it('reloads a stale session snapshot after an archive is purged', async () => {
+    const store = useDataStudioStore()
+    const archived = [
+      {
+        id: 'chat',
+        title: 'Chat',
+        status: 'idle',
+        sources: '[]',
+        permissions_mode: 'Ask',
+        model_id: null,
+        created_at: 100,
+        updated_at: 200,
+        pinned_at: null,
+        archived_at: 300,
+        title_customized: false,
+      },
+    ]
+    jest.mocked(agentApi.loadAgentSessions).mockResolvedValueOnce(archived).mockResolvedValueOnce([])
+    let finishHydration!: (_messages: typeof rows) => void
+    jest.mocked(agentApi.loadSessionMessages).mockReturnValueOnce(
+      new Promise((resolve) => { finishHydration = resolve }),
+    )
+    jest.mocked(agentApi.purgeExpiredArchivedSessions).mockResolvedValueOnce(['chat'])
+    jest.mocked(storeApi.getSecret).mockResolvedValueOnce({
+      chat: { archiveRetentionDays: 7 },
+    } as never)
+    const loading = store.loadSessions()
+    await Promise.resolve()
+    expect(agentApi.loadSessionMessages).toHaveBeenCalledWith('chat')
+    await store.purgeExpiredArchivedSessions()
+    finishHydration(rows)
+    await loading
+    expect(agentApi.purgeExpiredArchivedSessions).toHaveBeenCalledWith(7)
+    expect(agentApi.loadAgentSessions).toHaveBeenCalledTimes(2)
+    expect(store.sessions).toEqual([])
   })
 
   it('never presents a legacy call with no recorded outcome as successful', async () => {

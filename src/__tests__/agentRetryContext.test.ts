@@ -36,6 +36,9 @@ jest.mock('@/store/dataStudioStore', () => ({
     clearSessionError: jest.fn(),
     insertPreparingPlaceholder: jest.fn(),
     setSessionProgress: jest.fn(),
+    getSessionProgress: jest.fn(),
+    removePreparingPlaceholder: jest.fn(),
+    clearSessionProgress: jest.fn(),
     getSessionError: () => undefined,
   }),
 }))

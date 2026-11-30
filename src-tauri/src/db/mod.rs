@@ -103,3 +103,61 @@ pub fn migrate(db: &AgentDb) -> Result<(), String> {
 
     Ok(())
 }
+
+pub(crate) fn migrate_conversations(
+    db: &data_studio_agent::storage::db::AgentDb,
+) -> Result<(), String> {
+    let mut conn = db.0.lock().map_err(|error| error.to_string())?;
+    let tx = conn.transaction().map_err(|error| error.to_string())?;
+    let version: i64 = tx
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    // The pinned shared agent release migrates through v1.
+    if version < 2 {
+        for (name, statement) in [
+            (
+                "pinned_at",
+                "ALTER TABLE agent_sessions ADD COLUMN pinned_at INTEGER",
+            ),
+            (
+                "archived_at",
+                "ALTER TABLE agent_sessions ADD COLUMN archived_at INTEGER",
+            ),
+            (
+                "title_customized",
+                "ALTER TABLE agent_sessions ADD COLUMN title_customized INTEGER NOT NULL DEFAULT 0",
+            ),
+        ] {
+            let exists: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('agent_sessions') WHERE name = ?1)",
+                [name],
+                |row| row.get(0),
+            ).map_err(|error| error.to_string())?;
+            if !exists {
+                tx.execute(statement, [])
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+        tx.execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_agent_sessions_pinned
+                ON agent_sessions(pinned_at) WHERE pinned_at IS NOT NULL;
+             CREATE INDEX IF NOT EXISTS idx_agent_sessions_archived
+                ON agent_sessions(archived_at) WHERE archived_at IS NOT NULL;
+             PRAGMA user_version = 2;",
+        )
+        .map_err(|error| error.to_string())?;
+    }
+
+    // Shared agent v0.2.2 writes status and updated_at together. Message writes
+    // update updated_at separately, so only status writes need to be corrected.
+    tx.execute_batch(
+        "CREATE TRIGGER IF NOT EXISTS preserve_agent_session_activity
+           AFTER UPDATE OF status ON agent_sessions
+           WHEN NEW.updated_at IS NOT OLD.updated_at
+           BEGIN
+             UPDATE agent_sessions SET updated_at = OLD.updated_at WHERE id = NEW.id;
+           END;",
+    )
+    .map_err(|error| error.to_string())?;
+    tx.commit().map_err(|error| error.to_string())
+}
