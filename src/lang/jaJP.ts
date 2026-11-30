@@ -937,6 +937,7 @@ export const jaJP = {
         connectFailed: '{name} に接続できませんでした',
         connectionMissing: '{name} は利用できません。保存済みクエリの接続を変更してから開いてください。',
         running: 'このワークスペースのクエリが完了してから閉じてください。',
+        tabRunning: 'このクエリが完了してから別のワークスペースへ移動してください。',
         unsavedTitle: '未保存のクエリがあるワークスペースを閉じますか？',
         unsavedMessage: 'ワークスペースを閉じる前に、{name} の未保存のクエリを保存または破棄してください。',
         discard: '破棄して閉じる',

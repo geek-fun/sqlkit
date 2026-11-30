@@ -126,6 +126,45 @@ describe('databaseStore', () => {
       expect(store.metadata['conn-1']?.schemas.db1).toEqual(['public'])
     })
 
+    it('should clear cached schemas, tables, and objects when resetCache is true', async () => {
+      invoke.mockResolvedValue([mockDb3])
+
+      const store = useDatabaseStore()
+      store.metadata['conn-1'] = {
+        databases: [mockDb1, mockDb2],
+        schemas: {
+          db1: ['public'],
+        },
+        tables: {
+          'db1.public': [
+            { name: 'users' },
+          ],
+        },
+        objects: {
+          'db1.public': { views: [], procedures: [], functions: [] },
+        },
+        lastRefresh: new Date(2020, 0, 1).toISOString(),
+      }
+
+      await store.fetchDatabases('conn-1', true)
+
+      expect(store.metadata['conn-1']?.databases).toEqual([mockDb3])
+      expect(store.metadata['conn-1']?.schemas).toEqual({})
+      expect(store.metadata['conn-1']?.tables).toEqual({})
+      expect(store.metadata['conn-1']?.objects).toEqual({})
+    })
+
+    it('should prune workspaceTrees for deleted connections', () => {
+      const store = useDatabaseStore()
+      store.workspaceTree('keep').database = 'db1'
+      store.workspaceTree('deleted').database = 'db2'
+
+      store.pruneWorkspaceTrees(['keep'])
+
+      expect(Object.keys(store.workspaceTrees)).toEqual(['keep'])
+      expect(store.workspaceTrees.keep.database).toBe('db1')
+    })
+
     it('should set loading to false even on error', async () => {
       const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
       invoke.mockRejectedValue(new Error('Connection error'))

@@ -938,6 +938,7 @@ export const ptBR = {
         connectFailed: 'Não foi possível conectar a {name}',
         connectionMissing: 'Altere a conexão da consulta salva para abri-la. {name} não está mais disponível.',
         running: 'Aguarde o término das consultas nesta área de trabalho antes de fechá-la.',
+        tabRunning: 'Aguarde o término desta consulta antes de movê-la para outra área de trabalho.',
         unsavedTitle: 'Fechar a área de trabalho com consultas não salvas?',
         unsavedMessage: 'Salve ou descarte as consultas não salvas em {name} antes de fechar a área de trabalho.',
         discard: 'Descartar e fechar',

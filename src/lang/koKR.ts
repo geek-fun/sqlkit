@@ -938,6 +938,7 @@ export const koKR = {
         connectFailed: '{name}에 연결할 수 없습니다',
         connectionMissing: '{name}을(를) 더 이상 사용할 수 없습니다. 저장된 쿼리의 연결을 변경한 후 열어 주세요.',
         running: '이 작업 공간의 쿼리가 완료된 후 닫아 주세요.',
+        tabRunning: '이 쿼리가 완료된 후 다른 작업 공간으로 이동해 주세요.',
         unsavedTitle: '저장하지 않은 쿼리가 있는 작업 공간을 닫을까요?',
         unsavedMessage: '작업 공간을 닫기 전에 {name}의 저장하지 않은 쿼리를 저장하거나 버리세요.',
         discard: '버리고 닫기',

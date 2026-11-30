@@ -238,6 +238,7 @@ defineExpose({ refresh: fetchFiles })
         {{ files.length }}
       </span>
       <Button
+        v-if="connectionId"
         variant="ghost"
         size="icon"
         class="shrink-0 h-5 w-5"

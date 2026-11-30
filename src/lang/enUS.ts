@@ -938,6 +938,7 @@ export const enUS = {
         connectFailed: 'Could not connect to {name}',
         connectionMissing: 'Change the saved query’s connection to open it. {name} is no longer available.',
         running: 'Wait for the queries in this workspace to finish before closing it.',
+        tabRunning: 'Wait for this query to finish before moving it to another workspace.',
         unsavedTitle: 'Close workspace with unsaved queries?',
         unsavedMessage: 'Save or discard the unsaved queries in {name} before closing the workspace.',
         discard: 'Discard and Close',

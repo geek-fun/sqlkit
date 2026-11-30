@@ -29,7 +29,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const connectionStore = useConnectionStore()
 const databaseStore = useDatabaseStore()
-const tree = databaseStore.workspaceTree(props.connectionId)
+const tree = computed(() => databaseStore.workspaceTree(props.connectionId))
 const metadata = computed(() => databaseStore.metadata[props.connectionId])
 const isConnected = computed(() => connectionStore.getConnectionStatus(props.connectionId) === ConnectionStatus.CONNECTED)
 const activeConnection = computed(() => connectionStore.getConnectionById(props.connectionId))
@@ -37,8 +37,8 @@ const capabilities = computed(() => activeConnection.value && getDbCapabilities(
 const allDatabases = computed(() => [
   ...new Set(metadata.value?.databases.map(db => db.name)),
 ])
-const visibleDatabases = computed(() => tree.databaseFilter && allDatabases.value.includes(tree.databaseFilter)
-  ? [tree.databaseFilter]
+const visibleDatabases = computed(() => tree.value.databaseFilter && allDatabases.value.includes(tree.value.databaseFilter)
+  ? [tree.value.databaseFilter]
   : allDatabases.value)
 const loadingDatabases = ref(new Set<string>())
 const loading = ref(false)
@@ -87,8 +87,8 @@ const schemasFor = (database: string): (string | undefined)[] => {
 }
 
 const selectScope = (database: string, schema?: string) => {
-  tree.database = database
-  tree.schema = schema ?? ''
+  tree.value.database = database
+  tree.value.schema = schema ?? ''
 }
 
 const itemKey = (database: string, schema?: string, group?: Group, name?: string) => JSON.stringify([database, schema, group?.name, name])
@@ -100,14 +100,14 @@ const getItems = (group: Group, database: string, schema?: string): TreeItem[] =
         ? `${database}.${schema}`
         : database] ?? []).filter(item => item.table_type !== 'VIEW')
     : databaseStore.getSchemaObjects(props.connectionId, database, schema ?? database)?.[group.name] ?? []
-  const query = tree.search?.trim().toLowerCase()
+  const query = tree.value.search?.trim().toLowerCase()
   return query
     ? items.filter(item => item.name.toLowerCase().includes(query))
     : items
 }
 
 const setGroup = (group: Group, database: string, schema: string | undefined, open: boolean) => {
-  tree.openGroups[itemKey(database, schema, group)] = open
+  tree.value.openGroups[itemKey(database, schema, group)] = open
   if (open && group.name !== 'tables' && !databaseStore.getSchemaObjects(props.connectionId, database, schema ?? database))
     void databaseStore.fetchSchemaObjects(props.connectionId, database, schema ?? database)
 }
@@ -115,7 +115,7 @@ const setGroup = (group: Group, database: string, schema: string | undefined, op
 const loadDatabase = async (database: string, refresh = false) => {
   if (loadingDatabases.value.has(database))
     return
-  loadingDatabases.value.add(database)
+  loadingDatabases.value = new Set([...loadingDatabases.value, database])
   try {
     if (refresh || !metadata.value?.schemas[database])
       await databaseStore.fetchSchemas(props.connectionId, database)
@@ -126,22 +126,22 @@ const loadDatabase = async (database: string, refresh = false) => {
         : database
       if (refresh || !metadata.value?.tables[key])
         await databaseStore.fetchTables(props.connectionId, database, schema)
-      if (visibleGroups.value.some(group => group.name !== 'tables' && tree.openGroups[itemKey(database, schema, group)]))
+      if (visibleGroups.value.some(group => group.name !== 'tables' && tree.value.openGroups[itemKey(database, schema, group)]))
         await databaseStore.fetchSchemaObjects(props.connectionId, database, schema ?? database)
     }))
   }
   finally {
-    loadingDatabases.value.delete(database)
+    loadingDatabases.value = new Set([...loadingDatabases.value].filter(name => name !== database))
   }
 }
 
 const toggleDatabase = (database: string) => {
   selectScope(database)
-  if (tree.expandedDatabases.includes(database)) {
-    tree.expandedDatabases = tree.expandedDatabases.filter(name => name !== database)
+  if (tree.value.expandedDatabases.includes(database)) {
+    tree.value.expandedDatabases = tree.value.expandedDatabases.filter(name => name !== database)
     return
   }
-  tree.expandedDatabases = [...tree.expandedDatabases, database]
+  tree.value.expandedDatabases = [...tree.value.expandedDatabases, database]
   void loadDatabase(database)
 }
 
@@ -149,14 +149,14 @@ const selectDatabase = (database: string) => {
   if (database && !allDatabases.value.includes(database))
     return
 
-  tree.databaseFilter = database
+  tree.value.databaseFilter = database
   if (!database)
     return
 
-  if (tree.database !== database)
+  if (tree.value.database !== database)
     selectScope(database)
-  if (!tree.expandedDatabases.includes(database))
-    tree.expandedDatabases = [...tree.expandedDatabases, database]
+  if (!tree.value.expandedDatabases.includes(database))
+    tree.value.expandedDatabases = [...tree.value.expandedDatabases, database]
   void loadDatabase(database)
 }
 
@@ -168,7 +168,7 @@ const openDatabaseMenu = (database: string) => {
 const toggleSchema = (database: string, schema: string) => {
   selectScope(database, schema)
   const key = itemKey(database, schema)
-  tree.openGroups[key] = !(tree.openGroups[key] ?? true)
+  tree.value.openGroups[key] = !(tree.value.openGroups[key] ?? true)
 }
 
 const loadTree = async (refresh: boolean) => {
@@ -177,39 +177,43 @@ const loadTree = async (refresh: boolean) => {
   loading.value = true
   try {
     if (refresh || !metadata.value)
-      await databaseStore.fetchDatabases(props.connectionId)
-    if (tree.databaseFilter && !allDatabases.value.includes(tree.databaseFilter))
-      tree.databaseFilter = ''
-    tree.expandedDatabases = tree.expandedDatabases.filter(database => allDatabases.value.includes(database))
+      await databaseStore.fetchDatabases(props.connectionId, refresh)
+    if (tree.value.databaseFilter && !allDatabases.value.includes(tree.value.databaseFilter))
+      tree.value.databaseFilter = ''
+    tree.value.expandedDatabases = tree.value.expandedDatabases.filter(database => allDatabases.value.includes(database))
     const defaultDatabase = connectionStore.getCurrentDatabase(props.connectionId)
-    if (!allDatabases.value.includes(tree.database)) {
-      tree.database = allDatabases.value.includes(defaultDatabase)
+    if (!allDatabases.value.includes(tree.value.database)) {
+      tree.value.database = allDatabases.value.includes(defaultDatabase)
         ? defaultDatabase
         : allDatabases.value[0] ?? ''
-      tree.schema = ''
-      if (tree.database && tree.expandedDatabases.length === 0)
-        tree.expandedDatabases = [tree.database]
+      tree.value.schema = ''
+      if (tree.value.database && tree.value.expandedDatabases.length === 0)
+        tree.value.expandedDatabases = [tree.value.database]
     }
-    await Promise.all(tree.expandedDatabases.filter(database => allDatabases.value.includes(database)).map(database => loadDatabase(database, refresh)))
+    await Promise.all(tree.value.expandedDatabases.filter(database => allDatabases.value.includes(database)).map(database => loadDatabase(database, refresh)))
   }
   finally {
     loading.value = false
   }
 }
 
-watch(isConnected, (connected, wasConnected) => {
+watch([
+  isConnected,
+  () => props.connectionId,
+], ([connected, connId], [wasConnected, prevConnId] = [undefined, undefined]) => {
   if (!connected)
     return
+  const reconnected = connId === prevConnId && wasConnected === false
   const lastConnected = activeConnection.value?.lastUsed?.getTime() ?? 0
   const lastRefresh = Date.parse(metadata.value?.lastRefresh ?? '')
-  void loadTree(wasConnected === false || lastConnected > lastRefresh)
+  void loadTree(reconnected || Number.isNaN(lastRefresh) || lastConnected > lastRefresh)
 }, { immediate: true })
 
-watch(() => tree.searchOpen, (open) => {
+watch(() => tree.value.searchOpen, (open) => {
   if (open)
     searchInput.value?.$el.focus({ preventScroll: true })
   else
-    tree.search = ''
+    tree.value.search = ''
 }, { flush: 'post' })
 
 const activateItem = (group: Group, item: TreeItem, database: string, schema?: string) => {
@@ -221,7 +225,7 @@ const activateItem = (group: Group, item: TreeItem, database: string, schema?: s
 
 const selectItem = (group: Group, item: TreeItem, database: string, schema?: string) => {
   selectScope(database, schema)
-  tree.selectedItem = itemKey(database, schema, group, item.name)
+  tree.value.selectedItem = itemKey(database, schema, group, item.name)
 }
 
 const showTableMenu = (event: MouseEvent, table: TableInfo, database: string, schema?: string) => {

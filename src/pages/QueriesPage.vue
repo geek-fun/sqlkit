@@ -137,8 +137,10 @@ watch([
   connectionIds,
   () => connectionStore.hasLoadedConnections,
 ], ([ids, loaded]) => {
-  if (loaded)
+  if (loaded) {
     tabStore.restoreWorkspaces(ids)
+    databaseStore.pruneWorkspaceTrees(ids)
+  }
 }, { immediate: true })
 
 watch([
@@ -269,7 +271,7 @@ const isErDiagramConnectionValid = computed(() => {
     return true
   if (activeTab.value.orphanFromConnectionId)
     return false
-  const connId = getConnectionId()
+  const connId = activeTab.value.connectionId
   if (!connId)
     return false
   return connectionStore.getConnectionStatus(connId) === ConnectionStatus.CONNECTED
@@ -460,10 +462,12 @@ function handleToolbarFormat() {
 
 function handleNewTab() {
   const connId = getConnectionId()
-  const database = connId
-    ? tree.value?.databaseFilter || connectionStore.getCurrentDatabase(connId)
-    : ''
-  tabStore.createTab(connId ?? undefined, database || undefined)
+  if (!connId) {
+    toast.warning(t('pages.queries.notifications.selectConnectionFirst'))
+    return
+  }
+  const database = tree.value?.databaseFilter || connectionStore.getCurrentDatabase(connId)
+  tabStore.createTab(connId, database || undefined)
 }
 
 function handleOpenQueryTab(database: string, schema?: string) {
@@ -766,7 +770,7 @@ async function handleOpenSavedQuery(filePath: string, metadata: SavedQueryMetada
     const destination = attachedId || existingTab.connectionId || connectionId
     if (destination && (existingTab.connectionId !== destination || existingTab.orphanFromConnectionId)) {
       if (existingTab.isExecuting || existingTab.isExplaining) {
-        toast.info(t('pages.queries.workspace.running'))
+        toast.info(t('pages.queries.workspace.tabRunning'))
         return
       }
       tabStore.attachQueryTab(existingTab.id, destination, connectionStore.getCurrentDatabase(destination) || undefined)
@@ -842,7 +846,7 @@ async function saveTab(tab: QueryTab, download = false) {
       ? await saveQueryFileAs(content, filename)
       : await saveQueryFile(content, tab.filePath, tab.filePath
           ? undefined
-          : filename.replace(/\.sql$/, `-${tab.id}.sql`))
+          : filename.replace(/\.sql$/, `-${tab.id.slice(0, 8)}.sql`))
     if (!result)
       return false
     if (!result.success || !result.file_path) {
@@ -854,7 +858,11 @@ async function saveTab(tab: QueryTab, download = false) {
       tabStore.markTabSaved(tab.id, result.file_path)
       current.hasUnsavedChanges = current.content !== content
     }
-    await saveMetadataEntry(result.file_path, tab.orphanFromConnectionId ?? tab.connectionId)
+    const metadataConnectionId = tab.connectionId
+      ?? (tab.orphanFromConnectionId && connectionStore.getConnectionById(tab.orphanFromConnectionId)
+        ? tab.orphanFromConnectionId
+        : undefined)
+    await saveMetadataEntry(result.file_path, metadataConnectionId)
     toast.success(t('pages.queries.notifications.querySaved'), { description: result.file_path })
     void savedQueriesRef.value?.refresh()
     return current
@@ -1127,15 +1135,20 @@ async function handleDropDatabase() {
     toast.success(t('sidebar.databases.actions.dropDatabase.success', { name: dbName }))
     dropDatabaseDialogOpen.value = false
     const connectionTree = databaseStore.workspaceTrees[connId]
-    if (connectionTree?.databaseFilter === dbName)
-      connectionTree.databaseFilter = ''
-    if (connectionTree?.database === dbName) {
-      connectionTree.database = ''
-      connectionTree.schema = ''
+    if (connectionTree) {
+      if (connectionTree.databaseFilter === dbName)
+        connectionTree.databaseFilter = ''
       connectionTree.expandedDatabases = connectionTree.expandedDatabases.filter(name => name !== dbName)
+      if (connectionTree.database === dbName) {
+        connectionTree.database = ''
+        connectionTree.schema = ''
+      }
     }
-    // Refresh database list after dropping
-    await databaseStore.fetchDatabases(connId)
+    // Refresh database list and re-select a valid database after dropping
+    if (connId === workspaceId.value && schemaTreeRef.value)
+      await schemaTreeRef.value.refresh()
+    else
+      await databaseStore.fetchDatabases(connId, true)
   }
   catch (err) {
     toast.error(t('sidebar.databases.actions.dropDatabase.error', {
@@ -1248,7 +1261,7 @@ function closeResultPanel() {
 </script>
 
 <template>
-  <AppLayout workspace-header>
+  <AppLayout :workspace-header="Boolean(tabStore.workspaceIds?.length)">
     <template v-if="tabStore.workspaceIds?.length" #header>
       <ConnectionWorkspaceTabs
         ref="workspaceTabsRef"
@@ -1362,6 +1375,7 @@ function closeResultPanel() {
             ref="queryTabsRef"
             :tabs="workspaceTabs"
             :active-tab-id="activeTab?.id ?? null"
+            :allow-new="Boolean(workspaceId)"
             @select="tabStore.setActiveTab"
             @close="handleTabClose"
             @close-force="handleTabCloseForce"
@@ -1397,28 +1411,55 @@ function closeResultPanel() {
           <!-- ER Diagram view -->
           <ErDiagramView
             v-else-if="activeTab?.erDiagram && !activeTab.orphanFromConnectionId && isErDiagramConnectionValid"
-            :connection-id="getConnectionId() || ''"
+            :key="activeTab.id"
+            :connection-id="activeTab.connectionId || ''"
             :database="activeTab.erDiagram.database"
             :schema="activeTab.erDiagram.schema"
             class="flex-1"
             @open-table="handleOpenTableFromErDiagram"
           />
 
+          <!-- Invalid ER diagram state (disconnected or orphaned) -->
+          <div
+            v-else-if="activeTab?.erDiagram"
+            class="flex flex-1 items-center justify-center"
+          >
+            <div class="text-muted-foreground text-center">
+              <span class="i-carbon-warning mx-auto mb-2 h-8 w-8 block" />
+              <p class="text-sm">
+                {{ t('pages.queries.status.connectionLost') }}
+              </p>
+            </div>
+          </div>
+
           <!-- Listing Tab (Views / Procedures / Functions) -->
           <ListingTab
-            v-else-if="activeTab?.listingTab && !activeTab.orphanFromConnectionId && listingTabObjects"
-            :key="`${getConnectionId()}-${activeTab.id}-${activeTab.listingTab.type}-${activeTab.listingTab.database}`"
-            :connection-id="getConnectionId() || ''"
+            v-else-if="activeTab?.listingTab && !activeTab.orphanFromConnectionId && workspaceConnected"
+            :key="`${activeTab.connectionId}-${activeTab.id}-${activeTab.listingTab.type}-${activeTab.listingTab.database}`"
+            :connection-id="activeTab.connectionId || ''"
             :database="activeTab.listingTab.database"
             :schema="activeTab.listingTab.schema ?? null"
             :type="activeTab.listingTab.type"
-            :objects="listingTabObjects"
-            :loading="false"
+            :objects="listingTabObjects ?? []"
+            :loading="listingTabObjects === null"
             :error="null"
             class="flex-1"
             @refresh="handleRefreshListingTab"
             @open-object="(obj: any) => handleOpenFromListing({ name: obj.name, type: obj.object_type, schema: obj.schema }, activeTab?.listingTab?.database || '')"
           />
+
+          <!-- Invalid listing-tab state (disconnected or orphaned) -->
+          <div
+            v-else-if="activeTab?.listingTab"
+            class="flex flex-1 items-center justify-center"
+          >
+            <div class="text-muted-foreground text-center">
+              <span class="i-carbon-warning mx-auto mb-2 h-8 w-8 block" />
+              <p class="text-sm">
+                {{ t('pages.queries.status.connectionLost') }}
+              </p>
+            </div>
+          </div>
 
           <!-- Query editor area (shown for normal query tabs) -->
           <template v-else>

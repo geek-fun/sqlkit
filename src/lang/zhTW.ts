@@ -937,6 +937,7 @@ export const zhTW = {
         connectFailed: '無法連線至 {name}',
         connectionMissing: '{name} 已無法使用。請變更此已儲存查詢的連線後再開啟。',
         running: '請等待此工作區的查詢完成後再關閉。',
+        tabRunning: '請等待此查詢完成後再將其移至其他工作區。',
         unsavedTitle: '要關閉含有未儲存查詢的工作區嗎？',
         unsavedMessage: '關閉工作區前，請儲存或捨棄 {name} 中未儲存的查詢。',
         discard: '捨棄並關閉',
