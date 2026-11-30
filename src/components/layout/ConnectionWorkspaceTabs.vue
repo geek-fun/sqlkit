@@ -150,11 +150,9 @@ defineExpose({ focusActive })
           role="presentation"
           class="group flex shrink-0 max-w-52 items-center"
           :class="{
-            'text-foreground pb-1 border-t border-x border-primary rounded-t-lg bg-chrome self-end h-9': activeId === id,
+            'text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome self-end h-9': activeId === id,
             'text-muted-foreground border rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
             'border-transparent bg-secondary': activeId !== id && connected,
-            'border-input': activeId !== id && !connected,
-            'border-dashed': !connected,
           }"
         >
           <button
@@ -166,7 +164,7 @@ defineExpose({ focusActive })
             :tabindex="activeId === id ? 0 : -1"
             :title="`${connection.name} · ${statusLabel}`"
             :aria-description="statusLabel"
-            class="text-body pl-2.5 pr-1 rounded-md flex gap-1.5 h-full min-w-0 cursor-pointer items-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            class="text-body pl-2.5 pr-1 rounded-md flex gap-1.5 h-full min-w-0 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             :class="{ 'font-medium': activeId === id }"
             @click="emit('select', id)"
             @keydown="handleKeys($event, index)"
