@@ -218,12 +218,41 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
 
   const desktop = page.viewportSize()!
   await page.emulateMedia({ colorScheme: 'light' })
+  await expect(page.locator('html')).toHaveAttribute('theme', 'light')
   await page.screenshot({
     animations: 'disabled',
     path: testInfo.outputPath('offline-light.png'),
   })
   await page.setViewportSize({ width: 920, height: 360 })
+  const queryTab = page.locator('.query-tabs .tab-item').filter({ hasText: 'balances.sql' })
+  // Read the tab colors as soon as the app applies the system theme.
+  const themeChange = await queryTab.evaluateHandle(tab => ({
+    colors: new Promise<{ tab: string[], workspace: string[] }>((resolve) => {
+      const observer = new MutationObserver(() => {
+        observer.disconnect()
+        const palette = document.createElement('span')
+        palette.className = 'hidden bg-background text-foreground'
+        document.body.append(palette)
+        const tabStyle = getComputedStyle(tab)
+        const workspaceStyle = getComputedStyle(palette)
+        resolve({
+          tab: [tabStyle.backgroundColor, tabStyle.color],
+          workspace: [workspaceStyle.backgroundColor, workspaceStyle.color],
+        })
+        palette.remove()
+      })
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['theme'],
+      })
+    }),
+  }))
   await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('html')).toHaveAttribute('theme', 'dark')
+  const colors = await themeChange.evaluate(frame => frame.colors)
+  await themeChange.dispose()
+  expect(colors.tab).toEqual(colors.workspace)
+  await expect(queryTab.getByRole('button', { name: 'Close', exact: true })).toHaveCSS('opacity', '1')
   await expect(page.getByRole('button', { name: 'Saved Queries', exact: true })).toBeInViewport({ ratio: 1 })
   await expect(reconnect).toBeInViewport({ ratio: 1 })
   await page.screenshot({
@@ -345,10 +374,8 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
   await expect.poll(verticalGap).toBeGreaterThan(20)
   await expect(filters).toBeInViewport()
   await expectWorkspaceAlignment()
-  await page.locator('.query-tabs .tab-item').evaluate(async (tab) => {
-    await Promise.all(tab.getAnimations().map(animation => animation.finished))
-  })
   await page.screenshot({
+    animations: 'disabled',
     path: testInfo.outputPath('narrow-light.png'),
   })
 
