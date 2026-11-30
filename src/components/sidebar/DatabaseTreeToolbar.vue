@@ -102,7 +102,7 @@ function handleAction(kind: ActionKind) {
     </SearchableSelect>
     <span v-else class="text-body font-medium pl-1 flex-1 truncate">{{ t('pages.queries.workspace.databases') }}</span>
 
-    <Button v-if="connected" variant="ghost" size="icon-sm" class="shrink-0" :aria-label="t('sidebar.search')" :title="t('sidebar.search')" :aria-pressed="searchOpen" @click="emit('search')">
+    <Button v-if="connected" variant="ghost" size="icon-sm" class="shrink-0" :class="{ 'bg-accent text-accent-foreground': searchOpen }" :aria-label="t('sidebar.search')" :title="t('sidebar.search')" :aria-pressed="searchOpen" @click="emit('search')">
       <span class="i-lucide-search h-3.5 w-3.5" />
     </Button>
     <Button

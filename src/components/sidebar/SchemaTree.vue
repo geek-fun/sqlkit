@@ -207,7 +207,7 @@ watch(isConnected, (connected, wasConnected) => {
 
 watch(() => tree.searchOpen, (open) => {
   if (open)
-    searchInput.value?.$el.focus()
+    searchInput.value?.$el.focus({ preventScroll: true })
   else
     tree.search = ''
 }, { flush: 'post' })
@@ -265,9 +265,16 @@ defineExpose({ refresh, loading, selectDatabase })
 
 <template>
   <div class="flex flex-col h-full relative" @click="closeContextMenus">
-    <div v-if="tree.searchOpen && isConnected" class="px-2 py-1.5 border-b">
-      <Input ref="searchInput" v-model="tree.search" :placeholder="t('sidebar.search')" :aria-label="t('sidebar.search')" class="text-body h-7" />
-    </div>
+    <!-- Animating grid rows 0fr -> 1fr slides the strip open without measuring it -->
+    <Transition name="tree-search">
+      <div v-if="tree.searchOpen && isConnected" class="border-b grid grid-rows-[1fr]">
+        <div class="min-h-0 overflow-hidden">
+          <div class="px-2 py-1.5">
+            <Input ref="searchInput" v-model="tree.search" :placeholder="t('sidebar.search')" :aria-label="t('sidebar.search')" class="text-body h-7" />
+          </div>
+        </div>
+      </div>
+    </Transition>
     <div v-if="isConnected" class="flex-1 overflow-x-hidden overflow-y-auto">
       <div v-for="database in visibleDatabases" :key="database">
         <div class="group flex items-center hover:bg-accent/40">
@@ -433,3 +440,25 @@ defineExpose({ refresh, loading, selectDatabase })
     </div>
   </div>
 </template>
+
+<style scoped>
+.tree-search-enter-active,
+.tree-search-leave-active {
+  transition:
+    grid-template-rows 160ms ease-out,
+    opacity 160ms ease-out;
+}
+
+.tree-search-enter-from,
+.tree-search-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tree-search-enter-active,
+  .tree-search-leave-active {
+    transition: none;
+  }
+}
+</style>

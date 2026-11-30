@@ -198,7 +198,7 @@ watch(searchQuery, () => {
         :disabled="disabled"
         :class="
           cn(
-            'w-full min-w-0 overflow-hidden justify-between font-normal focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+            'w-full min-w-0 overflow-hidden justify-between font-normal focus:outline-none focus:ring-1 focus:ring-ring',
             props.class,
           )
         "
