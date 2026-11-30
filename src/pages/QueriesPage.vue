@@ -1280,6 +1280,7 @@ function closeResultPanel() {
             <template #top>
               <SchemaTree
                 v-if="workspaceId"
+                v-show="workspaceConnected"
                 :key="workspaceId"
                 ref="schemaTreeRef"
                 :connection-id="workspaceId"

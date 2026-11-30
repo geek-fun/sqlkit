@@ -151,8 +151,7 @@ defineExpose({ focusActive })
           class="group flex shrink-0 max-w-52 items-center"
           :class="{
             'text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome self-end h-9': activeId === id,
-            'text-muted-foreground border rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
-            'border-transparent bg-secondary': activeId !== id && connected,
+            'text-muted-foreground rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
           }"
         >
           <button
