@@ -182,6 +182,18 @@ export const zhCN = {
     sshProfile: 'SSH 配置档案',
   },
   common: {
+    actionsFor: '{name}的操作',
+    resize: {
+      decrease: '缩小',
+      increase: '放大',
+      reset: '恢复默认',
+      databaseSidebar: '调整数据库侧栏大小',
+      savedQueries: '调整已保存查询区域大小',
+      queryResults: '调整查询结果区域大小',
+      column: '调整列 {name} 的宽度',
+      assistant: '调整 AI 助手大小',
+      tasks: '调整任务面板大小',
+    },
 
     copy: '复制',
     copied: '已复制！',
@@ -1600,6 +1612,12 @@ export const zhCN = {
       noResults: '执行查询以查看结果',
     },
     dataTableView: {
+      batchDelete: {
+        action: '删除所选行（{count}）',
+        primaryKeyRequired: '批量删除需要主键。',
+        completed: '已删除 {count} 行',
+        partial: '已删除 {deleted} 行，{failed} 行失败。重试失败的行，或关闭此对话框。',
+      },
       subviews: {
         data: '数据',
         schema: '结构',

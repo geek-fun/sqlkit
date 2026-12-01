@@ -202,9 +202,13 @@ function toggleSelectAll() {
 
 // --- Delete state ---
 const deleteDialogOpen = ref(false)
+const deleteError = ref('')
 const deletingRow = ref<Record<string, unknown> | null>(null)
 const isDeleting = ref(false)
 const batchDeleteDialogOpen = ref(false)
+type BatchDeleteTarget = { keys: Record<string, unknown>, label: string, error?: string }
+const batchDeleteTargets = ref<BatchDeleteTarget[]>([])
+const batchDeletedCount = ref(0)
 const isBatchDeleting = ref(false)
 
 // --- Edit state ---
@@ -648,7 +652,15 @@ async function exportCSV() {
   }
 }
 
+const deleteTarget = computed(() => [
+  connectionStore.getConnectionById(props.connectionId)?.name ?? props.connectionId,
+  props.database,
+  props.schema,
+  props.tableName,
+].filter(Boolean).join(' / '))
+
 function openDeleteDialog(row: Record<string, unknown>) {
+  deleteError.value = ''
   if (pkColumns.value.length === 0) {
     toast.warning(t('components.dataTableView.notifications.noPrimaryKey'), {
       description: t('components.dataTableView.notifications.fallbackAllColumns'),
@@ -660,8 +672,9 @@ function openDeleteDialog(row: Record<string, unknown>) {
 
 async function confirmDelete() {
   const row = deletingRow.value
-  if (!row)
+  if (!row || isDeleting.value)
     return
+  deleteError.value = ''
   isDeleting.value = true
   try {
     await withMinLoadingTime(async () => {
@@ -679,57 +692,71 @@ async function confirmDelete() {
     await refresh()
   }
   catch (err) {
-    toast.error(t('components.dataTableView.notifications.deleteFailed'), {
-      description: err instanceof Error
-        ? err.message
-        : String(err),
-    })
+    deleteError.value = err instanceof Error
+      ? err.message
+      : String(err)
   }
   finally {
     isDeleting.value = false
   }
 }
 
+function openBatchDelete() {
+  if (!pkColumns.value.length || isBatchDeleting.value)
+    return
+  batchDeleteTargets.value = [...selectedRows.value].flatMap((index) => {
+    const row = sortedRows.value[index]
+    return row
+      ? [
+          {
+            keys: extractPkValues(row),
+            label: formatPkSummary(row),
+          },
+        ]
+      : []
+  })
+  batchDeletedCount.value = 0
+  batchDeleteDialogOpen.value = batchDeleteTargets.value.length > 0
+}
+
 async function confirmBatchDelete() {
-  const indices = [...selectedRows.value]
-  if (indices.length === 0 || !data.value)
+  if (!batchDeleteTargets.value.length || isBatchDeleting.value)
     return
 
   isBatchDeleting.value = true
-  let successCount = 0
-  let failCount = 0
-
-  for (const idx of indices) {
-    const row = sortedRows.value[idx]
-    if (!row || pkColumns.value.length === 0)
-      continue
-
-    try {
-      await invoke('delete_table_row', {
-        connectionId: props.connectionId,
-        database: props.database ?? null,
-        table: props.tableName,
-        schema: props.schema ?? null,
-        pkValues: extractPkValues(row),
-      })
-      successCount++
+  const failed: BatchDeleteTarget[] = []
+  try {
+    for (const target of batchDeleteTargets.value) {
+      try {
+        await invoke('delete_table_row', {
+          connectionId: props.connectionId,
+          database: props.database ?? null,
+          table: props.tableName,
+          schema: props.schema ?? null,
+          pkValues: target.keys,
+        })
+        batchDeletedCount.value++
+      }
+      catch (error) {
+        failed.push({
+          ...target,
+          error: error instanceof Error
+            ? error.message
+            : String(error),
+        })
+      }
     }
-    catch {
-      failCount++
+    batchDeleteTargets.value = failed
+    if (failed.length === 0) {
+      batchDeleteDialogOpen.value = false
+      toast.success(t('components.dataTableView.batchDelete.completed', { count: batchDeletedCount.value }))
     }
+    selectedRows.value = new Set()
+    await refresh()
   }
-
-  if (failCount === 0) {
-    toast.success(`${successCount} row(s) deleted`)
+  finally {
+    isBatchDeleting.value = false
   }
-  else {
-    toast.warning(`${successCount} row(s) deleted, ${failCount} failed`)
-  }
-
-  batchDeleteDialogOpen.value = false
-  selectedRows.value = new Set()
-  isBatchDeleting.value = false
-  await refresh()
 }
 
 function rawValueToString(v: unknown): string {
@@ -933,8 +960,10 @@ watch(data, () => {
 watch([currentPage, rowsPerPage], () => {
   selectedRows.value = new Set()
   editDialogOpen.value = false
-  deleteDialogOpen.value = false
-  batchDeleteDialogOpen.value = false
+  if (!isDeleting.value)
+    deleteDialogOpen.value = false
+  if (!isBatchDeleting.value && !batchDeleteTargets.value.some(target => target.error))
+    batchDeleteDialogOpen.value = false
 })
 
 // Sorting reorders positional indices, so the current selection no longer maps
@@ -1149,11 +1178,15 @@ watch(
           variant="destructive"
           size="sm"
           class="text-xs flex-shrink-0 h-7"
-          @click.stop="batchDeleteDialogOpen = true"
+          :disabled="!pkColumns.length"
+          @click.stop="openBatchDelete"
         >
           <span class="i-carbon-trash-can mr-1 h-3.5 w-3.5" />
-          Delete Selected ({{ selectedRows.size }})
+          {{ t('components.dataTableView.batchDelete.action', { count: selectedRows.size }) }}
         </Button>
+        <span v-if="selectedRows.size > 0 && !pkColumns.length" class="text-xs text-muted-foreground">
+          {{ t('components.dataTableView.batchDelete.primaryKeyRequired') }}
+        </span>
 
         <!-- Export CSV button (current page) -->
         <Button
@@ -1448,9 +1481,11 @@ watch(
     <DestructiveConfirmDialog
       v-model:open="deleteDialogOpen"
       :title="t('components.destructiveDialog.deleteRow.title')"
-      :message="t('components.destructiveDialog.deleteRow.message', { count: 1, table: props.tableName })"
+      :message="t('components.destructiveDialog.deleteRow.message', { count: 1, table: deleteTarget })"
       :detail="t('components.destructiveDialog.deleteRow.detail')"
       :confirm-label="t('components.destructiveDialog.deleteRow.confirm')"
+      keep-open-on-confirm
+      :error="deleteError"
       :loading="isDeleting"
       @confirm="confirmDelete"
     >
@@ -1466,12 +1501,24 @@ watch(
     <DestructiveConfirmDialog
       v-model:open="batchDeleteDialogOpen"
       :title="t('components.destructiveDialog.deleteRow.title')"
-      :message="t('components.destructiveDialog.deleteRow.message', { count: selectedRows.size, table: props.tableName })"
+      :message="t('components.destructiveDialog.deleteRow.message', { count: batchDeleteTargets.length, table: deleteTarget })"
       :detail="t('components.destructiveDialog.deleteRow.detail')"
-      :confirm-label="t('components.destructiveDialog.deleteRow.confirm')"
+      :confirm-label="t(batchDeleteTargets.some(target => target.error) ? 'common.buttons.retry' : 'components.destructiveDialog.deleteRow.confirm')"
       :loading="isBatchDeleting"
+      keep-open-on-confirm
       @confirm="confirmBatchDelete"
-    />
+    >
+      <div v-if="batchDeleteTargets.some(target => target.error)" role="alert" class="text-sm space-y-2">
+        <p class="text-destructive-text">
+          {{ t('components.dataTableView.batchDelete.partial', { deleted: batchDeletedCount, failed: batchDeleteTargets.length }) }}
+        </p>
+        <ul class="max-h-40 overflow-auto space-y-1" tabindex="0">
+          <li v-for="(target, index) in batchDeleteTargets" :key="index" class="break-words">
+            <span class="font-mono">{{ target.label }}</span> · {{ target.error }}
+          </li>
+        </ul>
+      </div>
+    </DestructiveConfirmDialog>
 
     <!-- ── Edit row dialog ── -->
     <Dialog v-model:open="editDialogOpen">

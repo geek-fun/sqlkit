@@ -3,7 +3,7 @@ import type { ServerConnection } from '@/store'
 import type { SshProfile } from '@/store/sshProfileStore'
 import { invoke } from '@tauri-apps/api/core'
 import { Pencil, Trash2 } from 'lucide-vue-next'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { isSshTunnelStrippedError, shouldStripSshTunnel } from '@/common'
@@ -44,7 +44,10 @@ const editingConnection = ref<ServerConnection | null>(null)
 const deleteDialogOpen = ref(false)
 const connectionToDelete = ref<ServerConnection | null>(null)
 const connectError = ref<string | null>(null)
-const connectionCancelled = ref(false)
+let currentConnectionAttempt: symbol | undefined
+onBeforeUnmount(() => {
+  currentConnectionAttempt = undefined
+})
 const profileDeleteOpen = ref(false)
 const profileToDelete = ref<SshProfile | null>(null)
 const profileUsers = ref<ServerConnection[]>([])
@@ -165,36 +168,36 @@ const sshTunnelSkippedWarning = (connection: ServerConnection): string | undefin
     ? t('components.connectingModal.sshTunnelSkipped')
     : undefined
 
-async function establishConnection(connection: ServerConnection, navigateOnSuccess = true) {
+async function establishConnection(connection: ServerConnection) {
   if (!connection.id) {
     return
   }
 
-  connectionCancelled.value = false
+  const attempt = Symbol('connection attempt')
+  currentConnectionAttempt = attempt
 
   // Show the modal first (instant click feedback), then resolve the async
   // diagnostic and patch the warning in; a dropped tunnel outranks the proxy probe.
   connectingModal.value?.show(
     connection.name,
     () => {
-      connectionCancelled.value = true
+      if (currentConnectionAttempt === attempt)
+        currentConnectionAttempt = undefined
     },
-    () => establishConnection(connection, navigateOnSuccess),
+    () => establishConnection(connection),
   )
   const tunnelWarning = sshTunnelSkippedWarning(connection)
   const proxyWarning = tunnelWarning
     ? undefined
     : await systemProxyWarning(connection)
+  if (currentConnectionAttempt !== attempt)
+    return
   connectingModal.value?.setWarning(tunnelWarning ?? proxyWarning ?? null)
 
   const startTime = Date.now()
 
   try {
-    await connectionStore.connect(connection.id)
-
-    if (connectionCancelled.value) {
-      return
-    }
+    await connectionStore.connect(connection.id, { activate: false })
 
     const elapsed = Date.now() - startTime
     const remainingTime = Math.max(0, MIN_LOADING_TIME - elapsed)
@@ -202,23 +205,19 @@ async function establishConnection(connection: ServerConnection, navigateOnSucce
       await new Promise(resolve => setTimeout(resolve, remainingTime))
     }
 
-    if (connectionCancelled.value) {
+    if (currentConnectionAttempt !== attempt)
       return
-    }
 
+    currentConnectionAttempt = undefined
     connectingModal.value?.hide()
-
-    if (navigateOnSuccess) {
-      router.push({
-        name: 'queries',
-        query: { connectionId: connection.id },
-      })
-    }
+    await router.push({
+      name: 'queries',
+      query: { connectionId: connection.id },
+    })
   }
   catch (err) {
-    if (connectionCancelled.value) {
+    if (currentConnectionAttempt !== attempt)
       return
-    }
 
     const elapsed = Date.now() - startTime
     const remainingTime = Math.max(0, MIN_LOADING_TIME - elapsed)
@@ -226,9 +225,8 @@ async function establishConnection(connection: ServerConnection, navigateOnSucce
       await new Promise(resolve => setTimeout(resolve, remainingTime))
     }
 
-    if (connectionCancelled.value) {
+    if (currentConnectionAttempt !== attempt)
       return
-    }
 
     const errorMessage = err instanceof Error
       ? err.message
@@ -267,6 +265,8 @@ async function handleConnect(connection: ServerConnection) {
 
   const status = connectionStore.getConnectionStatus(id)
   if (status === ConnectionStatus.CONNECTED) {
+    currentConnectionAttempt = undefined
+    connectingModal.value?.hide()
     await router.push({
       name: 'queries',
       query: { connectionId: id },
@@ -278,7 +278,7 @@ async function handleConnect(connection: ServerConnection) {
 
   pendingOpens.add(id)
   try {
-    await establishConnection(connection, true)
+    await establishConnection(connection)
   }
   finally {
     pendingOpens.delete(id)

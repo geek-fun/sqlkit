@@ -182,6 +182,18 @@ export const ptBR = {
     sshProfile: 'Perfil SSH',
   },
   common: {
+    actionsFor: 'Ações para {name}',
+    resize: {
+      decrease: 'Diminuir',
+      increase: 'Aumentar',
+      reset: 'Restaurar',
+      databaseSidebar: 'Redimensionar a barra lateral de bancos',
+      savedQueries: 'Redimensionar consultas salvas',
+      queryResults: 'Redimensionar resultados da consulta',
+      column: 'Redimensionar a coluna {name}',
+      assistant: 'Redimensionar o Assistente de IA',
+      tasks: 'Redimensionar Tarefas',
+    },
 
     copy: 'Copiar',
     copied: 'Copiado!',
@@ -1661,6 +1673,12 @@ export const ptBR = {
       noResults: 'Execute uma consulta para ver os resultados',
     },
     dataTableView: {
+      batchDelete: {
+        action: 'Excluir selecionadas ({count})',
+        primaryKeyRequired: 'A exclusão em lote requer uma chave primária.',
+        completed: 'Linhas excluídas: {count}',
+        partial: '{deleted} excluídas. {failed} falharam. Tente novamente para as linhas com falha ou feche esta janela.',
+      },
       subviews: {
         data: 'Dados',
         schema: 'Esquema',

@@ -182,6 +182,18 @@ export const enUS = {
     sshProfile: 'SSH Profile',
   },
   common: {
+    actionsFor: 'Actions for {name}',
+    resize: {
+      decrease: 'Decrease',
+      increase: 'Increase',
+      reset: 'Reset',
+      databaseSidebar: 'Resize database sidebar',
+      savedQueries: 'Resize saved queries',
+      queryResults: 'Resize query results',
+      column: 'Resize column {name}',
+      assistant: 'Resize AI Assistant',
+      tasks: 'Resize Tasks',
+    },
 
     copy: 'Copy',
     copied: 'Copied!',
@@ -1661,6 +1673,12 @@ export const enUS = {
       noResults: 'Execute a query to see results',
     },
     dataTableView: {
+      batchDelete: {
+        action: 'Delete Selected ({count})',
+        primaryKeyRequired: 'Batch deletion requires a primary key.',
+        completed: 'Rows deleted: {count}',
+        partial: '{deleted} deleted. {failed} failed. Retry the failed rows or close this dialog.',
+      },
       subviews: {
         data: 'Data',
         schema: 'Schema',

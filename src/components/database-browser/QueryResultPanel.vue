@@ -5,6 +5,7 @@ import type { ApiError, ApiResponse } from '@/types/api'
 import type { ExplainResult } from '@/types/explainPlan'
 import type { ColumnFilter } from '@/types/grid'
 import { invoke } from '@tauri-apps/api/core'
+import { useWindowSize } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ExplainPlanPanel } from '@/components/explain-plan'
@@ -17,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ResizeHandle } from '@/components/ui/resize-handle'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -124,10 +126,15 @@ const exportActions = [
   },
 ] as const
 
+const { height: windowHeight } = useWindowSize()
 const panelHeight = ref(300)
-const isResizing = ref(false)
-const startY = ref(0)
-const startHeight = ref(0)
+const maxPanelHeight = computed(() => Math.max(100, Math.min(800, windowHeight.value - 200)))
+const visiblePanelHeight = computed(() => Math.min(panelHeight.value, maxPanelHeight.value))
+
+const resizePanel = (height: number) => {
+  panelHeight.value = height
+  emit('resize', height)
+}
 
 const formattedTime = computed(() => {
   if (!props.executionTime)
@@ -299,33 +306,6 @@ function handleRefresh() {
   emit('refresh')
 }
 
-// ── Resize ──
-function startResize(e: MouseEvent) {
-  if (!props.resizable)
-    return
-  isResizing.value = true
-  startY.value = e.clientY
-  startHeight.value = panelHeight.value
-
-  document.addEventListener('mousemove', handleResize)
-  document.addEventListener('mouseup', stopResize)
-}
-
-function handleResize(e: MouseEvent) {
-  if (!isResizing.value)
-    return
-  const diff = startY.value - e.clientY
-  const newHeight = Math.max(100, Math.min(800, startHeight.value + diff))
-  panelHeight.value = newHeight
-  emit('resize', newHeight)
-}
-
-function stopResize() {
-  isResizing.value = false
-  document.removeEventListener('mousemove', handleResize)
-  document.removeEventListener('mouseup', stopResize)
-}
-
 function close() {
   emit('close')
 }
@@ -365,13 +345,18 @@ const handleExport = (action: typeof exportActions[number]) => {
 <template>
   <div
     class="query-result-panel border-t bg-background flex flex-col"
-    :style="{ height: `${panelHeight}px` }"
+    :style="{ height: `${visiblePanelHeight}px` }"
   >
     <!-- Resize handle -->
-    <div
+    <ResizeHandle
       v-if="resizable"
-      class="resize-handle bg-transparent h-1 cursor-ns-resize transition-colors hover:bg-primary/20"
-      @mousedown="startResize"
+      :model-value="visiblePanelHeight"
+      :label="t('common.resize.queryResults')"
+      grow="up"
+      :min="100"
+      :max="maxPanelHeight"
+      :initial="300"
+      @update:model-value="resizePanel"
     />
 
     <div class="result-toolbar text-xs px-3 border-b bg-muted/20 flex shrink-0 gap-1 h-9 min-w-0 items-center">
@@ -617,26 +602,5 @@ const handleExport = (action: typeof exportActions[number]) => {
   .result-set-selector {
     width: 8rem;
   }
-}
-
-.resize-handle {
-  position: relative;
-}
-
-.resize-handle::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 30px;
-  height: 3px;
-  background-color: currentColor;
-  opacity: 0.3;
-  border-radius: 2px;
-}
-
-.resize-handle:hover::before {
-  opacity: 0.6;
 }
 </style>

@@ -265,7 +265,7 @@ const connectTooltip = computed(() =>
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger as-child>
-              <Button variant="ghost" size="icon" class="h-8 w-8" @click="handleConnect">
+              <Button variant="ghost" size="icon" class="h-8 w-8" :aria-label="`${connectTooltip} · ${connection.name}`" @click="handleConnect">
                 <svg
                   v-if="isConnected"
                   xmlns="http://www.w3.org/2000/svg"
@@ -310,7 +310,7 @@ const connectTooltip = computed(() =>
 
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="icon" class="h-8 w-8">
+            <Button variant="ghost" size="icon" class="h-8 w-8" :aria-label="t('common.actionsFor', { name: connection.name })">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 width="24"

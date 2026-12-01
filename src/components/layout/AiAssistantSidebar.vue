@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ChatPanel from '@/components/chat-panel.vue'
+import { ResizeHandle } from '@/components/ui/resize-handle'
 // NOTE: without this import the <PaidGate> tag resolves to an unknown element
 import { PaidGate } from '@/components/upgrade'
 import { toast } from '@/composables/useNotifications'
@@ -44,29 +45,8 @@ function handleConfirmation(msgId: string, event: { toolCallId: string, action: 
 }
 
 const currentWidth = ref(DEFAULT_WIDTH)
-const isResizing = ref(false)
 const historyPanelOpen = ref(false)
 const pendingDeleteId = ref<string>()
-
-function startResize(e: MouseEvent) {
-  isResizing.value = true
-  document.addEventListener('mousemove', onResize)
-  document.addEventListener('mouseup', stopResize)
-  e.preventDefault()
-}
-
-function onResize(e: MouseEvent) {
-  if (!isResizing.value)
-    return
-  const newWidth = window.innerWidth - e.clientX - 48
-  currentWidth.value = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, newWidth))
-}
-
-function stopResize() {
-  isResizing.value = false
-  document.removeEventListener('mousemove', onResize)
-  document.removeEventListener('mouseup', stopResize)
-}
 
 function switchSession(sessionId: string) {
   dataStudioStore.sidebarSessionId = sessionId
@@ -111,16 +91,19 @@ onMounted(async () => {
   await dataStudioStore.loadSessions()
   await initContextSettings()
 })
-
-onUnmounted(() => {
-  document.removeEventListener('mousemove', onResize)
-  document.removeEventListener('mouseup', stopResize)
-})
 </script>
 
 <template>
   <div class="ai-assistant-resizable" :style="{ width: `${currentWidth}px` }">
-    <div class="resize-handle" @mousedown="startResize" />
+    <ResizeHandle
+      v-model="currentWidth"
+      :label="t('common.resize.assistant')"
+      grow="left"
+      :min="MIN_WIDTH"
+      :max="MAX_WIDTH"
+      :initial="DEFAULT_WIDTH"
+      class="inset-y-0 left-0 absolute z-10"
+    />
 
     <PaidGate feature="ai" compact class="h-full w-full">
       <!-- Session history slide-over -->
@@ -219,22 +202,6 @@ onUnmounted(() => {
   border-left: 1px solid hsl(var(--border));
   position: relative;
   background: hsl(var(--background));
-}
-
-.resize-handle {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  cursor: col-resize;
-  z-index: 10;
-  background: transparent;
-  transition: background 0.15s;
-}
-
-.resize-handle:hover {
-  background: hsl(var(--primary) / 0.3);
 }
 
 .ai-assistant-history-overlay {

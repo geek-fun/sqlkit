@@ -3,7 +3,7 @@ import type { TableInfo } from '@/store/databaseStore'
 import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { ConnectionStatus, useConnectionStore, useDatabaseStore } from '@/store'
 import { getDbCapabilities } from './dbCapabilities'
@@ -44,9 +44,10 @@ const loadingDatabases = ref(new Set<string>())
 const loading = ref(false)
 const searchInput = ref<InstanceType<typeof Input>>()
 const scrollContainer = ref<HTMLElement>()
+const treeRegion = ref<HTMLElement>()
 let savedScrollTop = 0
 const menuDatabase = ref<string | null>(null)
-const contextMenuTable = ref<{ table: TableInfo, database: string, schema?: string, x: number, y: number } | null>(null)
+const openTableMenu = ref<string | null>(null)
 const groups = [
   {
     name: 'tables',
@@ -288,19 +289,9 @@ const selectItem = (group: Group, item: TreeItem, database: string, schema?: str
   tree.value.selectedItem = itemKey(database, schema, group, item.name)
 }
 
-const showTableMenu = (event: MouseEvent, table: TableInfo, database: string, schema?: string) => {
+const showTableMenu = (event: Event, key: string) => {
   event.preventDefault()
-  contextMenuTable.value = {
-    table,
-    database,
-    schema,
-    x: event.clientX,
-    y: event.clientY,
-  }
-}
-
-const closeContextMenus = () => {
-  contextMenuTable.value = null
+  openTableMenu.value = key
 }
 
 onActivated(() => {
@@ -313,15 +304,28 @@ onActivated(() => {
 onDeactivated(() => {
   savedScrollTop = scrollContainer.value?.scrollTop ?? 0
   menuDatabase.value = null
-  closeContextMenus()
+  openTableMenu.value = null
 })
 
-type ContextAction = 'viewData' | 'viewStructure' | 'selectTopN' | 'createScript' | 'exportData' | 'showErDiagram' | 'dropTable' | 'truncateTable'
+const tableActions = [
+  { name: 'viewData', icon: 'i-carbon-data-table' },
+  { name: 'viewStructure', icon: 'i-carbon-table' },
+  { name: 'selectTopN', icon: 'i-carbon-arrow-down' },
+  { name: 'createScript', icon: 'i-carbon-code' },
+  { name: 'showErDiagram', icon: 'i-carbon-diagram', divider: true },
+  { name: 'exportData', icon: 'i-carbon-download' },
+  {
+    name: 'dropTable',
+    icon: 'i-carbon-trash-can',
+    divider: true,
+    destructive: true,
+  },
+  { name: 'truncateTable', icon: 'i-carbon-clean', destructive: true },
+] as const
 
-const handleContextAction = (action: ContextAction) => {
-  if (!contextMenuTable.value)
-    return
-  const { table, database, schema } = contextMenuTable.value
+type ContextAction = (typeof tableActions)[number]['name']
+
+const handleContextAction = (action: ContextAction, table: TableInfo, database: string, schema?: string) => {
   const handlers: Record<ContextAction, () => void> = {
     viewData: () => emit('selectTable', table, database, schema),
     viewStructure: () => emit('viewStructure', table, database, schema),
@@ -333,15 +337,26 @@ const handleContextAction = (action: ContextAction) => {
     truncateTable: () => emit('truncateTable', table, database, schema),
   }
   handlers[action]()
-  closeContextMenus()
+}
+
+const focusTableActions = (table: TableInfo, database: string, schema?: string) => {
+  const key = itemKey(database, schema, groups[0], table.name)
+  const trigger = scrollContainer.value?.querySelector<HTMLButtonElement>(`[data-table-actions="${CSS.escape(key)}"]`)
+  const focusTarget = trigger ?? treeRegion.value
+  focusTarget?.focus()
 }
 
 const refresh = () => loadTree(true)
-defineExpose({ refresh, loading, selectDatabase })
+defineExpose({
+  refresh,
+  loading,
+  selectDatabase,
+  focusTableActions,
+})
 </script>
 
 <template>
-  <div class="flex flex-col h-full relative" @click="closeContextMenus">
+  <div ref="treeRegion" tabindex="-1" class="flex flex-col h-full relative">
     <!-- Animating grid rows 0fr -> 1fr slides the strip open without measuring it -->
     <Transition name="tree-search">
       <div v-if="tree.searchOpen && isConnected" class="border-b grid grid-rows-[1fr]">
@@ -412,21 +427,49 @@ defineExpose({ refresh, loading, selectDatabase })
                 :open="tree.openGroups[itemKey(database, schema, group)] ?? group.name === 'tables'"
                 @toggle="(open: boolean) => setGroup(group, database, schema, open)"
               >
-                <button
+                <div
                   v-for="item in getItems(group, database, schema)"
                   :key="item.name"
-                  type="button"
-                  class="text-body py-1 pl-6 pr-2 text-left flex gap-1.5 w-full cursor-pointer items-center hover:bg-accent/40"
+                  class="flex items-center hover:bg-accent/40"
                   :class="{ 'bg-primary/15 text-primary-text font-medium': tree.selectedItem === itemKey(database, schema, group, item.name) }"
-                  :title="item.name"
-                  @click="selectItem(group, item, database, schema)"
-                  @dblclick="activateItem(group, item, database, schema)"
-                  @keydown.enter.prevent="selectItem(group, item, database, schema); activateItem(group, item, database, schema)"
-                  @contextmenu="group.name === 'tables' && showTableMenu($event, item, database, schema)"
                 >
-                  <span class="shrink-0 h-3.5 w-3.5" :class="item.object_type?.toUpperCase().includes('MATERIALIZED') ? 'i-lucide-layers text-indigo-500' : group.leaf" />
-                  <span class="truncate">{{ item.name }}</span>
-                </button>
+                  <button
+                    type="button"
+                    class="text-body py-1 pl-6 pr-2 text-left flex flex-1 gap-1.5 min-w-0 cursor-pointer items-center focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+                    :title="item.name"
+                    @click="selectItem(group, item, database, schema)"
+                    @dblclick="activateItem(group, item, database, schema)"
+                    @keydown.enter.prevent="selectItem(group, item, database, schema); activateItem(group, item, database, schema)"
+                    @contextmenu="group.name === 'tables' && showTableMenu($event, itemKey(database, schema, group, item.name))"
+                    @keydown.shift.f10="group.name === 'tables' && showTableMenu($event, itemKey(database, schema, group, item.name))"
+                  >
+                    <span class="shrink-0 h-3.5 w-3.5" :class="item.object_type?.toUpperCase().includes('MATERIALIZED') ? 'i-lucide-layers text-indigo-500' : group.leaf" />
+                    <span class="truncate">{{ item.name }}</span>
+                  </button>
+                  <DropdownMenu
+                    v-if="group.name === 'tables'"
+                    :open="openTableMenu === itemKey(database, schema, group, item.name)"
+                    @update:open="open => openTableMenu = open ? itemKey(database, schema, group, item.name) : null"
+                  >
+                    <DropdownMenuTrigger as-child>
+                      <Button variant="ghost" size="icon-xs" class="text-muted-foreground mr-1 shrink-0" :data-table-actions="itemKey(database, schema, group, item.name)" :aria-label="t('common.actionsFor', { name: item.name })">
+                        <span class="i-lucide-ellipsis h-3.5 w-3.5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <template v-for="action in tableActions" :key="action.name">
+                        <DropdownMenuSeparator v-if="'divider' in action" />
+                        <DropdownMenuItem
+                          :class="{ 'text-destructive-text focus:text-destructive-text': 'destructive' in action }"
+                          @select="handleContextAction(action.name, item, database, schema)"
+                        >
+                          <span :class="action.icon" class="h-3.5 w-3.5" aria-hidden="true" />
+                          {{ t(`components.databaseBrowser.contextMenu.${action.name}`) }}
+                        </DropdownMenuItem>
+                      </template>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
                 <p v-if="getItems(group, database, schema).length === 0" class="text-xs text-muted-foreground py-1 pl-6">
                   {{ t('sidebar.noObjects') }}
                 </p>
@@ -438,82 +481,6 @@ defineExpose({ refresh, loading, selectDatabase })
       <p v-if="allDatabases.length === 0" class="text-xs text-muted-foreground px-3 py-2" role="status">
         {{ t(loading ? 'sidebar.loading' : 'sidebar.noDatabases') }}
       </p>
-    </div>
-    <!-- Click-away overlay: dismisses the context menu on any outside interaction -->
-    <div
-      v-if="contextMenuTable"
-      class="inset-0 fixed z-40"
-      @mousedown="closeContextMenus"
-      @contextmenu.prevent="closeContextMenus"
-    />
-
-    <!-- Context Menu -->
-    <div
-      v-if="contextMenuTable"
-      class="text-popover-foreground border rounded-md bg-popover w-48 shadow-md fixed z-50"
-      :style="{ left: `${contextMenuTable.x}px`, top: `${contextMenuTable.y}px` }"
-      @click.stop
-    >
-      <div class="p-1">
-        <div
-          class="text-sm px-2 py-1.5 rounded-sm flex cursor-pointer items-center hover:text-accent-foreground hover:bg-accent"
-          @click="handleContextAction('viewData')"
-        >
-          <span class="i-carbon-data-table mr-2 h-3.5 w-3.5" />
-          {{ t('components.databaseBrowser.contextMenu.viewData') }}
-        </div>
-        <div
-          class="text-sm px-2 py-1.5 rounded-sm flex cursor-pointer items-center hover:text-accent-foreground hover:bg-accent"
-          @click="handleContextAction('viewStructure')"
-        >
-          <span class="i-carbon-table mr-2 h-3.5 w-3.5" />
-          {{ t('components.databaseBrowser.contextMenu.viewStructure') }}
-        </div>
-        <div
-          class="text-sm px-2 py-1.5 rounded-sm flex cursor-pointer items-center hover:text-accent-foreground hover:bg-accent"
-          @click="handleContextAction('selectTopN')"
-        >
-          <span class="i-carbon-arrow-down mr-2 h-3.5 w-3.5" />
-          {{ t('components.databaseBrowser.contextMenu.selectTopN') }}
-        </div>
-        <div
-          class="text-sm px-2 py-1.5 rounded-sm flex cursor-pointer items-center hover:text-accent-foreground hover:bg-accent"
-          @click="handleContextAction('createScript')"
-        >
-          <span class="i-carbon-code mr-2 h-3.5 w-3.5" />
-          {{ t('components.databaseBrowser.contextMenu.createScript') }}
-        </div>
-        <div class="my-1 bg-border h-px" />
-        <div
-          class="text-sm px-2 py-1.5 rounded-sm flex cursor-pointer items-center hover:text-accent-foreground hover:bg-accent"
-          @click="handleContextAction('showErDiagram')"
-        >
-          <span class="i-carbon-diagram mr-2 h-3.5 w-3.5" />
-          {{ t('components.databaseBrowser.contextMenu.showErDiagram') }}
-        </div>
-        <div
-          class="text-sm px-2 py-1.5 rounded-sm flex cursor-pointer items-center hover:text-accent-foreground hover:bg-accent"
-          @click="handleContextAction('exportData')"
-        >
-          <span class="i-carbon-download mr-2 h-3.5 w-3.5" />
-          {{ t('components.databaseBrowser.contextMenu.exportData') }}
-        </div>
-        <div class="my-1 bg-border h-px" />
-        <div
-          class="text-sm text-destructive-text px-2 py-1.5 rounded-sm flex cursor-pointer items-center hover:text-destructive-text hover:bg-destructive/10"
-          @click="handleContextAction('dropTable')"
-        >
-          <span class="i-carbon-trash-can mr-2 shrink-0 h-3.5 w-3.5" />
-          {{ t('components.databaseBrowser.contextMenu.dropTable') }}
-        </div>
-        <div
-          class="text-sm text-destructive-text px-2 py-1.5 rounded-sm flex cursor-pointer items-center hover:text-destructive-text hover:bg-destructive/10"
-          @click="handleContextAction('truncateTable')"
-        >
-          <span class="i-carbon-clean mr-2 shrink-0 h-3.5 w-3.5" />
-          {{ t('components.databaseBrowser.contextMenu.truncateTable') }}
-        </div>
-      </div>
     </div>
   </div>
 </template>

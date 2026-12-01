@@ -29,6 +29,9 @@ jest.mock('vue-i18n', () => ({
 jest.mock('@/components/explain-plan', () => ({
   ExplainPlanPanel: { template: '<div />' },
 }))
+jest.mock('@/components/ui/resize-handle', () => ({
+  ResizeHandle: { template: '<button />' },
+}))
 jest.mock('@/components/ui/button', () => ({
   Button: { template: '<button><slot /></button>' },
 }))

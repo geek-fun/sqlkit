@@ -182,6 +182,18 @@ export const koKR = {
     sshProfile: 'SSH 프로필',
   },
   common: {
+    actionsFor: '{name} 작업',
+    resize: {
+      decrease: '줄이기',
+      increase: '늘리기',
+      reset: '초기화',
+      databaseSidebar: '데이터베이스 사이드바 크기 조정',
+      savedQueries: '저장된 쿼리 영역 크기 조정',
+      queryResults: '쿼리 결과 크기 조정',
+      column: '{name} 열 너비 조정',
+      assistant: 'AI 어시스턴트 크기 조정',
+      tasks: '작업 패널 크기 조정',
+    },
 
     copy: '복사',
     copied: '복사되었습니다!',
@@ -1661,6 +1673,12 @@ export const koKR = {
       noResults: '쿼리를 실행하면 결과가 표시됩니다',
     },
     dataTableView: {
+      batchDelete: {
+        action: '선택한 행 삭제 ({count})',
+        primaryKeyRequired: '일괄 삭제에는 기본 키가 필요합니다.',
+        completed: '{count}개 행을 삭제했습니다',
+        partial: '{deleted}개 행을 삭제했고 {failed}개 행은 실패했습니다. 실패한 행을 다시 시도하거나 이 대화 상자를 닫으세요.',
+      },
       subviews: {
         data: '데이터',
         schema: '스키마',

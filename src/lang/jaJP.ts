@@ -181,6 +181,18 @@ export const jaJP = {
     sshProfile: 'SSH プロファイル',
   },
   common: {
+    actionsFor: '{name} の操作',
+    resize: {
+      decrease: '縮小',
+      increase: '拡大',
+      reset: 'リセット',
+      databaseSidebar: 'データベースサイドバーのサイズを変更',
+      savedQueries: '保存済みクエリの表示サイズを変更',
+      queryResults: 'クエリ結果のサイズを変更',
+      column: '列 {name} の幅を変更',
+      assistant: 'AI アシスタントのサイズを変更',
+      tasks: 'タスクのサイズを変更',
+    },
 
     copy: 'コピー',
     copied: 'コピーしました！',
@@ -1660,6 +1672,12 @@ export const jaJP = {
       noResults: 'クエリを実行すると結果が表示されます',
     },
     dataTableView: {
+      batchDelete: {
+        action: '選択した行を削除（{count}）',
+        primaryKeyRequired: '一括削除には主キーが必要です。',
+        completed: '{count} 行を削除しました',
+        partial: '{deleted} 行を削除し、{failed} 行で失敗しました。失敗した行を再試行するか、このダイアログを閉じてください。',
+      },
       subviews: {
         data: 'データ',
         schema: 'スキーマ',

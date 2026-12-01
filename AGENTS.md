@@ -17,6 +17,30 @@ Tauri-based cross-platform SQL database GUI client with Vue 3 + TypeScript front
 - Provide visible keyboard focus, accessible icon-button names, loading/empty/error states, readable contrast, and localized copy. Reuse runtime platform detection for shortcuts and native window behavior.
 - Existing functional recognition colors are intentional compatibility constraints. Avoid new unrelated hardcoded colors. Distinguish documented targets from implemented behavior, and verify the affected themes, window sizes, and interactions when changing UI.
 
+## Desktop UI Interaction Rules
+
+Apply these rules to SQLKit's connection workspaces, SQL editor, data grids, transfers, and AI surfaces. Use [DESIGN.md](DESIGN.md) for sizing, theme tokens, and native window behavior.
+
+### Pointer and keyboard
+
+- Use the shared 32px form controls and 28px toolbar controls. Reserve 24px icon buttons for dense rows. Make the whole control actionable and keep adjacent hit areas separate.
+- Give icon buttons localized accessible names and separate visible focus from hover, press, and selection. Keep common actions reachable through visible controls or menus, including on saved connection cards and grid rows. Keep nested action keystrokes from triggering their parent.
+- Preserve Monaco editing and completion bindings. Use platform-aware shortcut labels and keep AppHeader drag regions clear of interactive controls. Restore focus to the invoking control or the next logical item when a menu, dialog, or tab closes.
+- For pane and grid-column resizing, provide a visible handle, predictable limits, and both a keyboard path and a click option that can change the size without dragging.
+
+### SQL targets and operation feedback
+
+- Identify the actual connection and database or schema used by the active editor or grid. Switching the database tree, opening another workspace, or receiving a late response must preserve the execution target of work already started. Apply the same target rules to saved and AI-generated SQL.
+- Show query progress, zero rows, and failures where results appear. Offer cancellation when the operation supports it. Prevent repeat execution in a tab while its request is pending. Tie completions and errors to the initiating tab or operation. A cancelled or superseded connection attempt must not open a workspace or replace another attempt's feedback. Explain actionable disabled states near the control.
+- For destructive actions launched from the UI, name the verb and target in the confirmation. Include the connection, database or schema, and affected object, row count, or transfer scope where applicable. State the consequences. Prevent repeat submissions while pending, and keep failures and any partial results visible with the next safe action.
+- Keep grid selection, editability, and pending changes discoverable with text or accessible state. Preserve edits after a failed save. Identify whether a copy or export covers the current page, selected rows, or a wider result.
+- Convey success, failure, selection, and progress with text or accessible state alongside visual cues. Use motion only when it clarifies a change, honor reduced motion, and keep the workflow usable with sound and haptics off.
+
+### Verify the changed interaction
+
+- Exercise the flow with keyboard only and with mouse or trackpad. Cover relevant cancellation, late responses, duplicate submissions, and failures at the Tauri boundary using the Playwright fixtures in `tests/ui`.
+- Check light and dark themes at normal and compact desktop sizes, including increased scaling. Check English and Chinese when labels change. Verify changed platform shortcuts or window behavior in the affected native Tauri builds and report the coverage.
+
 ## Build/Lint/Test Commands
 
 ### Frontend

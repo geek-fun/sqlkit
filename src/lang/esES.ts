@@ -182,6 +182,18 @@ export const esES = {
     sshProfile: 'Perfil SSH',
   },
   common: {
+    actionsFor: 'Acciones para {name}',
+    resize: {
+      decrease: 'Reducir',
+      increase: 'Ampliar',
+      reset: 'Restablecer',
+      databaseSidebar: 'Redimensionar la barra lateral de bases de datos',
+      savedQueries: 'Redimensionar las consultas guardadas',
+      queryResults: 'Redimensionar los resultados de la consulta',
+      column: 'Redimensionar la columna {name}',
+      assistant: 'Redimensionar el asistente de IA',
+      tasks: 'Redimensionar Tareas',
+    },
 
     copy: 'Copiar',
     copied: '¡Copiado!',
@@ -1661,6 +1673,12 @@ export const esES = {
       noResults: 'Ejecuta una consulta para ver resultados',
     },
     dataTableView: {
+      batchDelete: {
+        action: 'Eliminar seleccionadas ({count})',
+        primaryKeyRequired: 'La eliminación por lotes requiere una clave primaria.',
+        completed: 'Filas eliminadas: {count}',
+        partial: '{deleted} eliminadas. {failed} fallaron. Vuelve a intentar las filas con errores o cierra este diálogo.',
+      },
       subviews: {
         data: 'Datos',
         schema: 'Esquema',

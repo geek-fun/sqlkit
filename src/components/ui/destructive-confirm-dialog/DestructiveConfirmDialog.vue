@@ -19,6 +19,7 @@ const props = withDefaults(defineProps<{
   title: string
   message: string
   detail?: string
+  error?: string
   confirmLabel?: string
   cancelLabel?: string
   confirmVariant?: 'destructive' | 'warning'
@@ -27,6 +28,7 @@ const props = withDefaults(defineProps<{
   class?: HTMLAttributes['class']
 }>(), {
   detail: undefined,
+  error: undefined,
   confirmLabel: 'Confirm',
   cancelLabel: 'Cancel',
   confirmVariant: 'destructive',
@@ -38,16 +40,20 @@ const emit = defineEmits<{
   'update:open': [value: boolean]
   'confirm': []
   'cancel': []
+  'closeAutoFocus': [event: Event]
 }>()
 
 function handleOpenChange(open: boolean) {
+  if (!open && props.loading)
+    return
   if (!open)
     emit('cancel')
   emit('update:open', open)
 }
 
 function handleConfirm() {
-  emit('confirm')
+  if (!props.loading)
+    emit('confirm')
 }
 
 const confirmButtonClass = props.confirmVariant === 'warning'
@@ -57,7 +63,11 @@ const confirmButtonClass = props.confirmVariant === 'warning'
 
 <template>
   <AlertDialog :open="props.open" @update:open="handleOpenChange">
-    <AlertDialogContent :class="cn('sm:max-w-md', props.class)">
+    <AlertDialogContent
+      :class="cn('sm:max-w-md', props.class)"
+      :aria-busy="props.loading"
+      @close-auto-focus="emit('closeAutoFocus', $event)"
+    >
       <AlertDialogHeader>
         <div class="flex gap-3 items-start">
           <!-- Warning icon -->
@@ -88,6 +98,10 @@ const confirmButtonClass = props.confirmVariant === 'warning'
       <div v-if="$slots.default" class="px-6">
         <slot />
       </div>
+
+      <p v-if="props.error" role="alert" class="text-sm text-destructive-text break-words">
+        {{ props.error }}
+      </p>
 
       <AlertDialogFooter class="gap-2 sm:justify-end">
         <AlertDialogCancel :disabled="props.loading">
