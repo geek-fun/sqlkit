@@ -181,6 +181,18 @@ export const zhTW = {
     sshProfile: 'SSH 設定檔',
   },
   common: {
+    actionsFor: '{name}的操作',
+    resize: {
+      decrease: '縮小',
+      increase: '放大',
+      reset: '恢復預設',
+      databaseSidebar: '調整資料庫側欄大小',
+      savedQueries: '調整已儲存查詢區域大小',
+      queryResults: '調整查詢結果區域大小',
+      column: '調整欄位 {name} 的寬度',
+      assistant: '調整 AI 助理大小',
+      tasks: '調整任務面板大小',
+    },
 
     copy: '複製',
     copied: '已複製！',
@@ -1660,6 +1672,12 @@ export const zhTW = {
       noResults: '執行查詢以查看結果',
     },
     dataTableView: {
+      batchDelete: {
+        action: '刪除所選列（{count}）',
+        primaryKeyRequired: '批次刪除需要主鍵。',
+        completed: '已刪除 {count} 列',
+        partial: '已刪除 {deleted} 列，{failed} 列失敗。請重試失敗的列，或關閉此對話框。',
+      },
       subviews: {
         data: '資料',
         schema: '結構',

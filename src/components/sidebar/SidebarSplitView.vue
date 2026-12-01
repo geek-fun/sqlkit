@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { useElementSize } from '@vueuse/core'
+import { computed, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ResizeHandle } from '@/components/ui/resize-handle'
 
 type Props = {
   bottomOpen: boolean
@@ -17,49 +20,16 @@ const emit = defineEmits<{
 const STORAGE_KEY = 'sqlkit.sidebar.savedQueries.height'
 const MIN_HEIGHT = 60
 const containerEl = ref<HTMLElement | null>(null)
-const containerHeight = ref(0)
+const { t } = useI18n()
+const { height } = useElementSize(containerEl)
 const bottomHeight = ref(280)
-const isDragging = ref(false)
+const maxHeight = computed(() => Math.max(MIN_HEIGHT, Math.floor(height.value * props.bottomMaxPercent / 100)))
+const clampedBottomHeight = computed(() => Math.min(bottomHeight.value, maxHeight.value))
 
-function updateContainerHeight() {
-  if (containerEl.value) {
-    containerHeight.value = containerEl.value.clientHeight
-  }
-}
-
-function maxHeight() {
-  return Math.max(MIN_HEIGHT, Math.floor(containerHeight.value * props.bottomMaxPercent / 100))
-}
-
-function clampedBottomHeight() {
-  const max = maxHeight()
-  return Math.min(Math.max(bottomHeight.value, MIN_HEIGHT), max)
-}
-
-function startDrag(e: MouseEvent) {
-  e.preventDefault()
-  isDragging.value = true
-  document.addEventListener('mousemove', handleDrag)
-  document.addEventListener('mouseup', stopDrag)
-}
-
-function handleDrag(e: MouseEvent) {
-  if (!isDragging.value || !containerEl.value)
-    return
-  const rect = containerEl.value.getBoundingClientRect()
-  const newHeight = rect.bottom - e.clientY
-  const max = maxHeight()
-  bottomHeight.value = Math.min(Math.max(newHeight, MIN_HEIGHT), max)
-}
-
-function stopDrag() {
-  if (isDragging.value) {
-    isDragging.value = false
-    localStorage.setItem(STORAGE_KEY, String(bottomHeight.value))
-    emit('resize')
-  }
-  document.removeEventListener('mousemove', handleDrag)
-  document.removeEventListener('mouseup', stopDrag)
+const updateHeight = (value: number) => {
+  bottomHeight.value = value
+  localStorage.setItem(STORAGE_KEY, String(value))
+  emit('resize')
 }
 
 onMounted(() => {
@@ -69,20 +39,6 @@ onMounted(() => {
     if (!Number.isNaN(h) && h >= MIN_HEIGHT) {
       bottomHeight.value = h
     }
-  }
-  updateContainerHeight()
-  window.addEventListener('resize', updateContainerHeight)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('resize', updateContainerHeight)
-  document.removeEventListener('mousemove', handleDrag)
-  document.removeEventListener('mouseup', stopDrag)
-})
-
-watch(() => props.bottomOpen, (open) => {
-  if (open) {
-    updateContainerHeight()
   }
 })
 </script>
@@ -98,14 +54,18 @@ watch(() => props.bottomOpen, (open) => {
          When bottomOpen is false, height is auto (just header).
          When bottomOpen is true, height is fixed and resize handle appears. -->
     <template v-if="bottomOpen">
-      <div
-        class="shrink-0 h-1 cursor-ns-resize transition-colors hover:bg-primary/20"
-        :class="{ 'bg-primary/20': isDragging }"
-        @mousedown="startDrag"
+      <ResizeHandle
+        :model-value="clampedBottomHeight"
+        :label="t('common.resize.savedQueries')"
+        grow="up"
+        :min="MIN_HEIGHT"
+        :max="maxHeight"
+        :initial="280"
+        @update:model-value="updateHeight"
       />
       <div
         class="shrink-0 overflow-auto"
-        :style="{ height: `${clampedBottomHeight()}px` }"
+        :style="{ height: `${clampedBottomHeight}px` }"
       >
         <slot name="bottom" />
       </div>

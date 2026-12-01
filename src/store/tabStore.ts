@@ -354,7 +354,7 @@ export const useTabStore = defineStore('tabs', {
 
     async executeQuery(tabId: string, sqlToExecute?: string) {
       const tab = this.tabs.find(t => t.id === tabId)
-      if (!tab || tab.orphanFromConnectionId) {
+      if (!tab || tab.orphanFromConnectionId || tab.isExecuting) {
         return
       }
 

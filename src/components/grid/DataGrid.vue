@@ -24,6 +24,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { ResizeHandle } from '@/components/ui/resize-handle'
 import { useDataGridPagination } from '@/composables/pagination'
 import { useDataGridCopy } from '@/composables/useDataGridCopy'
 import { useDataGridFilter } from '@/composables/useDataGridFilter'
@@ -172,33 +173,8 @@ const gridWidth = computed(() => Math.max(
 
 watch([gridWidth, viewportWidth], syncHeaderScroll, { flush: 'post' })
 
-let resizeStartX = 0
-let resizeStartWidth = 0
-let resizeColumn = ''
-
-function startColumnResize(e: MouseEvent, col: string) {
-  resizeStartX = e.clientX
-  resizeStartWidth = getColumnWidth(col)
-  resizeColumn = col
-  document.addEventListener('mousemove', handleColumnResize)
-  document.addEventListener('mouseup', stopColumnResize)
-  e.preventDefault()
-}
-
-function handleColumnResize(e: MouseEvent) {
-  if (!resizeColumn)
-    return
-  const diff = e.clientX - resizeStartX
-  const newWidth = Math.max(30, resizeStartWidth + diff)
-  const next = new Map(columnWidths.value)
-  next.set(resizeColumn, newWidth)
-  columnWidths.value = next
-}
-
-function stopColumnResize() {
-  resizeColumn = ''
-  document.removeEventListener('mousemove', handleColumnResize)
-  document.removeEventListener('mouseup', stopColumnResize)
+const resizeColumn = (column: string, width: number) => {
+  columnWidths.value = new Map(columnWidths.value).set(column, width)
 }
 
 // ── Dialogs ──
@@ -736,9 +712,15 @@ watch(sortableColumns, (columns) => {
               />
             </div>
             <!-- Resize Handle -->
-            <div
-              class="opacity-0 w-1 cursor-col-resize transition-opacity bottom-0 right-0 top-0 absolute z-10 hover:bg-primary/40 group-hover:opacity-100"
-              @mousedown.stop="startColumnResize($event, col)"
+            <ResizeHandle
+              :model-value="getColumnWidth(col)"
+              :label="$t('common.resize.column', { name: col })"
+              grow="right"
+              :min="30"
+              :max="1200"
+              :initial="defaultColumnWidth"
+              class="self-stretch"
+              @update:model-value="value => resizeColumn(col, value)"
             />
           </div>
           <!-- Actions Column Header -->

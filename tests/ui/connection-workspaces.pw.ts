@@ -589,3 +589,242 @@ test('preserves table filter, editor state, and loaded data without refetching w
   await page.keyboard.press('ControlOrMeta+Z')
   await expect(editor.locator('.view-line')).not.toHaveText('SELECT 42;')
 })
+
+const deferred = () => {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+test('keeps a cancelled connection from taking over the next connection attempt', async ({ page, tauri }) => {
+  const first = deferred()
+  const second = deferred()
+  const attempts: string[] = []
+  tauri.handle('connect_server', async ({ config }) => {
+    const { id, database } = config as ServerConfig
+    attempts.push(String(id))
+    await (id === warehouse.id
+      ? first.promise
+      : second.promise)
+    return { is_connected: true, current_database: database }
+  })
+
+  await page.clock.install()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/connections')
+  const connect = (name: string) => page.getByRole('button', { name: `Connect · ${name}`, exact: true })
+  await page.getByRole('button', { name: `Actions for ${warehouse.name}`, exact: true }).press('Space')
+  await expect(page.getByRole('menu')).toBeVisible()
+  expect(attempts).toEqual([])
+  await page.keyboard.press('Escape')
+  await connect(warehouse.name).press('Enter')
+  await expect.poll(() => attempts).toEqual([warehouse.id])
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveCSS('animation-name', 'none')
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+
+  await connect(ledger.name).click()
+  await expect.poll(() => attempts).toEqual([warehouse.id, ledger.id])
+  try {
+    first.resolve()
+    await expect(page.locator(`button[aria-label="Open in Editor · ${warehouse.name}"]`)).toBeAttached()
+    await page.clock.fastForward(1600)
+    await expect(dialog).toContainText(ledger.name)
+    await expect(page).toHaveURL(/\/connections$/)
+  }
+  finally {
+    first.resolve()
+    second.resolve()
+  }
+  await expect(page.getByRole('tab', { name: ledger.name })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: warehouse.name })).toHaveCount(0)
+})
+
+test('prevents a second Execute while a query is pending and makes resizing accessible', async ({ page, tauri }) => {
+  const pending = deferred()
+  const calls: Record<string, unknown>[] = []
+  tauri.handle('execute_query', async (args) => {
+    calls.push(args)
+    await pending.promise
+    return {
+      status: 'success',
+      data: {
+        columns: ['id'],
+        columnTypes: ['int'],
+        rows: [
+          { id: 1 },
+        ],
+      },
+    }
+  })
+  tauri.handle('analyze_sql_editability_command', () => ({ editable: false }))
+
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  await page.locator('.query-tabs').getByRole('button', { name: 'New query', exact: true }).click()
+  const editor = page.locator('.sql-editor-container')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.insertText('SELECT 1;')
+  const execute = page.getByRole('button', { name: 'Execute', exact: true })
+  await execute.click()
+  try {
+    await expect.poll(() => calls.length).toBe(1)
+    await expect(execute).toBeDisabled()
+    await editor.click()
+    await page.keyboard.press('ControlOrMeta+Enter')
+  }
+  finally {
+    pending.resolve()
+  }
+  const results = page.locator('.query-result-panel')
+  await expect(results.getByText('1', { exact: true }).first()).toBeVisible()
+  await expect(execute).toBeEnabled()
+  expect(calls).toEqual([
+    { connectionId: warehouse.id, database: 'inventory', sql: 'SELECT 1;' },
+  ])
+
+  const sidebar = page.getByRole('separator', { name: 'Resize database sidebar' })
+  await expect(sidebar).toHaveAttribute('aria-valuenow', '250')
+  await sidebar.press('ArrowRight')
+  await expect(sidebar).toHaveAttribute('aria-valuenow', '266')
+  await sidebar.click()
+  const options = page.getByRole('dialog', { name: 'Resize database sidebar' })
+  await options.getByRole('button', { name: 'Increase' }).click()
+  await expect(sidebar).toHaveAttribute('aria-valuenow', '282')
+  await page.keyboard.press('Escape')
+  await expect(sidebar).toBeFocused()
+
+  const bounds = (await sidebar.boundingBox())!
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + bounds.width / 2 + 32, bounds.y + bounds.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect(sidebar).toHaveAttribute('aria-valuenow', '314')
+  await expect(options).toHaveCount(0)
+
+  const resultHandle = results.getByRole('separator', { name: 'Resize query results' })
+  await resultHandle.press('ArrowUp')
+  await expect(resultHandle).toHaveAttribute('aria-valuenow', '316')
+  const column = results.getByRole('separator', { name: 'Resize column id' })
+  await column.press('ArrowRight')
+  await expect(column).toHaveAttribute('aria-valuenow', '166')
+})
+
+test('runs the confirmed table action on the displayed target and keeps failures retryable', async ({ page, tauri }) => {
+  const pending = deferred()
+  const calls: Record<string, unknown>[] = []
+  tauri.handle('execute_query', async (args) => {
+    calls.push(args)
+    if (calls.length === 1) {
+      await pending.promise
+      return {
+        status: 'error',
+        error: { code: 'TEST', message: 'Synthetic failure' },
+      }
+    }
+    return {
+      status: 'success',
+      data: { rows: [], columns: [] },
+    }
+  })
+
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  const table = page.getByRole('button', { name: 'orders', exact: true })
+  const trigger = page.getByRole('button', { name: 'Actions for orders' })
+  await table.press('Shift+F10')
+  const menu = page.getByRole('menu')
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowUp')
+  await expect(menu.getByRole('menuitem', { name: 'Drop Table' })).toBeFocused()
+  await page.keyboard.press('Enter')
+
+  const dialog = page.getByRole('alertdialog', { name: 'Drop Table' })
+  await expect(dialog).toContainText('Local Warehouse / inventory / orders')
+  const drop = dialog.getByRole('button', { name: 'Drop', exact: true })
+  await drop.click()
+  try {
+    await expect.poll(() => calls.length).toBe(1)
+    await expect(drop).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+  }
+  finally {
+    pending.resolve()
+  }
+  await expect(dialog.getByRole('alert')).toContainText('Synthetic failure')
+  await drop.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+
+  await trigger.press('Space')
+  await page.getByRole('menuitem', { name: 'Truncate', exact: true }).click()
+  const truncate = page.getByRole('alertdialog', { name: 'Truncate Table' })
+  await truncate.getByRole('button', { name: 'Truncate', exact: true }).click()
+  await expect(truncate).toHaveCount(0)
+  expect(calls).toEqual([
+    { connectionId: warehouse.id, database: 'inventory', sql: 'DROP TABLE IF EXISTS `orders`;' },
+    { connectionId: warehouse.id, database: 'inventory', sql: 'DROP TABLE IF EXISTS `orders`;' },
+    { connectionId: warehouse.id, database: 'inventory', sql: 'TRUNCATE TABLE `orders`;' },
+  ])
+})
+
+test('retries only the rows that failed in a partial batch deletion', async ({ page, tauri }) => {
+  const writes: unknown[] = []
+  tauri.handle('delete_table_row', ({ pkValues, connectionId, database }) => {
+    expect(connectionId).toBe(warehouse.id)
+    expect(database).toBe('inventory')
+    writes.push(pkValues)
+    if (writes.length === 2)
+      throw new Error('Synthetic row denied')
+  })
+
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  await page.getByRole('button', { name: 'orders', exact: true }).dblclick()
+  await expect(page.getByText('ITEM-1000', { exact: true })).toBeVisible()
+  const boxes = page.locator('tbody input[type="checkbox"]')
+  await boxes.nth(0).check()
+  await boxes.nth(1).check()
+  await page.getByRole('button', { name: 'Delete Selected (2)' }).click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText('Local Warehouse / inventory / orders')
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('1 deleted. 1 failed.')
+  await expect(dialog.getByRole('alert')).toContainText('id: 2 · Synthetic row denied')
+  await expect(dialog.getByRole('alert')).not.toContainText('id: 1')
+  await dialog.getByRole('button', { name: 'Retry', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual([
+    { id: 1 },
+    { id: 2 },
+    { id: 2 },
+  ])
+})
+
+test('keeps resize options reachable in a compact Chinese workspace', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await page.addInitScript(() => localStorage.setItem('lang', 'zhCN'))
+
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  await expect(page.locator('html')).toHaveAttribute('theme', 'dark')
+  await page.evaluate(() => {
+    document.documentElement.style.zoom = '1.25'
+  })
+  const sidebar = page.getByRole('separator', { name: '调整数据库侧栏大小' })
+  await expect(sidebar).toBeInViewport()
+  await sidebar.click()
+  const options = page.getByRole('dialog', { name: '调整数据库侧栏大小' })
+  const increase = options.getByRole('button', { name: '放大' })
+  await expect(increase).toBeInViewport({ ratio: 1 })
+  await increase.click()
+  await expect(sidebar).toHaveAttribute('aria-valuenow', '266')
+  await page.keyboard.press('Escape')
+  await expect(sidebar).toBeFocused()
+})

@@ -19,6 +19,7 @@ import SQLEditor from '@/components/SQLEditor.vue'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { DestructiveConfirmDialog } from '@/components/ui/destructive-confirm-dialog'
+import { ResizeHandle } from '@/components/ui/resize-handle'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { openUpgradeDialog } from '@/components/upgrade'
 import { resolveMonacoDialect } from '@/composables/sqlCompletion/dialects'
@@ -49,7 +50,6 @@ const resultPanels = ref<Record<string, boolean>>({})
 const workspaceTreeEpochs = ref<Record<string, number>>({})
 const workspaceTreeKey = (id: string) => `${id}:${workspaceTreeEpochs.value[id] ?? 0}`
 const sidebarWidth = ref(250)
-const isResizingSidebar = ref(false)
 const workspaceTabsRef = ref<InstanceType<typeof ConnectionWorkspaceTabs>>()
 const workspacePanel = ref<HTMLElement>()
 const workspaceToClose = ref<string | null>(null)
@@ -63,8 +63,23 @@ const { formatSql, resolveDialect } = useSqlFormatter()
 
 // ── Destructive action dialog state ──
 const destructiveDialogOpen = ref(false)
+const destructiveActionError = ref('')
 const destructiveAction = ref<{ type: 'drop' | 'truncate', table: TableInfo, connectionId: string, database: string, schema?: string } | null>(null)
 const isDestructiveActionExecuting = ref(false)
+const destructiveTarget = computed(() => {
+  const action = destructiveAction.value
+  if (!action)
+    return ''
+  const connection = connectionStore.getConnectionById(action.connectionId)
+  return [
+    connection?.name ?? action.connectionId,
+    action.database,
+    action.schema,
+    action.table.name,
+  ]
+    .filter(Boolean)
+    .join(' / ')
+})
 // ── Database action dialog state ──
 const createDatabaseDialogOpen = ref(false)
 const createSchemaDialogOpen = ref(false)
@@ -562,11 +577,9 @@ onActivated(() => {
 })
 onDeactivated(() => {
   unbindGlobalKeydown()
-  stopSidebarResize()
 })
 onUnmounted(() => {
   unbindGlobalKeydown()
-  stopSidebarResize()
 })
 
 function handleCreateScript(table: TableInfo, database: string, schema?: string) {
@@ -674,6 +687,7 @@ function handleDropTable(table: TableInfo, database: string, schema?: string) {
   const connectionId = getActiveConnectionId()
   if (!connectionId)
     return
+  destructiveActionError.value = ''
   destructiveAction.value = {
     type: 'drop',
     table,
@@ -688,6 +702,7 @@ function handleTruncateTable(table: TableInfo, database: string, schema?: string
   const connectionId = getActiveConnectionId()
   if (!connectionId)
     return
+  destructiveActionError.value = ''
   destructiveAction.value = {
     type: 'truncate',
     table,
@@ -698,34 +713,42 @@ function handleTruncateTable(table: TableInfo, database: string, schema?: string
   destructiveDialogOpen.value = true
 }
 
+const restoreTableActionFocus = (event: Event) => {
+  const action = destructiveAction.value
+  if (action?.connectionId === workspaceId.value) {
+    event.preventDefault()
+    schemaTreeRef.value?.focusTableActions(action.table, action.database, action.schema)
+  }
+}
+
 async function handleDestructiveConfirm() {
   const action = destructiveAction.value
-  if (!action)
+  if (!action || isDestructiveActionExecuting.value)
     return
 
-  isDestructiveActionExecuting.value = true
+  destructiveActionError.value = ''
   const connId = action.connectionId
   if (!isConnectionActive(connId)) {
-    toast.error(t('pages.queries.notifications.noActiveConnection'))
-    isDestructiveActionExecuting.value = false
+    destructiveActionError.value = t('pages.queries.notifications.noActiveConnection')
     return
   }
 
-  const cql = isCqlDatabase(connectionStore.getConnectionById(connId)?.type)
+  const dbType = connectionStore.getConnectionById(connId)?.type
+  const cql = isCqlDatabase(dbType)
   const schema = action.schema || (cql ? action.database : undefined)
   if (cql && !schema) {
-    toast.error(t('pages.queries.selectDatabase'))
-    isDestructiveActionExecuting.value = false
+    destructiveActionError.value = t('pages.queries.selectDatabase')
     return
   }
   const qualifiedName = [schema, action.table.name]
     .filter((name): name is string => !!name)
-    .map(name => quoteIdentifier(name, undefined))
+    .map(name => quoteIdentifier(name, dbType))
     .join('.')
   const sql = action.type === 'drop'
     ? `DROP TABLE IF EXISTS ${qualifiedName};`
     : `TRUNCATE TABLE ${qualifiedName};`
 
+  isDestructiveActionExecuting.value = true
   try {
     const response = await invoke<ApiResponse<unknown>>('execute_query', {
       connectionId: connId,
@@ -738,18 +761,22 @@ async function handleDestructiveConfirm() {
       ? 'dropped'
       : 'truncated'
     toast.success(t('pages.queries.notifications.tableActionSuccess', { action: actionLabel, table: action.table.name }))
+    if (connId === workspaceId.value) {
+      await schemaTreeRef.value?.refresh().catch((error: unknown) => {
+        toast.error(t('transfer.connection.databasesFailed'), {
+          description: String(error),
+        })
+      })
+    }
     destructiveDialogOpen.value = false
-    destructiveAction.value = null
-    if (connId === workspaceId.value)
-      schemaTreeRef.value?.refresh()
   }
   catch (err) {
-    toast.error(t('pages.queries.notifications.tableActionFailed', {
+    destructiveActionError.value = t('pages.queries.notifications.tableActionFailed', {
       action: action.type,
       error: err instanceof Error
         ? err.message
         : String(err),
-    }))
+    })
   }
   finally {
     isDestructiveActionExecuting.value = false
@@ -1293,25 +1320,6 @@ function getTemplateSQL(kind: string): string {
   }
 }
 
-function startSidebarResize(_e: MouseEvent) {
-  isResizingSidebar.value = true
-  document.addEventListener('mousemove', handleSidebarResize)
-  document.addEventListener('mouseup', stopSidebarResize)
-}
-
-function handleSidebarResize(e: MouseEvent) {
-  if (!isResizingSidebar.value)
-    return
-  const newWidth = Math.max(200, Math.min(400, e.clientX))
-  sidebarWidth.value = newWidth
-}
-
-function stopSidebarResize() {
-  isResizingSidebar.value = false
-  document.removeEventListener('mousemove', handleSidebarResize)
-  document.removeEventListener('mouseup', stopSidebarResize)
-}
-
 function closeResultPanel() {
   showResultPanel.value = false
 }
@@ -1422,9 +1430,13 @@ function closeResultPanel() {
         </div>
 
         <!-- Resize handle -->
-        <div
-          class="w-1 cursor-ew-resize transition-colors hover:bg-primary/20"
-          @mousedown="startSidebarResize"
+        <ResizeHandle
+          v-model="sidebarWidth"
+          :label="t('common.resize.databaseSidebar')"
+          grow="right"
+          :min="200"
+          :max="400"
+          :initial="250"
         />
 
         <!-- Editor area -->
@@ -1505,7 +1517,7 @@ function closeResultPanel() {
                       variant="ghost"
                       size="icon"
                       class="text-emerald-600 h-7 w-7 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-40 dark:hover:bg-emerald-500/20"
-                      :disabled="!activeTab || !workspaceConnected"
+                      :disabled="!activeTab || !workspaceConnected || activeTab.isExecuting || !activeTab.content.trim()"
                       :aria-label="t('pages.queries.editor.execute')"
                       @click="executeQuery"
                     >
@@ -1665,17 +1677,19 @@ function closeResultPanel() {
         ? t('components.destructiveDialog.dropTable.title')
         : t('components.destructiveDialog.truncateTable.title')"
       :message="destructiveAction.type === 'drop'
-        ? t('components.destructiveDialog.dropTable.message', { table: destructiveAction.table.name })
-        : t('components.destructiveDialog.truncateTable.message', { table: destructiveAction.table.name })"
+        ? t('components.destructiveDialog.dropTable.message', { table: destructiveTarget })
+        : t('components.destructiveDialog.truncateTable.message', { table: destructiveTarget })"
       :detail="destructiveAction.type === 'drop'
         ? t('components.destructiveDialog.dropTable.detail')
         : t('components.destructiveDialog.truncateTable.detail')"
       :confirm-label="destructiveAction.type === 'drop'
         ? t('components.destructiveDialog.dropTable.confirm')
         : t('components.destructiveDialog.truncateTable.confirm')"
+      keep-open-on-confirm
+      :error="destructiveActionError"
       :loading="isDestructiveActionExecuting"
       @confirm="handleDestructiveConfirm"
-      @update:open="(v) => { if (!v) destructiveAction = null }"
+      @close-auto-focus="restoreTableActionFocus"
     />
 
     <AlertDialog :open="Boolean(workspaceToClose)" @update:open="(open) => { if (!open && !savingWorkspace) workspaceToClose = null }">

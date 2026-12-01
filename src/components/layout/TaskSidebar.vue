@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { BackgroundTask } from '@/types/transfer'
-import { onUnmounted, ref } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import TaskCard from '@/components/transfer/tasks/TaskCard.vue'
+import { ResizeHandle } from '@/components/ui/resize-handle'
 import { useTransferStore } from '@/store/transferStore'
 
 const emit = defineEmits<{
@@ -19,27 +20,6 @@ const MAX_WIDTH = 600
 const DEFAULT_WIDTH = 420
 
 const currentWidth = ref(DEFAULT_WIDTH)
-const isResizing = ref(false)
-
-function startResize(e: MouseEvent) {
-  isResizing.value = true
-  document.addEventListener('mousemove', onResize)
-  document.addEventListener('mouseup', stopResize)
-  e.preventDefault()
-}
-
-function onResize(e: MouseEvent) {
-  if (!isResizing.value)
-    return
-  const newWidth = window.innerWidth - e.clientX - 48
-  currentWidth.value = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, newWidth))
-}
-
-function stopResize() {
-  isResizing.value = false
-  document.removeEventListener('mousemove', onResize)
-  document.removeEventListener('mouseup', stopResize)
-}
 
 function handleGoToTask(task: BackgroundTask) {
   transferStore.openTask(task.id)
@@ -57,16 +37,19 @@ function handleDismiss(taskId: string) {
 function hasDismissable() {
   return transferStore.runningTasks.some(t => t.status === 'completed' || t.status === 'failed')
 }
-
-onUnmounted(() => {
-  document.removeEventListener('mousemove', onResize)
-  document.removeEventListener('mouseup', stopResize)
-})
 </script>
 
 <template>
   <div class="task-sidebar-resizable" :style="{ width: `${currentWidth}px` }">
-    <div class="resize-handle" @mousedown="startResize" />
+    <ResizeHandle
+      v-model="currentWidth"
+      :label="t('common.resize.tasks')"
+      grow="left"
+      :min="MIN_WIDTH"
+      :max="MAX_WIDTH"
+      :initial="DEFAULT_WIDTH"
+      class="inset-y-0 left-0 absolute z-10"
+    />
 
     <div class="flex flex-col h-full">
       <!-- Header -->
@@ -124,22 +107,6 @@ onUnmounted(() => {
   border-left: 1px solid hsl(var(--border));
   position: relative;
   background: hsl(var(--background));
-}
-
-.resize-handle {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  cursor: col-resize;
-  z-index: 10;
-  background: transparent;
-  transition: background 0.15s;
-}
-
-.resize-handle:hover {
-  background: hsl(var(--primary) / 0.3);
 }
 
 .header-row {
