@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-01
+
+### Added
+
+- Connection workspaces in Queries: open each connection as its own tab with a dedicated schema tree and database selector, and switch between connections without losing results, filters, scroll positions, or editor history
+- Explain at the cursor: press F6 or right-click a statement in the SQL editor to run EXPLAIN ANALYZE without selecting text first
+- Conversation management in Data Studio: start new conversations, switch back to previous ones, and every conversation keeps its full history
+- onomeo provider preset in AI settings (OpenAI compatible, base URL `https://onomeo.com/v1`)
+- LLMTR provider preset in AI settings (OpenAI compatible, base URL `https://llmtr.com/v1`)
+
+### Changed
+
+- Settings, Connections, History, and Transfer drop redundant subtitles and duplicate help text, with non-obvious explanations moved into hoverable info tips
+
+### Fixed
+
+- JDBC connections no longer time out while a driver is still being downloaded
+- SQL editor autocomplete works again
+- The built-in local data source is discoverable by AI clients again and works through MCP tools without extra connection access setup
+- Form fields no longer show a doubled outline on focus, and the schema tree search bar slides open smoothly
+- Query tabs apply theme changes immediately
+- Connection tabs stay visible in narrow windows, and inactive connection tabs offer a Reconnect action
+- The AI sidebar keeps receiving updates when you switch to another page
+
 ## [1.0.4] - 2026-11-24
 
 ### Added
