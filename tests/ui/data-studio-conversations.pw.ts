@@ -339,3 +339,139 @@ test('opens archived history in the AI Assistant and saves retention through its
     await expect(composer).toBeInViewport()
   })
 })
+
+;(['enUS', 'zhCN'] as const).forEach((locale) => {
+  test(`centers wide-screen chat history and navigates turns via quick view in ${locale}`, async ({ page, tauri }, testInfo) => {
+    const { rows } = await setupConversations(page, tauri, locale, locale === 'zhCN'
+      ? 'dark'
+      : 'light')
+    const baseTime = rows.get('recent')!.created_at
+    const longParagraph = 'This index scan takes 140ms on the orders table because created_at is unindexed and forces a full sequential scan across 1.2M rows. Adding a composite index on (region_id, created_at DESC) lowers latency under 4ms.'
+    const multiTurnMessages = [
+      {
+        id: 'turn-1-user',
+        session_id: 'recent',
+        role: 'user',
+        content: 'Inspect slow queries on orders',
+        created_at: baseTime - 600_000,
+      },
+      {
+        id: 'turn-1-assistant',
+        session_id: 'recent',
+        role: 'assistant',
+        content: `${longParagraph}\n\n${longParagraph}`,
+        created_at: baseTime - 590_000,
+      },
+      {
+        id: 'turn-2-user',
+        session_id: 'recent',
+        role: 'user',
+        content: 'Create an issue to record the UI test gap for autocomplete',
+        created_at: baseTime - 400_000,
+      },
+      {
+        id: 'turn-2-assistant',
+        session_id: 'recent',
+        role: 'assistant',
+        content: 'Created DocKit #558 — Add browser UI smoke tests. It proposes a shared Playwright suite in CI, starting with PartiQL autocomplete through the real app.',
+        created_at: baseTime - 390_000,
+      },
+      {
+        id: 'turn-3-user',
+        session_id: 'recent',
+        role: 'user',
+        content: 'Compare index selectivity across regions',
+        created_at: baseTime - 200_000,
+      },
+      {
+        id: 'turn-3-assistant',
+        session_id: 'recent',
+        role: 'assistant',
+        content: `${longParagraph}\n\n${longParagraph}`,
+        created_at: baseTime - 190_000,
+      },
+      {
+        id: 'turn-4-user',
+        session_id: 'recent',
+        role: 'user',
+        content: 'Summarize the migration plan',
+        created_at: baseTime - 60_000,
+      },
+      {
+        id: 'turn-4-assistant',
+        session_id: 'recent',
+        role: 'assistant',
+        content: `${longParagraph}\n\n${longParagraph}`,
+        created_at: baseTime - 50_000,
+      },
+    ]
+    tauri.handle('load_session_messages', ({ sessionId }) => sessionId === 'recent'
+      ? multiTurnMessages
+      : [])
+
+    await page.setViewportSize({ width: 1600, height: 1000 })
+    await page.goto('/data-studio')
+
+    const stage = page.locator('.chat-messages-stage')
+    const threadColumn = page.locator('.chat-thread-messages')
+    const composerColumn = page.locator('.chat-input-area .chat-thread-column')
+    await expect(threadColumn).toBeVisible()
+
+    const stageBox = (await stage.boundingBox())!
+    const threadBox = (await threadColumn.boundingBox())!
+    const composerBox = (await composerColumn.boundingBox())!
+    expect(threadBox.width).toBeLessThanOrEqual(780.5)
+    expect(Math.abs(threadBox.width - composerBox.width)).toBeLessThanOrEqual(2)
+    const leftGap = threadBox.x - stageBox.x
+    const rightGap = (stageBox.x + stageBox.width) - (threadBox.x + threadBox.width)
+    expect(leftGap).toBeGreaterThan(150)
+    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(16)
+
+    const minimapNav = page.getByRole('navigation', {
+      name: locale === 'zhCN'
+        ? '对话快速导航'
+        : 'Conversation quick view',
+    })
+    await expect(minimapNav).toBeVisible()
+    const ticks = minimapNav.getByRole('button')
+    await expect(ticks).toHaveCount(4)
+
+    await ticks.nth(1).hover()
+    await expect(ticks.nth(1).locator('.minimap-tick-bar')).toHaveCSS('width', '24px')
+    await expect(ticks.nth(0).locator('.minimap-tick-bar')).toHaveCSS('width', '17px')
+    const preview = page.locator('.minimap-popover')
+    await expect(preview).toBeVisible()
+    await expect(preview).toContainText('Create an issue to record the UI test gap')
+    await expect(preview).toContainText('Created DocKit #558')
+
+    await page.screenshot({
+      path: testInfo.outputPath(`data-studio-quick-view-${locale}-1600.png`),
+      animations: 'disabled',
+    })
+
+    const bookmarkBtn = preview.getByRole('button', {
+      name: locale === 'zhCN'
+        ? '收藏此消息'
+        : 'Bookmark message',
+    })
+    await bookmarkBtn.click()
+    await expect(preview.getByRole('button', {
+      name: locale === 'zhCN'
+        ? '取消收藏'
+        : 'Remove bookmark',
+    })).toHaveAttribute('aria-pressed', 'true')
+
+    await ticks.nth(0).focus()
+    await page.keyboard.press('Enter')
+    await expect(ticks.nth(0)).toHaveAttribute('aria-current', 'location')
+    await expect(page.locator('[data-turn-id="turn-1-user"]')).toBeInViewport()
+
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await ticks.nth(1).hover()
+    await expect(preview).toBeVisible()
+    await page.screenshot({
+      path: testInfo.outputPath(`data-studio-quick-view-${locale}-1280.png`),
+      animations: 'disabled',
+    })
+  })
+})
