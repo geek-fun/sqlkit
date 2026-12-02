@@ -221,4 +221,17 @@ describe('tool outcome notices', () => {
       expect(darkBlock).toContain(token)
     })
   })
+
+  it('renders assistant responses directly on the canvas without an outer bubble box', () => {
+    const sfc = readFileSync(join(__dirname, '../components/agent-message-bubble.vue'), 'utf8')
+    const assistantBlock = sfc.match(/\.assistant-content\s*\{([^}]*)\}/)?.[1] ?? ''
+    const errorBlock = sfc.match(/\.message-error \.assistant-content\s*\{([^}]*)\}/)?.[1] ?? ''
+    const preCodeBlock = sfc.match(/\.markdown-body :deep\(pre > code\)\s*\{([^}]*)\}/)?.[1] ?? ''
+
+    expect(assistantBlock).toContain('background: transparent')
+    expect(assistantBlock).not.toContain('var(--muted)')
+    expect(errorBlock).toContain('border-radius:')
+    expect(preCodeBlock).toContain('padding: 14px 16px')
+    expect(sfc).not.toMatch(/\.markdown-body :deep\(pre code\)\s*\{[^}]*padding:\s*0/)
+  })
 })
