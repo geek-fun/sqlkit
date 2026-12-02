@@ -277,7 +277,7 @@ Interactive components must cover default, hover, focus-visible, active / select
 
 ### AI, transfers, and supporting panels
 
-- AI uses the same neutral surfaces and primary color as the query page. Distinguish user messages, model messages, and code blocks through position, labels, and typography.
+- AI uses the same neutral surfaces and primary color as the query page. Distinguish user messages, model messages, and code blocks through position, labels, and typography. User messages render right-aligned in a restrained neutral frosted-glass capsule (`--chat-user-glass-*` tokens in `src/assets/index.css`) with normal foreground text instead of a solid primary fill.
 - Clearly separate generated SQL awaiting execution from executed results. Execution targets, risk messages, and confirmation follow the ordinary SQL workflow.
 - Imports / exports retain the scopes and steps in [TRANSFER_SCOPE_DESIGN.md](docs/TRANSFER_SCOPE_DESIGN.md). Preserve step recognition colors alongside names and numbers; express execution state through progress and status labels.
 - Task panels clearly show running, completed, failed, and cancelled states. Keep rows neutral and preserve local role icons and status signals. Normally running tasks must not appear as error alerts.

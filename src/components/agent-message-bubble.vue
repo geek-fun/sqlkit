@@ -519,6 +519,7 @@ function toolVerb(toolName: string, tc: AgentToolCall): string {
 
 .message-bubble.message-user {
   justify-content: flex-end;
+  padding: 4px 6px 6px 0;
 }
 
 .message-bubble.message-assistant,
@@ -544,9 +545,15 @@ function toolVerb(toolName: string, tc: AgentToolCall): string {
 }
 
 .user-content {
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  border-bottom-right-radius: 4px;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: var(--chat-user-glass-bg);
+  color: hsl(var(--foreground));
+  border: 1px solid var(--chat-user-glass-border);
+  box-shadow: var(--chat-user-glass-shadow);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(140%);
+  overflow-wrap: anywhere;
 }
 
 .assistant-content {

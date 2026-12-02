@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTransferStore } from '@/store/transferStore'
 import WindowControls from './WindowControls.vue'
 
-defineProps<{
-  hideAiButton?: boolean
+const props = defineProps<{
+  disableAiButton?: boolean
+  aiButtonDisabledReason?: string
   workspaceHeader?: boolean
   isMac: boolean
   reserveTrafficLights: boolean
@@ -17,8 +20,21 @@ const emit = defineEmits<{
   toggleTaskManager: []
 }>()
 
+const { t } = useI18n()
 const transferStore = useTransferStore()
 const { taskCount } = storeToRefs(transferStore)
+
+const aiButtonTooltip = computed(() =>
+  props.disableAiButton && props.aiButtonDisabledReason
+    ? props.aiButtonDisabledReason
+    : t('aside.aiAssistant'),
+)
+
+const handleAiClick = () => {
+  if (props.disableAiButton)
+    return
+  emit('toggleAi')
+}
 </script>
 
 <template>
@@ -50,19 +66,28 @@ const { taskCount } = storeToRefs(transferStore)
       <div class="h-full min-w-8" :class="{ 'flex-1': !workspaceHeader }" data-tauri-drag-region />
       <div class="flex shrink-0 items-center relative z-10">
         <TooltipProvider>
-          <Tooltip v-if="!hideAiButton">
+          <Tooltip>
             <TooltipTrigger as-child>
-              <Button variant="ghost" size="icon" class="shrink-0 h-8 w-8" :aria-label="$t('aside.aiAssistant')" @click="emit('toggleAi')">
-                <span class="i-carbon-chat-bot h-4 w-4" />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="shrink-0 h-8 w-8"
+                :class="disableAiButton && 'opacity-50 cursor-not-allowed hover:bg-transparent hover:text-current'"
+                :aria-label="$t('aside.aiAssistant')"
+                :aria-disabled="disableAiButton || undefined"
+                @click="handleAiClick"
+              >
+                <span class="i-carbon-chat-bot h-4 w-4" aria-hidden="true" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{{ $t('aside.aiAssistant') }}</TooltipContent>
+            <TooltipContent>{{ aiButtonTooltip }}</TooltipContent>
           </Tooltip>
 
           <Tooltip>
             <TooltipTrigger as-child>
-              <Button variant="ghost" size="icon" class="shrink-0 h-8 w-8 relative" :aria-label="$t('transfer.tasks.title')" @click="emit('toggleTaskManager')">
-                <span class="i-carbon-list-boxes h-4 w-4" />
+              <Button type="button" variant="ghost" size="icon" class="shrink-0 h-8 w-8 relative" :aria-label="$t('transfer.tasks.title')" @click="emit('toggleTaskManager')">
+                <span class="i-carbon-list-boxes h-4 w-4" aria-hidden="true" />
                 <span
                   v-if="taskCount > 0"
                   class="text-caption text-foreground font-medium px-1 border border-border rounded-full bg-secondary flex h-4 min-w-4 items-center justify-center absolute -right-0.5 -top-0.5"

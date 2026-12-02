@@ -314,7 +314,11 @@ function syncAllProviderModels() {
 </script>
 
 <template>
-  <AppLayout :hide-ai-button="true" workspace-header>
+  <AppLayout
+    disable-ai-button
+    :ai-button-disabled-reason="t('aside.aiAssistantInDataStudio')"
+    workspace-header
+  >
     <template #header>
       <div v-if="entitlementStore.isLocalUltimate" class="ps-2 flex flex-1 gap-2 h-full min-w-0 items-center">
         <TooltipProvider>

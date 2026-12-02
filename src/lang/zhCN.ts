@@ -159,6 +159,7 @@ export const zhCN = {
   },
   aside: {
     aiAssistant: 'AI 助手',
+    aiAssistantInDataStudio: 'AI 助手（当前已在 Data Studio 中）',
     tasks: '任务',
   },
   connection: {

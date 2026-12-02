@@ -159,6 +159,7 @@ export const ptBR = {
   },
   aside: {
     aiAssistant: 'Assistente de IA',
+    aiAssistantInDataStudio: 'Assistente de IA (já está no Data Studio)',
     tasks: 'Tarefas',
   },
   connection: {

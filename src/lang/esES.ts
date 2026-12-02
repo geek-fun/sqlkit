@@ -159,6 +159,7 @@ export const esES = {
   },
   aside: {
     aiAssistant: 'Asistente de IA',
+    aiAssistantInDataStudio: 'Asistente de IA (ya estás en Data Studio)',
     tasks: 'Tareas',
   },
   connection: {
