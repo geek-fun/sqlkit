@@ -373,7 +373,16 @@ test('opens archived history in the AI Assistant and saves retention through its
         id: 'turn-2-assistant',
         session_id: 'recent',
         role: 'assistant',
-        content: 'Created DocKit #558 — Add browser UI smoke tests. It proposes a shared Playwright suite in CI, starting with PartiQL autocomplete through the real app.',
+        content: [
+          'Created DocKit #558 — Add browser UI smoke tests.',
+          '',
+          '| Engine | Count | Coverage |',
+          '|--------|-------|----------|',
+          '| Elasticsearch | 22 | SearchDSL + SQL |',
+          '| DynamoDB | 7 | PartiQL autocomplete |',
+          '',
+          'It proposes a shared Playwright suite in CI, starting with PartiQL autocomplete through the real app and expanding to query grids and Data Studio flows.',
+        ].join('\n'),
         created_at: baseTime - 390_000,
       },
       {
@@ -401,7 +410,16 @@ test('opens archived history in the AI Assistant and saves retention through its
         id: 'turn-4-assistant',
         session_id: 'recent',
         role: 'assistant',
-        content: `${longParagraph}\n\n${longParagraph}`,
+        content: [
+          'Run this migration to add the composite index on `orders`:',
+          '',
+          '```sql',
+          'CREATE INDEX CONCURRENTLY idx_orders_region_created',
+          '  ON orders (region_id, created_at DESC);',
+          '```',
+          '',
+          longParagraph,
+        ].join('\n'),
         created_at: baseTime - 50_000,
       },
     ]
@@ -416,6 +434,10 @@ test('opens archived history in the AI Assistant and saves retention through its
     const threadColumn = page.locator('.chat-thread-messages')
     const composerColumn = page.locator('.chat-input-area .chat-thread-column')
     await expect(threadColumn).toBeVisible()
+    await expect(page.locator('.assistant-content').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const codeBlockContent = page.locator('.markdown-body pre > code.code-block-content').first()
+    await expect(codeBlockContent).toBeVisible()
+    await expect(codeBlockContent).toHaveCSS('padding', '14px 16px')
 
     const stageBox = (await stage.boundingBox())!
     const threadBox = (await threadColumn.boundingBox())!
@@ -443,6 +465,10 @@ test('opens archived history in the AI Assistant and saves retention through its
     await expect(preview).toBeVisible()
     await expect(preview).toContainText('Create an issue to record the UI test gap')
     await expect(preview).toContainText('Created DocKit #558')
+    await expect(preview).not.toContainText('|---')
+    await expect(preview).not.toContainText('| Engine |')
+    const previewBox = (await preview.boundingBox())!
+    expect(previewBox.height).toBeLessThanOrEqual(120)
 
     await page.screenshot({
       path: testInfo.outputPath(`data-studio-quick-view-${locale}-1600.png`),
