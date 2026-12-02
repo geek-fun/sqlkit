@@ -158,6 +158,7 @@ export const zhTW = {
   },
   aside: {
     aiAssistant: 'AI 助理',
+    aiAssistantInDataStudio: 'AI 助理（目前已位於 Data Studio）',
     tasks: '工作',
   },
   connection: {

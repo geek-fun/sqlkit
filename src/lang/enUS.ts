@@ -159,6 +159,7 @@ export const enUS = {
   },
   aside: {
     aiAssistant: 'AI Assistant',
+    aiAssistantInDataStudio: 'AI Assistant (already in Data Studio)',
     tasks: 'Tasks',
   },
   connection: {

@@ -158,6 +158,7 @@ export const jaJP = {
   },
   aside: {
     aiAssistant: 'AI アシスタント',
+    aiAssistantInDataStudio: 'AI アシスタント（Data Studio を表示中）',
     tasks: 'タスク',
   },
   connection: {

@@ -44,6 +44,9 @@
   --syntax-string: 23.16 60.64% 36.86%;
   --syntax-number: 270.65 39.66% 45.49%;
   --syntax-comment: 98.18 12.09% 35.69%;
+  --chat-user-glass-bg: linear-gradient(180deg, hsl(0 0% 100% / 0.92) 0%, hsl(var(--secondary) / 0.65) 100%);
+  --chat-user-glass-border: hsl(var(--border) / 0.85);
+  --chat-user-glass-shadow: 0 1px 2px hsl(var(--foreground) / 0.04), 0 6px 16px -4px hsl(var(--foreground) / 0.08), inset 0 1px 0 hsl(0 0% 100% / 0.9);
 }
 
 .dark {
@@ -90,6 +93,9 @@
   --syntax-string: 26.40 47.77% 69.22%;
   --syntax-number: 264.49 51.58% 81.37%;
   --syntax-comment: 112.50 7.55% 58.43%;
+  --chat-user-glass-bg: linear-gradient(180deg, hsl(var(--accent) / 0.72) 0%, hsl(var(--card) / 0.62) 100%);
+  --chat-user-glass-border: hsl(var(--foreground) / 0.14);
+  --chat-user-glass-shadow: 0 1px 2px hsl(0 0% 0% / 0.28), 0 8px 20px -6px hsl(0 0% 0% / 0.48), inset 0 1px 0 hsl(var(--foreground) / 0.14);
 }
 
 :root {

@@ -197,4 +197,28 @@ describe('tool outcome notices', () => {
     expect(activityBodyBlock).not.toContain('white-space: pre-wrap')
     expect(thinkingBodyBlock).toContain('white-space: normal')
   })
+
+  it('styles user messages as a neutral glass container instead of solid primary', () => {
+    const sfc = readFileSync(join(__dirname, '../components/agent-message-bubble.vue'), 'utf8')
+    const css = readFileSync(join(__dirname, '../assets/index.css'), 'utf8')
+    const userContentBlock = sfc.match(/\.user-content\s*\{([^}]*)\}/)?.[1] ?? ''
+    const lightBlock = css.slice(css.indexOf('{') + 1, css.indexOf('}'))
+    const darkBlock = css.match(/\.dark \{([^}]+)\}/)?.[1] ?? ''
+
+    expect(userContentBlock).not.toContain('var(--primary)')
+    expect(userContentBlock).toContain('var(--chat-user-glass-bg)')
+    expect(userContentBlock).toContain('var(--chat-user-glass-border)')
+    expect(userContentBlock).toContain('var(--chat-user-glass-shadow)')
+    expect(userContentBlock).toContain('color: hsl(var(--foreground))')
+    expect(userContentBlock).toContain('backdrop-filter:')
+
+    ;[
+      '--chat-user-glass-bg',
+      '--chat-user-glass-border',
+      '--chat-user-glass-shadow',
+    ].forEach((token) => {
+      expect(lightBlock).toContain(token)
+      expect(darkBlock).toContain(token)
+    })
+  })
 })

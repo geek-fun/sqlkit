@@ -285,8 +285,38 @@ test('opens archived history in the AI Assistant and saves retention through its
     const toggle = header.locator('[aria-controls="data-studio-conversations"]')
     const aside = page.locator('#data-studio-conversations')
     const composer = page.locator('textarea.chat-textarea')
+    const aiButton = header.getByRole('button', {
+      name: locale === 'zhCN'
+        ? 'AI 助手'
+        : 'AI Assistant',
+      exact: true,
+    })
+    const expectedTooltip = locale === 'zhCN'
+      ? 'AI 助手（当前已在 Data Studio 中）'
+      : 'AI Assistant (already in Data Studio)'
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(aiButton).toBeVisible()
+    await expect(aiButton).toBeDisabled()
+    await expect(aiButton).toHaveAttribute('aria-disabled', 'true')
+    await aiButton.focus()
+    await expect(aiButton).toBeFocused()
+    await expect(page.getByRole('tooltip', { name: expectedTooltip })).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.ai-assistant-resizable')).toHaveCount(0)
+    await aiButton.hover()
+    await expect(page.getByRole('tooltip', { name: expectedTooltip })).toBeVisible()
+    await aiButton.click({ force: true })
+    await expect(page.locator('.ai-assistant-resizable')).toHaveCount(0)
+    await aiButton.evaluate(element => (element as HTMLElement).blur())
+    await page.mouse.move(0, 0)
     await expect(aside.getByRole('button', { name: /^Review schema changes/ })).toBeVisible()
+    await aside.getByRole('button', { name: /^Inspect index usage/ }).click()
+    const userBubble = page.locator('.message-bubble.message-user .user-content').first()
+    await expect(userBubble).toBeVisible()
+    await expect(userBubble).toHaveCSS('border-radius', '20px')
+    await expect(userBubble).toHaveCSS('background-image', /linear-gradient/)
+    await expect(userBubble).toHaveCSS('backdrop-filter', /blur\(12px\)/)
+    await expect(userBubble).not.toHaveCSS('box-shadow', 'none')
     await expect(header).toHaveCSS('height', '40px')
     for (const [width, height] of [
       [1600, 1000],
@@ -295,6 +325,7 @@ test('opens archived history in the AI Assistant and saves retention through its
     ]) {
       await page.setViewportSize({ width, height })
       await expect(aside).toHaveCSS('width', '260px')
+      await expect(aiButton).toBeInViewport()
       await expect(composer).toBeInViewport()
       await expect(header.getByRole('heading')).toBeInViewport()
       await page.screenshot({

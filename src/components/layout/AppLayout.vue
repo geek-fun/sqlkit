@@ -10,7 +10,8 @@ import AppSidebar from './AppSidebar.vue'
 import TaskSidebar from './TaskSidebar.vue'
 
 const props = defineProps<{
-  hideAiButton?: boolean
+  disableAiButton?: boolean
+  aiButtonDisabledReason?: string
   workspaceHeader?: boolean
 }>()
 
@@ -26,7 +27,9 @@ const navRailWidth = computed(() => reserveTrafficLights.value ? '80px' : '3.5re
 
 const entitlementStore = useEntitlementStore()
 
-function toggleAi() {
+const toggleAi = () => {
+  if (props.disableAiButton)
+    return
   if (sidePanel.value !== 'ai' && !entitlementStore.isLocalUltimate) {
     openUpgradeDialog('ai')
     return
@@ -36,7 +39,7 @@ function toggleAi() {
     : 'ai'
 }
 
-function toggleTaskManager() {
+const toggleTaskManager = () => {
   sidePanel.value = sidePanel.value === 'tasks'
     ? 'none'
     : 'tasks'
@@ -46,7 +49,8 @@ function toggleTaskManager() {
 <template>
   <div class="flex flex-col h-screen overflow-hidden" :style="{ '--app-nav-rail-width': navRailWidth }">
     <AppHeader
-      :hide-ai-button="props.hideAiButton ?? false"
+      :disable-ai-button="props.disableAiButton ?? false"
+      :ai-button-disabled-reason="props.aiButtonDisabledReason"
       :workspace-header="props.workspaceHeader"
       :is-mac="isMac"
       :reserve-traffic-lights="reserveTrafficLights"
@@ -62,7 +66,7 @@ function toggleTaskManager() {
           <slot />
         </div>
         <AiAssistantSidebar
-          v-if="sidePanel === 'ai'"
+          v-if="sidePanel === 'ai' && !props.disableAiButton"
           @close="sidePanel = 'none'"
         />
         <TaskSidebar

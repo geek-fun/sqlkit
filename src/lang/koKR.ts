@@ -159,6 +159,7 @@ export const koKR = {
   },
   aside: {
     aiAssistant: 'AI 어시스턴트',
+    aiAssistantInDataStudio: 'AI 어시스턴트 (이미 Data Studio에 있음)',
     tasks: '작업',
   },
   connection: {
