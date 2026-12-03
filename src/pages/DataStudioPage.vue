@@ -15,7 +15,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { PaidGate } from '@/components/upgrade'
 import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
 import { useDataStudioChatAgent } from '@/composables/useDataStudioChatAgent'
-import { toast } from '@/composables/useNotifications'
 import { useAppStore } from '@/store'
 import { DatabaseType, useConnectionStore } from '@/store/connectionStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -90,7 +89,6 @@ const {
   sendMessage,
   handleConfirmation: rawHandleConfirmation,
   cancelSession,
-  clearChat,
   dismissError,
   activeSessionSources,
   lastSettings,
@@ -129,8 +127,6 @@ function resetAddSourceState() {
 }
 
 onClickOutside(addSourcePickerRef, resetAddSourceState)
-
-const hasMessages = computed(() => messages.value.length > 0)
 
 const emptyHint = computed(() =>
   activeSessionSources.value.length > 0
@@ -238,17 +234,6 @@ const switchSession = (sessionId: string) => {
 }
 
 const startNewSession = () => dataStudioStore.setActiveSession('')
-
-const handleClearChat = async () => {
-  try {
-    await clearChat()
-  }
-  catch (error) {
-    toast.error(t('dataStudio.history.updateFailed'), {
-      description: String(error),
-    })
-  }
-}
 
 watch(() => activeSession.value?.id, (id) => {
   showModifyModal.value = false
@@ -359,14 +344,6 @@ function syncAllProviderModels() {
               </Button>
             </TooltipTrigger>
             <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
-          </Tooltip>
-          <Tooltip v-else-if="hasMessages && !isArchived">
-            <TooltipTrigger as-child>
-              <Button variant="ghost" size="icon" class="shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.clearChat')" @click="handleClearChat">
-                <span aria-hidden="true" class="i-carbon-trash-can h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{{ t('dataStudio.agent.clearChat') }}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
       </div>
