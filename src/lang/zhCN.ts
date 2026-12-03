@@ -182,6 +182,8 @@ export const zhCN = {
     sshProfilesSection: 'SSH 配置档案',
     searchSshProfiles: '搜索 SSH 配置档案…',
     noMatchingSshProfiles: '没有符合搜索条件的 SSH 配置档案。',
+    gridView: '网格视图',
+    listView: '列表视图',
     sshProfile: 'SSH 配置档案',
   },
   common: {

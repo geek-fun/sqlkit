@@ -182,6 +182,8 @@ export const enUS = {
     sshProfilesSection: 'SSH Profiles',
     searchSshProfiles: 'Search SSH profiles...',
     noMatchingSshProfiles: 'No SSH profiles match your search.',
+    gridView: 'Grid view',
+    listView: 'List view',
     sshProfile: 'SSH Profile',
   },
   common: {

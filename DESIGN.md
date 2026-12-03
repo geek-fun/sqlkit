@@ -187,7 +187,7 @@ The database selector in the tree toolbar lists databases for the active connect
 
 ### Spacing and containers
 
-- Keep separate search fields with the SSH Profiles and Saved Connections section headings.
+- Keep separate search fields with the SSH Profiles and Saved Connections section headings, and give both sections the same grid/list arrangement toggle.
 - Use a primarily 4px rhythm: 4 / 8 / 12 / 16 / 24 / 32px. Existing compact controls may keep 6px internal padding.
 - Typical gaps are 4–8px between icons and text, 4–8px within action groups, 12–16px inside sections, and 24px between major groups.
 - Organize content with separators, headings, and whitespace first. Editors and results are continuous work surfaces; do not wrap every toolbar or field in another card.
