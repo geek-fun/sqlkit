@@ -11,10 +11,6 @@ import ArchivedSessionBanner from '@/views/data-studio/components/archived-sessi
 import DeleteSessionDialog from '@/views/data-studio/components/delete-session-dialog.vue'
 import SessionHistoryPanel from '@/views/data-studio/components/session-history-panel.vue'
 
-const emit = defineEmits<{
-  close: []
-}>()
-
 const { t } = useI18n()
 const dataStudioStore = useDataStudioStore()
 
@@ -63,10 +59,6 @@ const handleClearChat = async () => {
   }
 }
 
-function handleClose() {
-  emit('close')
-}
-
 function onModelChange(modelId: string) {
   const sess = dataStudioStore.activeSidebarSession
   if (sess?.id) {
@@ -89,6 +81,32 @@ onMounted(async () => {
 
 <template>
   <div class="ai-assistant-resizable">
+    <!-- Header actions render in the window bar above the pane -->
+    <Teleport to="#app-pane-header-actions" defer>
+      <button
+        class="header-icon-btn"
+        :title="t('dataStudio.history.newSession')"
+        @click="handleNewSession"
+      >
+        <span class="i-carbon-add h-3.5 w-3.5" />
+      </button>
+      <button
+        class="header-icon-btn"
+        :class="{ 'header-icon-btn--active': historyPanelOpen }"
+        :title="t('dataStudio.history.title')"
+        @click="historyPanelOpen = !historyPanelOpen"
+      >
+        <span class="i-carbon-time h-3.5 w-3.5" />
+      </button>
+      <button
+        v-if="messages.length && !isLoading && dataStudioStore.activeSidebarSession?.archived_at == null"
+        class="header-icon-btn"
+        :title="t('dataStudio.agent.clearChat')"
+        @click="handleClearChat"
+      >
+        <span class="i-carbon-trash-can h-3.5 w-3.5" />
+      </button>
+    </Teleport>
     <PaidGate feature="ai" compact class="h-full w-full">
       <!-- Session history slide-over -->
       <transition name="history-slide">
@@ -131,47 +149,7 @@ onMounted(async () => {
           @confirm-tool-call="handleConfirmation"
           @model-change="onModelChange"
           @dismiss-error="dismissError"
-        >
-          <template #header>
-            <div class="header-row">
-              <span class="header-title">
-                {{ $t('aside.aiAssistant') }}
-              </span>
-              <div class="header-actions">
-                <button
-                  class="header-icon-btn"
-                  :title="t('dataStudio.history.newSession')"
-                  @click="handleNewSession"
-                >
-                  <span class="i-carbon-add h-3.5 w-3.5" />
-                </button>
-                <button
-                  class="header-icon-btn"
-                  :class="{ 'header-icon-btn--active': historyPanelOpen }"
-                  :title="t('dataStudio.history.title')"
-                  @click="historyPanelOpen = !historyPanelOpen"
-                >
-                  <span class="i-carbon-time h-3.5 w-3.5" />
-                </button>
-                <button
-                  v-if="messages.length && !isLoading && dataStudioStore.activeSidebarSession?.archived_at == null"
-                  class="header-icon-btn"
-                  :title="t('dataStudio.agent.clearChat')"
-                  @click="handleClearChat"
-                >
-                  <span class="i-carbon-trash-can h-3.5 w-3.5" />
-                </button>
-                <button
-                  class="header-icon-btn header-icon-btn--close"
-                  :title="t('common.buttons.close')"
-                  @click="handleClose"
-                >
-                  <span class="i-carbon-close h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          </template>
-        </ChatPanel>
+        />
       </div>
       <DeleteSessionDialog v-model="pendingDeleteId" />
     </PaidGate>
@@ -209,27 +187,6 @@ onMounted(async () => {
   opacity: 0;
 }
 
-.header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-shrink: 0;
-  height: 40px;
-  padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--workspace-divider);
-}
-
-.header-title {
-  font-size: var(--font-size-body);
-  font-weight: 600;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
 .header-icon-btn {
   display: flex;
   align-items: center;
@@ -252,9 +209,5 @@ onMounted(async () => {
 .header-icon-btn--active {
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
-}
-
-.header-icon-btn--close {
-  margin-left: 4px;
 }
 </style>
