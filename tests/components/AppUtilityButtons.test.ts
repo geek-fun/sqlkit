@@ -5,12 +5,9 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
-import AppHeader from '@/components/layout/AppHeader.vue'
+import AppUtilityButtons from '@/components/layout/AppUtilityButtons.vue'
 import { enUS } from '@/lang/enUS'
 
-jest.mock('@/components/layout/WindowControls.vue', () => ({
-  default: { template: '<div data-window-controls />' },
-}))
 jest.mock('@/components/ui/button', () => ({
   Button: { template: '<button><slot /></button>' },
 }))
@@ -21,13 +18,12 @@ jest.mock('@/components/ui/tooltip', () => ({
   TooltipTrigger: { template: '<div><slot /></div>' },
 }))
 
-const renderHeader = (props: Partial<InstanceType<typeof AppHeader>['$props']> = {}) => {
+const renderButtons = (props: Partial<InstanceType<typeof AppUtilityButtons>['$props']> = {}) => {
   const pinia = createPinia()
   setActivePinia(pinia)
-  return mount(AppHeader, {
+  return mount(AppUtilityButtons, {
     props: {
-      isMac: true,
-      reserveTrafficLights: true,
+      activePanel: null,
       ...props,
     },
     global: {
@@ -43,20 +39,22 @@ const renderHeader = (props: Partial<InstanceType<typeof AppHeader>['$props']> =
   })
 }
 
-it('renders the AI Assistant button as enabled by default and emits toggleAi', async () => {
-  const wrapper = renderHeader()
+it('renders the AI Assistant button as enabled by default and emits toggle', async () => {
+  const wrapper = renderButtons()
   const aiButton = wrapper.get('button[aria-label="AI Assistant"]')
 
   expect(aiButton.attributes('aria-disabled')).toBeUndefined()
   expect(wrapper.findAll('[data-tooltip-content]')[0].text()).toBe('AI Assistant')
 
   await aiButton.trigger('click')
-  expect(wrapper.emitted('toggleAi')).toHaveLength(1)
+  expect(wrapper.emitted('toggle')).toEqual([
+    ['ai'],
+  ])
   wrapper.unmount()
 })
 
 it('keeps the AI Assistant button visible but disabled with an explanation when disabled', async () => {
-  const wrapper = renderHeader({
+  const wrapper = renderButtons({
     disableAiButton: true,
     aiButtonDisabledReason: enUS.aside.aiAssistantInDataStudio,
   })
@@ -67,10 +65,16 @@ it('keeps the AI Assistant button visible but disabled with an explanation when 
   expect(aiButton.attributes('aria-disabled')).toBe('true')
   expect(wrapper.findAll('[data-tooltip-content]')[0].text()).toBe(enUS.aside.aiAssistantInDataStudio)
 
+  // The button still reports the intent; AppLayout gates the panel behind the upgrade dialog.
   await aiButton.trigger('click')
-  expect(wrapper.emitted('toggleAi')).toBeUndefined()
+  expect(wrapper.emitted('toggle')).toEqual([
+    ['ai'],
+  ])
 
   await tasksButton.trigger('click')
-  expect(wrapper.emitted('toggleTaskManager')).toHaveLength(1)
+  expect(wrapper.emitted('toggle')).toEqual([
+    ['ai'],
+    ['tasks'],
+  ])
   wrapper.unmount()
 })
