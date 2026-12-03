@@ -175,9 +175,10 @@ defineExpose({ focusActive })
           v-for="({ id, connection, connected, statusLabel }, index) in connections"
           :key="id"
           role="presentation"
-          class="group workspace-tab flex shrink-0 transition-[background-color,color] duration-150 ease-out items-center self-end motion-reduce:transition-none"
+          class="group workspace-tab flex shrink-0 transition-[background-color,color,border-radius] duration-150 ease-out items-center self-end motion-reduce:transition-none"
           :class="{
             'workspace-tab--active text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome h-9': activeId === id,
+            'workspace-tab--lead': activeId === id && index === 0,
             'text-muted-foreground mb-1 px-px pt-px rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
           }"
         >
@@ -247,13 +248,21 @@ defineExpose({ focusActive })
 }
 
 /* Overlaps the active first tab's left border with the same chrome surface so
-   the traffic-light area and the tab read as one continuous block. Fades in
-   step with the tab's own background transition. */
+   the traffic-light area and the tab read as one continuous block. The tab
+   drops its own left border and rounding there; a 1px padding keeps the label
+   offset identical to the bordered state. Fades in step with the tab's own
+   background transition. */
+.workspace-tab--lead {
+  border-left-width: 0;
+  padding-left: 1px;
+  border-top-left-radius: 0;
+}
+
 .workspace-leading-cap {
   right: 100%;
   bottom: 0;
   z-index: 1;
-  width: calc(var(--window-leading-inset) + 1px);
+  width: var(--window-leading-inset);
   height: 2.25rem;
   box-sizing: border-box;
   background-color: hsl(var(--chrome));
