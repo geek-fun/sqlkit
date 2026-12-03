@@ -179,6 +179,8 @@ export const jaJP = {
     addSshProfile: 'SSH プロファイルを追加',
     copySuffix: ' (コピー)',
     sshProfilesSection: 'SSH プロファイル',
+    searchSshProfiles: 'SSH プロファイルを検索…',
+    noMatchingSshProfiles: '検索条件に一致する SSH プロファイルはありません。',
     sshProfile: 'SSH プロファイル',
   },
   common: {

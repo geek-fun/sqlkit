@@ -2,7 +2,6 @@
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ChatPanel from '@/components/chat-panel.vue'
-import { ResizeHandle } from '@/components/ui/resize-handle'
 // NOTE: without this import the <PaidGate> tag resolves to an unknown element
 import { PaidGate } from '@/components/upgrade'
 import { toast } from '@/composables/useNotifications'
@@ -18,10 +17,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const dataStudioStore = useDataStudioStore()
-
-const MIN_WIDTH = 320
-const MAX_WIDTH = 600
-const DEFAULT_WIDTH = 420
 
 const {
   isLoading,
@@ -44,7 +39,6 @@ function handleConfirmation(msgId: string, event: { toolCallId: string, action: 
   rawHandleConfirmation(msgId, event.toolCallId, event.action)
 }
 
-const currentWidth = ref(DEFAULT_WIDTH)
 const historyPanelOpen = ref(false)
 const pendingDeleteId = ref<string>()
 
@@ -94,17 +88,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="ai-assistant-resizable" :style="{ width: `${currentWidth}px` }">
-    <ResizeHandle
-      v-model="currentWidth"
-      :label="t('common.resize.assistant')"
-      grow="left"
-      :min="MIN_WIDTH"
-      :max="MAX_WIDTH"
-      :initial="DEFAULT_WIDTH"
-      class="inset-y-0 left-0 absolute z-10"
-    />
-
+  <div class="ai-assistant-resizable">
     <PaidGate feature="ai" compact class="h-full w-full">
       <!-- Session history slide-over -->
       <transition name="history-slide">
@@ -199,7 +183,6 @@ onMounted(async () => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid hsl(var(--border));
   position: relative;
   background: hsl(var(--background));
 }
@@ -230,13 +213,15 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 12px 12px 16px;
-  border-bottom: 1px solid hsl(var(--border));
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--workspace-divider);
 }
 
 .header-title {
-  font-size: var(--font-size-title);
-  font-weight: 700;
+  font-size: var(--font-size-body);
+  font-weight: 600;
 }
 
 .header-actions {

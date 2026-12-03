@@ -317,10 +317,12 @@ function syncAllProviderModels() {
   <AppLayout
     disable-ai-button
     :ai-button-disabled-reason="t('aside.aiAssistantInDataStudio')"
-    workspace-header
+    :workspace-sidebar-open="sidebarOpen"
+    class="data-studio-layout"
+    :class="{ 'data-studio-layout--collapsed': !sidebarOpen }"
   >
-    <template #header>
-      <div v-if="entitlementStore.isLocalUltimate" class="ps-2 flex flex-1 gap-2 h-full min-w-0 items-center">
+    <template v-if="entitlementStore.isLocalUltimate" #header>
+      <div class="ps-2 flex flex-1 h-full items-center" data-tauri-drag-region>
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger as-child>
@@ -338,11 +340,18 @@ function syncAllProviderModels() {
             </TooltipTrigger>
             <TooltipContent>{{ sidebarLabel }}</TooltipContent>
           </Tooltip>
-          <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
-          <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle">
-            {{ sessionTitle }}
-          </h1>
-          <div class="flex-1 h-full min-w-2" data-tauri-drag-region />
+        </TooltipProvider>
+      </div>
+    </template>
+
+    <template v-if="entitlementStore.isLocalUltimate" #workspaceTitle>
+      <div class="px-3 flex flex-1 gap-2 h-full min-w-0 items-center" data-tauri-drag-region>
+        <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
+        <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle">
+          {{ sessionTitle }}
+        </h1>
+        <div class="flex-1 h-full" data-tauri-drag-region />
+        <TooltipProvider>
           <Tooltip v-if="isLoading && !isArchived">
             <TooltipTrigger as-child>
               <Button variant="ghost" size="icon" class="text-destructive-text shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.stop')" @click="cancelSession">
@@ -361,20 +370,18 @@ function syncAllProviderModels() {
           </Tooltip>
         </TooltipProvider>
       </div>
-      <div v-else class="flex-1 h-full" data-tauri-drag-region />
     </template>
 
     <PaidGate feature="ai" class="h-full w-full">
-      <div class="bg-background flex h-full min-h-0">
+      <div class="data-studio-workspace bg-chrome h-full min-h-0">
         <aside
           id="data-studio-conversations"
-          class="bg-chrome shrink-0 overflow-hidden motion-safe:transition-[width]"
-          :class="sidebarOpen ? 'border-r w-[260px]' : 'w-0'"
+          class="bg-chrome min-w-0 overflow-hidden"
           :inert="!sidebarOpen"
           :aria-hidden="!sidebarOpen"
           :aria-label="t('dataStudio.history.sidebarLabel')"
         >
-          <div class="h-full w-[259px]">
+          <div class="conversation-history h-full w-[var(--conversation-sidebar-width)]">
             <SessionHistoryPanel
               :active-session-id="dataStudioStore.activeSessionId"
               @select="switchSession"
@@ -384,7 +391,10 @@ function syncAllProviderModels() {
           </div>
         </aside>
 
-        <div class="flex flex-1 flex-col min-w-0">
+        <section
+          class="conversation-pane border-l border-t bg-background flex flex-col min-h-0 min-w-0 overflow-hidden"
+          :class="{ 'conversation-pane--collapsed': !sidebarOpen }"
+        >
           <ArchivedSessionBanner
             v-if="activeSession?.archived_at != null"
             :session-id="activeSession.id"
@@ -582,7 +592,7 @@ function syncAllProviderModels() {
               </template>
             </ChatPanel>
           </div>
-        </div>
+        </section>
 
         <!-- Modals -->
         <DeleteSessionDialog v-model="pendingDeleteId" />
@@ -593,6 +603,53 @@ function syncAllProviderModels() {
 </template>
 
 <style scoped>
+.data-studio-layout {
+  --conversation-sidebar-width: 232px;
+  --workspace-sidebar-width: var(--conversation-sidebar-width);
+  --workspace-sidebar-motion: 320ms cubic-bezier(0.32, 0, 0.24, 1);
+}
+
+.data-studio-layout--collapsed {
+  --workspace-sidebar-width: 0px;
+  --workspace-sidebar-motion: 280ms cubic-bezier(0.32, 0, 0.24, 1);
+}
+
+.data-studio-workspace {
+  display: grid;
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  transition: grid-template-columns var(--workspace-sidebar-motion);
+}
+
+.conversation-history {
+  box-shadow: inset 1px 0 var(--workspace-divider);
+  transition: opacity var(--workspace-sidebar-motion);
+}
+
+.data-studio-layout--collapsed .conversation-history {
+  opacity: 0;
+}
+
+.conversation-pane {
+  border-left-color: var(--workspace-divider);
+  border-top-color: transparent;
+  border-bottom-left-radius: var(--radius);
+  transition:
+    border-top-color var(--workspace-sidebar-motion),
+    border-top-left-radius var(--workspace-sidebar-motion);
+}
+
+.conversation-pane--collapsed {
+  border-top-color: var(--workspace-divider);
+  border-top-left-radius: var(--radius);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .data-studio-layout {
+    --workspace-sidebar-motion: 0ms;
+  }
+}
+
 .data-studio-conversation {
   flex: 1;
   min-height: 0;

@@ -207,17 +207,11 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
 
 <template>
   <AppLayout>
-    <div class="flex flex-col h-full">
-      <!-- Sticky header -->
-      <div class="px-6 py-4 border-b bg-background top-0 sticky z-10">
-        <div class="mx-auto flex gap-3 max-w-4xl items-center">
-          <h1 class="text-xl font-semibold">
-            {{ t('pages.settings.title') }}
-          </h1>
-          <span v-if="preferencesSaved" class="text-xs text-muted-foreground ml-auto flex gap-1.5 items-center" role="status"><span class="i-lucide-circle-check text-success h-3.5 w-3.5" aria-hidden="true" />{{ t('pages.settings.feedback.saved') }}</span>
-        </div>
-      </div>
+    <template v-if="preferencesSaved" #headerActions>
+      <span v-if="preferencesSaved" class="text-xs text-muted-foreground flex gap-1.5 items-center" role="status"><span class="i-lucide-circle-check text-success h-3.5 w-3.5" aria-hidden="true" />{{ t('pages.settings.feedback.saved') }}</span>
+    </template>
 
+    <div class="flex flex-col h-full">
       <!-- Tabbed settings content -->
       <Tabs
         v-model="activeTab"

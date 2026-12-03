@@ -180,6 +180,8 @@ export const koKR = {
     addSshProfile: 'SSH 프로필 추가',
     copySuffix: ' (복사본)',
     sshProfilesSection: 'SSH 프로필',
+    searchSshProfiles: 'SSH 프로필 검색…',
+    noMatchingSshProfiles: '검색 조건에 맞는 SSH 프로필이 없습니다.',
     sshProfile: 'SSH 프로필',
   },
   common: {

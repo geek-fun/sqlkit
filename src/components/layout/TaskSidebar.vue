@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import type { BackgroundTask } from '@/types/transfer'
-import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import TaskCard from '@/components/transfer/tasks/TaskCard.vue'
-import { ResizeHandle } from '@/components/ui/resize-handle'
 import { useTransferStore } from '@/store/transferStore'
 
 const emit = defineEmits<{
@@ -14,12 +12,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const router = useRouter()
 const transferStore = useTransferStore()
-
-const MIN_WIDTH = 320
-const MAX_WIDTH = 600
-const DEFAULT_WIDTH = 420
-
-const currentWidth = ref(DEFAULT_WIDTH)
 
 function handleGoToTask(task: BackgroundTask) {
   transferStore.openTask(task.id)
@@ -40,17 +32,7 @@ function hasDismissable() {
 </script>
 
 <template>
-  <div class="task-sidebar-resizable" :style="{ width: `${currentWidth}px` }">
-    <ResizeHandle
-      v-model="currentWidth"
-      :label="t('common.resize.tasks')"
-      grow="left"
-      :min="MIN_WIDTH"
-      :max="MAX_WIDTH"
-      :initial="DEFAULT_WIDTH"
-      class="inset-y-0 left-0 absolute z-10"
-    />
-
+  <div class="task-sidebar-resizable">
     <div class="flex flex-col h-full">
       <!-- Header -->
       <div class="header-row">
@@ -62,12 +44,16 @@ function hasDismissable() {
           <button
             v-if="hasDismissable()"
             class="header-icon-btn"
+            :aria-label="t('transfer.tasks.clearCompleted')"
+            :title="t('transfer.tasks.clearCompleted')"
             @click="transferStore.clearCompletedTasks()"
           >
             <span class="i-carbon-checkmark h-4 w-4" />
           </button>
           <button
             class="header-icon-btn"
+            :aria-label="t('common.buttons.close')"
+            :title="t('common.buttons.close')"
             @click="emit('close')"
           >
             <span class="i-carbon-close h-4 w-4" />
@@ -104,7 +90,6 @@ function hasDismissable() {
   height: 100%;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid hsl(var(--border));
   position: relative;
   background: hsl(var(--background));
 }
@@ -113,13 +98,15 @@ function hasDismissable() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 12px 12px 16px;
-  border-bottom: 1px solid hsl(var(--border));
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--workspace-divider);
 }
 
 .header-title {
-  font-size: var(--font-size-title);
-  font-weight: 700;
+  font-size: var(--font-size-body);
+  font-weight: 600;
 }
 
 .header-actions {

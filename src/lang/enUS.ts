@@ -180,6 +180,8 @@ export const enUS = {
     addSshProfile: 'Add SSH Profile',
     copySuffix: ' (Copy)',
     sshProfilesSection: 'SSH Profiles',
+    searchSshProfiles: 'Search SSH profiles...',
+    noMatchingSshProfiles: 'No SSH profiles match your search.',
     sshProfile: 'SSH Profile',
   },
   common: {

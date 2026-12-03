@@ -133,34 +133,26 @@ function handleToggleFavorite(id: string) {
 
 <template>
   <AppLayout>
-    <div class="p-6 flex flex-col gap-6 h-full overflow-auto">
-      <!-- Page Header -->
-      <div class="flex gap-3 items-center justify-between">
-        <div class="flex gap-3 items-center">
-          <h1 class="text-xl font-semibold">
-            {{ t('pages.history.title') }}
-          </h1>
-        </div>
-        <div class="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            :disabled="!historyStore.entries.some(entry => !entry.isFavorite)"
-            @click="openClearDialog('nonFavorites')"
-          >
-            {{ t('pages.history.clearNonFavorites') }}
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            :disabled="historyStore.entries.length === 0"
-            @click="openClearDialog('all')"
-          >
-            {{ t('pages.history.clearAll') }}
-          </Button>
-        </div>
-      </div>
+    <template #headerActions>
+      <Button
+        variant="outline"
+        size="sm"
+        :disabled="!historyStore.entries.some(entry => !entry.isFavorite)"
+        @click="openClearDialog('nonFavorites')"
+      >
+        {{ t('pages.history.clearNonFavorites') }}
+      </Button>
+      <Button
+        variant="destructive"
+        size="sm"
+        :disabled="historyStore.entries.length === 0"
+        @click="openClearDialog('all')"
+      >
+        {{ t('pages.history.clearAll') }}
+      </Button>
+    </template>
 
+    <div class="p-6 flex flex-col gap-6 h-full overflow-auto">
       <Card class="flex flex-1 flex-col min-h-0">
         <CardContent class="pt-6 flex flex-1 flex-col gap-4 min-h-0">
           <!-- Filters -->
