@@ -24,7 +24,7 @@ const props = defineProps<{
 type SidePanel = 'ai' | 'tasks'
 
 const NAV_RAIL_WIDTH = 52
-const UTILITY_PANE_GAP = 4
+const UTILITY_PANE_GAP = 8
 const MIN_UTILITY_WIDTH = 320
 const DEFAULT_UTILITY_WIDTH = 420
 const MAX_UTILITY_WIDTH = 600
@@ -156,10 +156,6 @@ function closePanel(): void {
 <style scoped>
 .app-layout {
   --workspace-divider: hsl(var(--border) / 0.6);
-}
-
-.main-workspace {
-  border-right: 1px solid var(--workspace-divider);
 }
 
 .app-utility-pane {
