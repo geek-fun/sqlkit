@@ -155,8 +155,8 @@ defineExpose({ focusActive })
 <template>
   <div v-if="connections.length" ref="rail" class="workspace-rail flex flex-1 h-full min-w-0 items-center relative" data-tauri-drag-region>
     <div
-      v-if="isFirstActive"
       class="workspace-leading-cap pointer-events-none absolute z-0"
+      :class="{ 'workspace-leading-cap--on': isFirstActive }"
       aria-hidden="true"
     />
     <div
@@ -247,7 +247,8 @@ defineExpose({ focusActive })
 }
 
 /* Overlaps the active first tab's left border with the same chrome surface so
-   the traffic-light area and the tab read as one continuous block. */
+   the traffic-light area and the tab read as one continuous block. Fades in
+   step with the tab's own background transition. */
 .workspace-leading-cap {
   right: 100%;
   bottom: 0;
@@ -260,6 +261,18 @@ defineExpose({ focusActive })
   border-right: none;
   border-bottom: none;
   border-top-left-radius: var(--radius);
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.workspace-leading-cap--on {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-leading-cap {
+    transition: none;
+  }
 }
 
 .workspace-rail {
