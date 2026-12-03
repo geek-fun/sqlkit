@@ -44,6 +44,7 @@ const connections = computed(() => props.ids.flatMap((id) => {
     },
   ]
 }))
+const isFirstActive = computed(() => props.ids[0] !== undefined && props.activeId === props.ids[0])
 
 const tabId = (id: string) => `connection-workspace-${id}`
 const activeButton = () => tabList.value?.querySelector<HTMLButtonElement>('[aria-selected="true"]')
@@ -152,7 +153,12 @@ defineExpose({ focusActive })
 </script>
 
 <template>
-  <div v-if="connections.length" ref="rail" class="workspace-rail flex flex-1 h-full min-w-0 items-center" data-tauri-drag-region>
+  <div v-if="connections.length" ref="rail" class="workspace-rail flex flex-1 h-full min-w-0 items-center relative" data-tauri-drag-region>
+    <div
+      v-if="isFirstActive"
+      class="workspace-leading-cap pointer-events-none absolute z-0"
+      aria-hidden="true"
+    />
     <div
       ref="viewport"
       class="workspace-strip h-full min-w-0 overflow-x-auto overflow-y-hidden"
@@ -238,6 +244,22 @@ defineExpose({ focusActive })
 <style scoped>
 .workspace-tab--active {
   border-color: var(--workspace-divider);
+}
+
+/* Overlaps the active first tab's left border with the same chrome surface so
+   the traffic-light area and the tab read as one continuous block. */
+.workspace-leading-cap {
+  right: 100%;
+  bottom: 0;
+  z-index: 1;
+  width: calc(var(--window-leading-inset) + 1px);
+  height: 2.25rem;
+  box-sizing: border-box;
+  background-color: hsl(var(--chrome));
+  border: 1px solid var(--workspace-divider);
+  border-right: none;
+  border-bottom: none;
+  border-top-left-radius: var(--radius);
 }
 
 .workspace-rail {
