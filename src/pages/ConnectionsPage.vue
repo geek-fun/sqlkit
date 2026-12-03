@@ -40,6 +40,7 @@ function openProfileCreate() {
 const connectionSearch = ref('')
 const profileSearch = ref('')
 const viewMode = ref<'grid' | 'list'>('grid')
+const profileViewMode = ref<'grid' | 'list'>('grid')
 const isFormDialogOpen = ref(false)
 const editingConnection = ref<ServerConnection | null>(null)
 const deleteDialogOpen = ref(false)
@@ -433,22 +434,56 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
           <h2 class="text-lg font-semibold">
             {{ t('connectionsPage.sshProfilesSection') }}
           </h2>
-          <div class="max-w-full w-52 relative">
-            <Search class="text-muted-foreground h-4 w-4 pointer-events-none left-3 top-1/2 absolute -translate-y-1/2" aria-hidden="true" />
-            <Input
-              v-model="profileSearch"
-              type="search"
-              :placeholder="t('connectionsPage.searchSshProfiles')"
-              :aria-label="t('connectionsPage.searchSshProfiles')"
-              class="pl-9 bg-muted/50"
-            />
+          <div class="flex flex-wrap gap-2 max-w-full items-center">
+            <div class="max-w-full w-52 relative">
+              <Search class="text-muted-foreground h-4 w-4 pointer-events-none left-3 top-1/2 absolute -translate-y-1/2" aria-hidden="true" />
+              <Input
+                v-model="profileSearch"
+                type="search"
+                :placeholder="t('connectionsPage.searchSshProfiles')"
+                :aria-label="t('connectionsPage.searchSshProfiles')"
+                class="pl-9 bg-muted/50"
+              />
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              :aria-label="t('connectionsPage.gridView')"
+              :class="{ 'bg-accent': profileViewMode === 'grid' }"
+              @click="profileViewMode = 'grid'"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                <rect width="7" height="7" x="3" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="14" rx="1" />
+                <rect width="7" height="7" x="3" y="14" rx="1" />
+              </svg>
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              :aria-label="t('connectionsPage.listView')"
+              :class="{ 'bg-accent': profileViewMode === 'list' }"
+              @click="profileViewMode = 'list'"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                <line x1="8" x2="21" y1="6" y2="6" />
+                <line x1="8" x2="21" y1="12" y2="12" />
+                <line x1="8" x2="21" y1="18" y2="18" />
+                <line x1="3" x2="3.01" y1="6" y2="6" />
+                <line x1="3" x2="3.01" y1="12" y2="12" />
+                <line x1="3" x2="3.01" y1="18" y2="18" />
+              </svg>
+            </Button>
           </div>
         </div>
         <p v-if="profileSearch.trim() && !filteredProfiles.length" class="text-sm text-muted-foreground mx-6 mb-4" role="status">
           {{ t('connectionsPage.noMatchingSshProfiles') }}
         </p>
         <div
-          class="mx-6 mb-8 gap-4 grid lg:grid-cols-3 sm:grid-cols-2 xl:grid-cols-4"
+          class="mx-6 mb-8" :class="profileViewMode === 'grid'
+            ? 'grid gap-4 lg:grid-cols-3 sm:grid-cols-2 xl:grid-cols-4'
+            : 'flex flex-col gap-3'"
         >
           <div
             v-for="profile in filteredProfiles"
@@ -554,6 +589,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
             <Button
               variant="ghost"
               size="icon"
+              :aria-label="t('connectionsPage.gridView')"
               :class="{ 'bg-accent': viewMode === 'grid' }"
               @click="viewMode = 'grid'"
             >
@@ -567,6 +603,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
             <Button
               variant="ghost"
               size="icon"
+              :aria-label="t('connectionsPage.listView')"
               :class="{ 'bg-accent': viewMode === 'list' }"
               @click="viewMode = 'list'"
             >

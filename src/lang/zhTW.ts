@@ -181,6 +181,8 @@ export const zhTW = {
     sshProfilesSection: 'SSH 設定檔',
     searchSshProfiles: '搜尋 SSH 設定檔…',
     noMatchingSshProfiles: '沒有符合搜尋條件的 SSH 設定檔。',
+    gridView: '網格檢視',
+    listView: '清單檢視',
     sshProfile: 'SSH 設定檔',
   },
   common: {
