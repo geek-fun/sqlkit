@@ -301,7 +301,7 @@ test('docks AI Assistant and Tasks next to the workspace with one shared width',
   const openWorkspace = (await workspace.boundingBox())!
   const openPane = (await pane.boundingBox())!
   expect(openPane.y).toBe(openWorkspace.y)
-  expect(openPane.x - openWorkspace.x - openWorkspace.width).toBe(4)
+  expect(openPane.x - openWorkspace.x - openWorkspace.width).toBe(8)
   expect(openPane.x + openPane.width).toBe(1280)
   expect(assistantPosition!.y + assistantPosition!.height).toBeLessThanOrEqual(openPane.y)
   expect(await assistant.boundingBox()).toEqual(assistantPosition)
@@ -321,7 +321,7 @@ test('docks AI Assistant and Tasks next to the workspace with one shared width',
   await expect(pane.getByText('No transfer tasks')).toBeVisible()
 
   await page.setViewportSize({ width: 900, height: 600 })
-  await expect(pane).toHaveCSS('width', '324px')
+  await expect(pane).toHaveCSS('width', '320px')
   await expect(workspace).toHaveCSS('width', '520px')
   await expect(workspace.locator('.connection-stat-icon').first()).toBeHidden()
   await expect(tasks).toBeInViewport()
