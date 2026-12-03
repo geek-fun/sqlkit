@@ -180,6 +180,8 @@ export const ptBR = {
     addSshProfile: 'Adicionar perfil SSH',
     copySuffix: ' (Cópia)',
     sshProfilesSection: 'Perfis SSH',
+    searchSshProfiles: 'Buscar perfis SSH…',
+    noMatchingSshProfiles: 'Nenhum perfil SSH corresponde à sua busca.',
     sshProfile: 'Perfil SSH',
   },
   common: {

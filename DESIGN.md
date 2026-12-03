@@ -146,7 +146,8 @@ The following hierarchy constrains new UI; it does not require rewriting all exi
 
 | Role | Token / utility | Usage |
 | --- | --- | --- |
-| Page title | `text-xl` (20px / 600) | Standalone pages such as Connections and Settings; do not add large headings to editor workspaces |
+| Window title | `text-body` (13px / 500) | Current page or conversation in the shared title bar |
+| Content heading | `text-xl` (20px / 600) | Major sections inside standalone pages |
 | Dialog / panel / card title | `text-base` (16px / 600) | Dialog titles, side-panel headers, card and section titles |
 | Body / form | `text-sm` (14px / 400) | Descriptions, inputs, buttons |
 | Sidebar lists, trees, and menus | `text-body` (13px / 400–500) | Connection selector rows, object trees, saved-query names, query tabs, dropdown items |
@@ -163,7 +164,9 @@ The following hierarchy constrains new UI; it does not require rewriting all exi
 
 ### Desktop workspace structure
 
-The app shell uses a top window bar and left feature navigation. Queries uses the window bar for open connection workspaces. Each connection workspace owns its database tree, table and SQL tabs, and last selected tab. Saved queries remain global, with scripts for the active connection shown first. Keep a native drag region and leave AI and Tasks anchored at the right edge of the window bar. When connection tabs overflow, scroll them within their own region and show scroll arrows next to the strip. Start the connection tab strip at the feature rail’s right edge. Join the selected tab to the database and editor workspace with a continuous chrome surface.
+The app shell uses a top window bar and a left feature rail. Put localized page titles and their top-level actions in the window bar. The rounded workspace owns the outer edge and uses one 1px divider at 60% border-token opacity. The feature rail shares this edge with the workspace or its history sidebar. Queries uses the window bar for open connection workspaces. Each connection workspace owns its database tree, table and SQL tabs, and last selected tab. Saved queries remain global, with scripts for the active connection shown first. Keep a native drag region and keep AI Assistant and Tasks anchored in the top bar. Open one resizable panel at a time beside the workspace. Frame it with the same radius and divider as the workspace and leave a 4px gap between the two panes. The utility panel gives space back to the workspace when it closes. At the 900px minimum width, keep 520px for the main workspace. When connection tabs overflow, scroll them within their own region and show scroll arrows next to the strip. Start the connection tab strip at the feature rail’s right edge where space permits. When the macOS traffic lights are visible, reserve 80px in the window bar independently of the feature rail. Join the selected tab to the database and editor workspace with a continuous chrome surface.
+
+In Data Studio, start the rounded conversation pane at the top of the window. Place the conversation title and session actions in the window bar, aligned to the pane. Keep the sidebar toggle in the same row, in the navigation column. When history collapses, reserve space for the toggle and any visible macOS traffic lights in the window bar. Below the bar, extend the rounded conversation pane to the icon rail. Ease the title and workspace tracks together over 320ms on open and 280ms on close. Keep the toggle anchored and switch immediately when Reduce Motion is active.
 
 The database selector in the tree toolbar lists databases for the active connection. When a connection workspace opens, it selects the connection’s configured database if available, or All Databases when none is set. Each workspace remembers its selection. A specific selection narrows the tree and supplies the database for new blank SQL tabs. All Databases restores the full tree. Opening a SQL tab from a tree item uses that item's database and schema. Keep the active tab's database visible in the editor toolbar as users browse other objects. Inside a table tab, put the view switches and data actions on one toolbar at widths that fit both groups. Stack those groups in smaller panes.
 
@@ -171,7 +174,10 @@ The database selector in the tree toolbar lists databases for the active connect
 | --- | --- | --- |
 | Initial window | 1600 × 1000 | `src-tauri/tauri.conf.json`; not a minimum window size |
 | Window bar and connection workspace tabs | 40px | `AppHeader.vue`, `ConnectionWorkspaceTabs.vue` |
-| Feature navigation | 56px wide, 80px with visible macOS traffic lights, 36 × 36px entries, 20px icons | `AppLayout.vue`, `AppSidebar.vue` |
+| Feature navigation | 52px wide, 36 × 36px entries, 20px icons | `AppLayout.vue`, `AppSidebar.vue` |
+| Workspace and utility pane corners | 8px | `AppLayout.vue`, `DataStudioPage.vue` |
+| Utility buttons and open pane | 32 × 32px buttons, 420px default pane, 320–600px resize range | `AppUtilityButtons.vue`, `AppLayout.vue` |
+| Data Studio conversation sidebar | 232px | `DataStudioPage.vue` |
 | Query sidebar | Initially 250px, resize range 200–400px | `QueriesPage.vue` |
 | Object tree rows | 28px row height (20px line + 8px padding), 13px text, 14px icons | `SchemaTree.vue` |
 | Query tabs | 35px high, 13px labels, maximum 200px per tab | `QueryTabs.vue` |
@@ -181,6 +187,7 @@ The database selector in the tree toolbar lists databases for the active connect
 
 ### Spacing and containers
 
+- Keep separate search fields with the SSH Profiles and Saved Connections section headings.
 - Use a primarily 4px rhythm: 4 / 8 / 12 / 16 / 24 / 32px. Existing compact controls may keep 6px internal padding.
 - Typical gaps are 4–8px between icons and text, 4–8px within action groups, 12–16px inside sections, and 24px between major groups.
 - Organize content with separators, headings, and whitespace first. Editors and results are continuous work surfaces; do not wrap every toolbar or field in another card.

@@ -179,6 +179,8 @@ export const zhTW = {
     addSshProfile: '新增 SSH 設定檔',
     copySuffix: '（副本）',
     sshProfilesSection: 'SSH 設定檔',
+    searchSshProfiles: '搜尋 SSH 設定檔…',
+    noMatchingSshProfiles: '沒有符合搜尋條件的 SSH 設定檔。',
     sshProfile: 'SSH 設定檔',
   },
   common: {

@@ -172,7 +172,7 @@ test('shows the Recent section and borderless New Chat when all conversations ar
   })
   await newChat.focus()
   await newChat.press('Enter')
-  await expect(page.locator('header').first().getByRole('heading', { name: 'New Chat', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'New Chat', exact: true })).toBeVisible()
 })
 
 test('runs the conversation lifecycle through Data Studio', async ({ page, tauri }) => {
@@ -181,14 +181,14 @@ test('runs the conversation lifecycle through Data Studio', async ({ page, tauri
   const header = page.locator('header').first()
   const sidebar = page.getByRole('complementary', { name: 'Conversations' })
   await expect(sidebar.getByRole('button', { name: 'New Chat', exact: true })).toBeVisible()
-  await expect(header.getByRole('heading', { name: 'Investigate query timeouts' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Investigate query timeouts' })).toBeVisible()
   await expect.poll(() => purges).toContain(30)
 
   const legacy = sidebar.getByRole('button', { name: /^Inspect index usage/ })
   const time = legacy.locator('time')
   const oldTimestamp = await time.getAttribute('title')
   await legacy.click()
-  await expect(header.getByRole('heading', { name: 'Inspect index usage' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Inspect index usage' })).toBeVisible()
   await expect(time).toHaveAttribute('title', oldTimestamp!)
   await expect(sidebar.getByRole('list', { name: 'Recent' }).locator('li').first()).toContainText('Investigate query timeouts')
 
@@ -199,19 +199,19 @@ test('runs the conversation lifecycle through Data Studio', async ({ page, tauri
   await expect(rename).toBeFocused()
   await rename.fill('Discard this draft')
   await rename.press('Escape')
-  await expect(header.getByRole('heading', { name: 'Inspect index usage' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Inspect index usage' })).toBeVisible()
   await sidebar.getByRole('button', { name: 'Conversation actions (Inspect index usage)' }).click()
   await page.getByRole('menuitem', { name: 'Rename' }).click()
   await rename.fill('Audit indexes')
   await rename.press('Enter')
-  await expect(header.getByRole('heading', { name: 'Audit indexes' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Audit indexes' })).toBeVisible()
 
   await sidebar.getByRole('button', { name: 'Conversation actions (Audit indexes)' }).click()
   await page.getByRole('menuitem', { name: 'Pin', exact: true }).click()
   await expect(sidebar.getByRole('list', { name: 'Pinned' })).toContainText('Audit indexes')
   await sidebar.getByRole('button', { name: 'Conversation actions (Audit indexes)' }).click()
   await page.getByRole('menuitem', { name: 'Archive', exact: true }).click()
-  await expect(header.getByRole('heading', { name: 'Investigate query timeouts' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Investigate query timeouts' })).toBeVisible()
 
   const archive = sidebar.getByRole('button', { name: /^Archived/ })
   await expect(archive).toHaveAttribute('aria-expanded', 'false')
@@ -243,7 +243,7 @@ test('runs the conversation lifecycle through Data Studio', async ({ page, tauri
   await expect(header.getByRole('button', { name: 'Show sidebar' })).toBeVisible()
   await header.getByRole('button', { name: 'Show sidebar' }).click()
   await sidebar.getByRole('button', { name: 'New Chat', exact: true }).click()
-  await expect(header.getByRole('heading', { name: 'New Chat', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'New Chat', exact: true })).toBeVisible()
   await expect(header.getByRole('button', { name: 'Hide sidebar' })).toBeVisible()
 })
 
@@ -275,6 +275,69 @@ test('opens archived history in the AI Assistant and saves retention through its
   })
 })
 
+test('docks AI Assistant and Tasks next to the workspace with one shared width', async ({ page, tauri }, testInfo) => {
+  await setupConversations(page, tauri)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/connections')
+  const workspace = page.getByRole('main')
+  const assistant = page.getByRole('button', { name: 'AI Assistant', exact: true })
+  const tasks = page.getByRole('button', { name: 'Tasks', exact: true })
+  const pane = page.locator('#app-utility-pane')
+  const titlebar = page.getByRole('banner')
+  const closedWorkspace = (await workspace.boundingBox())!
+  const assistantPosition = await assistant.boundingBox()
+  await expect(titlebar.getByRole('button', { name: 'AI Assistant' })).toBeVisible()
+  await expect(titlebar.getByRole('button', { name: 'Tasks', exact: true })).toBeVisible()
+  await expect(assistant).toHaveAttribute('aria-expanded', 'false')
+  await expect(pane).toHaveCount(0)
+
+  await assistant.click()
+  await expect(assistant).toHaveAttribute('aria-expanded', 'true')
+  await expect(tasks).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('complementary', { name: 'AI Assistant' })).toBeVisible()
+  await expect(workspace.locator('#app-utility-pane')).toHaveCount(0)
+  await expect(pane).toHaveCSS('width', '420px')
+  const openWorkspace = (await workspace.boundingBox())!
+  const openPane = (await pane.boundingBox())!
+  expect(openPane.y).toBe(openWorkspace.y)
+  expect(openPane.x - openWorkspace.x - openWorkspace.width).toBe(4)
+  expect(openPane.x + openPane.width).toBe(1280)
+  expect(assistantPosition!.y + assistantPosition!.height).toBeLessThanOrEqual(openPane.y)
+  expect(await assistant.boundingBox()).toEqual(assistantPosition)
+  await page.screenshot({
+    path: testInfo.outputPath('utility-pane-assistant.png'),
+    animations: 'disabled',
+  })
+
+  const resize = pane.getByRole('separator', { name: 'Resize AI Assistant' })
+  await resize.press('ArrowLeft')
+  await expect(pane).toHaveCSS('width', '436px')
+  await tasks.click()
+  await expect(assistant).toHaveAttribute('aria-expanded', 'false')
+  await expect(tasks).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('complementary', { name: 'Tasks' })).toBeVisible()
+  await expect(pane).toHaveCSS('width', '436px')
+  await expect(pane.getByText('No transfer tasks')).toBeVisible()
+
+  await page.setViewportSize({ width: 900, height: 600 })
+  await expect(pane).toHaveCSS('width', '324px')
+  await expect(workspace).toHaveCSS('width', '520px')
+  await expect(workspace.locator('.connection-stat-icon').first()).toBeHidden()
+  await expect(tasks).toBeInViewport()
+  await page.screenshot({
+    path: testInfo.outputPath('utility-pane-tasks-compact.png'),
+    animations: 'disabled',
+  })
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(pane).toHaveCSS('width', '436px')
+  await pane.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(tasks).toBeFocused()
+  await expect(tasks).toHaveAttribute('aria-expanded', 'false')
+  await expect(pane).toHaveCount(0)
+  expect(await workspace.boundingBox()).toEqual(closedWorkspace)
+})
+
 ;(['enUS', 'zhCN'] as const).forEach((locale) => {
   test(`fits the Data Studio layout in ${locale}`, async ({ page, tauri }, testInfo) => {
     await setupConversations(page, tauri, locale, locale === 'zhCN'
@@ -285,7 +348,10 @@ test('opens archived history in the AI Assistant and saves retention through its
     const toggle = header.locator('[aria-controls="data-studio-conversations"]')
     const aside = page.locator('#data-studio-conversations')
     const composer = page.locator('textarea.chat-textarea')
-    const aiButton = header.getByRole('button', {
+    const pane = page.locator('.conversation-pane')
+    const titleBar = header.locator('.workspace-title')
+    const heading = titleBar.getByRole('heading')
+    const aiButton = page.getByRole('button', {
       name: locale === 'zhCN'
         ? 'AI 助手'
         : 'AI Assistant',
@@ -318,26 +384,102 @@ test('opens archived history in the AI Assistant and saves retention through its
     await expect(userBubble).toHaveCSS('backdrop-filter', /blur\(12px\)/)
     await expect(userBubble).not.toHaveCSS('box-shadow', 'none')
     await expect(header).toHaveCSS('height', '40px')
+    await expect(titleBar).toHaveCSS('border-top-left-radius', '8px')
+    await expect(pane).toHaveCSS('border-bottom-left-radius', '8px')
+    const toggleBounds = (await toggle.boundingBox())!
+    const expectTitleAlignment = async (sidebarVisible: boolean) => {
+      const titleBarBounds = (await titleBar.boundingBox())!
+      const paneBounds = (await pane.boundingBox())!
+      const headingBounds = (await heading.boundingBox())!
+      expect(titleBarBounds.y).toBe(0)
+      if (sidebarVisible) {
+        expect(titleBarBounds.x).toBeCloseTo(paneBounds.x)
+      }
+      else {
+        const railBounds = (await page.getByRole('complementary').boundingBox())!
+        expect(paneBounds.x).toBeCloseTo(railBounds.x + railBounds.width)
+        expect(titleBarBounds.x).toBeGreaterThanOrEqual(toggleBounds.x + toggleBounds.width)
+      }
+      expect(titleBarBounds.y + titleBarBounds.height).toBeCloseTo(paneBounds.y)
+      expect(headingBounds.x).toBeGreaterThan(titleBarBounds.x)
+      const titleCenterY = headingBounds.y + headingBounds.height / 2
+      const toggleCenterY = toggleBounds.y + toggleBounds.height / 2
+      expect(Math.abs(titleCenterY - toggleCenterY)).toBeLessThan(1)
+    }
+    await expectTitleAlignment(true)
     for (const [width, height] of [
       [1600, 1000],
       [1280, 800],
       [1024, 768],
     ]) {
       await page.setViewportSize({ width, height })
-      await expect(aside).toHaveCSS('width', '260px')
+      await expect(aside).toHaveCSS('width', '232px')
       await expect(aiButton).toBeInViewport()
       await expect(composer).toBeInViewport()
-      await expect(header.getByRole('heading')).toBeInViewport()
+      await expect(heading).toBeInViewport()
       await page.screenshot({
         path: testInfo.outputPath(`data-studio-${locale}-${width}.png`),
         animations: 'disabled',
       })
     }
-    await toggle.click()
+    await toggle.focus()
+    await toggle.press('Enter')
+    await expect(toggle).toBeFocused()
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect(aside).toHaveCSS('width', '0px')
+    await expect(aside).toHaveAttribute('inert', '')
+    await expect(page.getByRole('complementary')).toHaveCSS('border-right-width', '0px')
+    await expect(pane).toHaveCSS('border-left-width', '1px')
+    await expect(pane).toHaveCSS('border-top-left-radius', '8px')
+    await expect(titleBar).toHaveCSS('border-top-left-radius', '0px')
+    await expectTitleAlignment(false)
+    expect(await toggle.boundingBox()).toEqual(toggleBounds)
     await expect(composer).toBeInViewport()
+    await page.screenshot({
+      path: testInfo.outputPath(`data-studio-${locale}-collapsed.png`),
+      animations: 'disabled',
+    })
+    await toggle.click()
+    await expect(aside).toHaveCSS('width', '232px')
+    await expectTitleAlignment(true)
   })
+})
+
+test('eases the conversation sidebar through intermediate widths and respects reduced motion', async ({ page, tauri }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await setupConversations(page, tauri)
+  await page.goto('/data-studio')
+  const sidebar = page.locator('#data-studio-conversations')
+  const toggle = page.locator('button[aria-controls="data-studio-conversations"]')
+  await expect(sidebar).toHaveCSS('width', '232px')
+
+  const midpoint = await toggle.evaluate(async (button) => {
+    const history = document.getElementById('data-studio-conversations')!
+    const workspace = history.parentElement!
+    button.click()
+    await new Promise(requestAnimationFrame)
+
+    const transition = workspace.getAnimations().find(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-columns',
+    )
+    if (!transition)
+      throw new Error('Expected a transition on the conversation sidebar track')
+
+    transition.pause()
+    transition.currentTime = Number(transition.effect!.getTiming().duration) / 2
+    const width = history.getBoundingClientRect().width
+    transition.finish()
+    return width
+  })
+
+  expect(midpoint).toBeGreaterThan(0)
+  expect(midpoint).toBeLessThan(232)
+  await expect(sidebar).toHaveCSS('width', '0px')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await toggle.press('Enter')
+  expect((await sidebar.boundingBox())?.width).toBe(232)
+  await expect(toggle).toBeFocused()
 })
 
 ;(['enUS', 'zhCN'] as const).forEach((locale) => {

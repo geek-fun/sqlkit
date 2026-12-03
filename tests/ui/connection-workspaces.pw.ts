@@ -104,6 +104,91 @@ test.beforeEach(({ tauri }) => {
   }))
 })
 
+test('keeps the workspace frame and page titles consistent across navigation', async ({ page, tauri }) => {
+  tauri.handle('plugin:app|version', () => '1.0.0')
+  await page.setViewportSize({ width: 900, height: 640 })
+  await page.goto('/connections')
+  const titlebar = page.getByRole('banner')
+  const pane = page.getByRole('main')
+  const expectShell = async (title: string) => {
+    const heading = titlebar.getByRole('heading', { name: title, exact: true })
+    await expect(heading).toBeInViewport()
+    const paneBounds = (await pane.boundingBox())!
+    const titleBounds = (await heading.boundingBox())!
+    expect(paneBounds.x).toBe(52)
+    expect(paneBounds.y).toBe(40)
+    expect(titleBounds.x).toBeGreaterThan(paneBounds.x)
+    expect(titleBounds.y).toBeLessThan(paneBounds.y)
+    await expect(pane).toHaveCSS('border-left-width', '1px')
+    await expect(pane).toHaveCSS('border-top-left-radius', '8px')
+  }
+
+  await expectShell('Connections')
+  await expect(titlebar.getByRole('searchbox')).toHaveCount(0)
+  await expect(titlebar.getByRole('button', { name: 'Tasks', exact: true })).toBeVisible()
+
+  for (const [buttonName, title] of [
+    ['Queries', 'Queries'],
+    ['History', 'History'],
+    ['Settings', 'Settings'],
+  ]) {
+    await page.getByRole('button', { name: buttonName, exact: true }).click()
+    await expectShell(title)
+  }
+})
+
+test('filters SSH profiles and saved connections independently', async ({ page, tauri }) => {
+  tauri.handle('list_ssh_profiles', () => [
+    {
+      id: 'staging',
+      name: 'Staging Profile',
+      host: 'staging-edge.invalid',
+      port: 22,
+      username: 'reader',
+    },
+    {
+      id: 'production',
+      name: 'Production Profile',
+      host: 'prod-edge.invalid',
+      port: 2222,
+      username: 'reader',
+    },
+  ])
+  await page.goto('/connections')
+  const workspace = page.getByRole('main')
+  const profileSearch = workspace.getByRole('searchbox', { name: 'Search SSH profiles...' })
+  const connectionSearch = workspace.getByRole('searchbox', { name: 'Search connections...' })
+  const staging = workspace.getByRole('button', { name: /Staging Profile/ })
+  const production = workspace.getByRole('button', { name: /Production Profile/ })
+  const warehouseCard = workspace.getByRole('heading', { name: warehouse.name })
+  const ledgerCard = workspace.getByRole('heading', { name: ledger.name })
+
+  await expect(staging).toBeVisible()
+  await expect(production).toBeVisible()
+  await expect(warehouseCard).toBeVisible()
+  await expect(ledgerCard).toBeVisible()
+
+  await profileSearch.fill(' PROD-EDGE.invalid:2222 ')
+  await expect(production).toBeVisible()
+  await expect(staging).toHaveCount(0)
+  await expect(warehouseCard).toBeVisible()
+  await expect(ledgerCard).toBeVisible()
+
+  await connectionSearch.fill(' local warehouse ')
+  await expect(warehouseCard).toBeVisible()
+  await expect(ledgerCard).toHaveCount(0)
+  await expect(production).toBeVisible()
+  await expect(staging).toHaveCount(0)
+
+  await profileSearch.fill('missing profile')
+  await expect(workspace.getByText('No SSH profiles match your search.')).toBeVisible()
+  await profileSearch.clear()
+  await expect(staging).toBeVisible()
+  await expect(ledgerCard).toHaveCount(0)
+  await connectionSearch.clear()
+  await expect(ledgerCard).toBeVisible()
+})
+
 test('restores each tree, active child tab, and table view when switching connections', async ({ page, tauri }) => {
   const attempts: string[] = []
   tauri.handle('connect_server', ({ config }) => {
@@ -340,7 +425,8 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
   await closeDialog.getByRole('button', { name: 'Discard and Close' }).click()
   await expect(ledgerTab).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Saved Queries', exact: true })).toBeVisible()
-  await expect(page.getByRole('banner')).toHaveCSS('border-bottom-width', '1px')
+  await expect(page.getByRole('banner').getByRole('heading', { name: 'Queries', exact: true })).toBeVisible()
+  await expect(page.getByRole('main')).toHaveCSS('border-top-width', '1px')
   await expect(page.locator('.query-tabs').getByRole('button', { name: 'New query', exact: true })).toHaveCount(0)
   expect(saves).toHaveLength(1)
 })
@@ -367,24 +453,29 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
   const workspacePanel = page.getByRole('tabpanel')
   const queryTabs = page.locator('.query-tabs')
 
+  const macControls = await page.evaluate(() => navigator.platform.startsWith('Mac'))
   const expectWorkspaceAlignment = async () => {
     const [navBounds, tabBounds, panelBounds] = await Promise.all([
       navRail.boundingBox(),
       workspaceTab.boundingBox(),
       workspacePanel.boundingBox(),
     ])
-    expect(tabBounds!.x).toBeCloseTo(navBounds!.x + navBounds!.width)
+    expect(tabBounds!.x).toBeCloseTo(macControls
+      ? 80
+      : navBounds!.x + navBounds!.width)
     expect(tabBounds!.y + tabBounds!.height).toBeCloseTo(panelBounds!.y)
     await expect(page.getByRole('banner')).toHaveCSS('border-bottom-width', '0px')
     await expect(workspaceTab).toHaveCSS('border-bottom-width', '0px')
-    const navBorderColor = await navRail.evaluate(rail => getComputedStyle(rail).borderRightColor)
+    const paneBorderColor = await page.getByRole('main').evaluate(pane => getComputedStyle(pane).borderLeftColor)
+    await expect(navRail).toHaveCSS('border-right-width', '0px')
+    await expect(page.getByRole('main')).toHaveCSS('border-top-width', '0px')
     const headerSeam = await page.getByRole('banner').evaluate((banner) => {
       const seam = getComputedStyle(banner, '::before')
       return { height: seam.height, backgroundColor: seam.backgroundColor }
     })
-    expect(headerSeam).toEqual({ height: '1px', backgroundColor: navBorderColor })
+    expect(headerSeam).toEqual({ height: '1px', backgroundColor: paneBorderColor })
     await expect(workspaceTab).toHaveCSS('border-top-style', 'solid')
-    await expect(workspaceTab).toHaveCSS('border-top-color', navBorderColor)
+    await expect(workspaceTab).toHaveCSS('border-top-color', paneBorderColor)
     await expect(offlineTab).toHaveCSS('border-top-width', '0px')
     await expect(offlineTab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     const selectedTextColor = await workspaceTab.evaluate(tab => getComputedStyle(tab).color)
@@ -393,8 +484,7 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
     await expect(workspaceTab).toHaveCSS('background-color', workspaceColor)
   }
 
-  const macControls = await page.evaluate(() => navigator.platform.startsWith('Mac'))
-  await expect(navRail).toHaveCSS('width', macControls ? '80px' : '56px')
+  await expect(navRail).toHaveCSS('width', '52px')
   await expectWorkspaceAlignment()
 
   const view = page.getByRole('button', { name: 'Data', exact: true })
@@ -427,11 +517,13 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
 
   tauri.handle('plugin:window|is_fullscreen', () => true)
   await page.reload()
-  await expect(navRail).toHaveCSS('width', '56px')
+  await expect(navRail).toHaveCSS('width', '52px')
   await expect(selectedConnection).toBeInViewport({ ratio: 1 })
+  const workspaceStrip = page.locator('.workspace-strip')
+  await expect.poll(async () => (await workspaceStrip.boundingBox())?.x).toBe(52)
 })
 
-test('scrolls overflowing connection tabs without covering header actions', async ({ page, tauri }, testInfo) => {
+test('scrolls overflowing connection tabs without covering top utility buttons', async ({ page, tauri }, testInfo) => {
   const connections = [
     warehouse,
     ...Array.from({ length: 7 }, (_, index) => demoConnection(
@@ -499,6 +591,8 @@ test('scrolls overflowing connection tabs without covering header actions', asyn
   await expect(page.getByText('No transfer tasks')).toBeVisible()
 
   await page.setViewportSize({ width: 2240, height: 920 })
+  await tasks.click()
+  await expect(tasks).toHaveAttribute('aria-expanded', 'false')
   await expect(scrollLeft).toHaveCount(0)
   await expect(scrollRight).toHaveCount(0)
   await expect(firstTab).toBeInViewport({ ratio: 1 })
