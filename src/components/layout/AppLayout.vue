@@ -95,6 +95,8 @@ function closePanel(): void {
       :workspace-sidebar-open="props.workspaceSidebarOpen"
       :show-window-controls="platformReady && !isMac"
       :page-title="pageTitle"
+      :pane-title="activePanel ? t(activePanel === 'ai' ? 'aside.aiAssistant' : 'aside.tasks') : undefined"
+      @close-pane="closePanel"
     >
       <slot v-if="$slots.header" name="header" />
       <template v-if="$slots.headerActions" #actions>
@@ -143,7 +145,7 @@ function closePanel(): void {
           class="inset-y-0 left-0 absolute z-30"
         />
         <div class="rounded-[inherit] h-full overflow-hidden">
-          <AiAssistantSidebar v-if="activePanel === 'ai'" @close="closePanel" />
+          <AiAssistantSidebar v-if="activePanel === 'ai'" />
           <TaskSidebar v-else @close="closePanel" />
         </div>
       </aside>

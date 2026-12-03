@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import WindowControls from './WindowControls.vue'
 
 defineProps<{
@@ -6,7 +7,14 @@ defineProps<{
   workspaceSidebarOpen?: boolean
   showWindowControls: boolean
   pageTitle?: string
+  paneTitle?: string
 }>()
+
+const emit = defineEmits<{
+  closePane: []
+}>()
+
+const { t } = useI18n()
 </script>
 
 <template>
@@ -20,6 +28,25 @@ defineProps<{
     data-tauri-drag-region
   >
     <WindowControls class="right-0 top-0 absolute z-10" />
+    <div
+      v-if="paneTitle"
+      class="window-pane-title flex h-full items-center top-0 absolute z-10"
+      data-tauri-drag-region
+    >
+      <h2 class="text-body font-semibold pl-3 min-w-0 select-none truncate" :title="paneTitle" data-tauri-drag-region>
+        {{ paneTitle }}
+      </h2>
+      <div id="app-pane-header-actions" class="ml-auto flex gap-0.5 min-w-0 items-center" />
+      <button
+        type="button"
+        class="pane-header-icon-btn shrink-0"
+        :aria-label="t('common.buttons.close')"
+        :title="t('common.buttons.close')"
+        @click="emit('closePane')"
+      >
+        <span class="i-carbon-close h-4 w-4" />
+      </button>
+    </div>
     <div class="window-utility-buttons h-full top-0 absolute z-10">
       <slot name="utilities" />
     </div>
@@ -92,6 +119,31 @@ defineProps<{
 
 .window-utility-buttons {
   right: var(--window-controls-width, 0px);
+}
+
+.window-pane-title {
+  right: calc(var(--window-controls-width, 0px) + var(--app-utility-buttons-width));
+  width: max(0px, calc(var(--app-utility-inset) - var(--app-utility-buttons-width)));
+  gap: 2px;
+}
+
+.pane-header-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.pane-header-icon-btn:hover {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
 }
 
 .workspace-header {

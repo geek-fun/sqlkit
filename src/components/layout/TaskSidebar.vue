@@ -33,34 +33,19 @@ function hasDismissable() {
 
 <template>
   <div class="task-sidebar-resizable">
+    <!-- Header actions render in the window bar above the pane -->
+    <Teleport to="#app-pane-header-actions" defer>
+      <button
+        v-if="hasDismissable()"
+        class="header-icon-btn"
+        :aria-label="t('transfer.tasks.clearCompleted')"
+        :title="t('transfer.tasks.clearCompleted')"
+        @click="transferStore.clearCompletedTasks()"
+      >
+        <span class="i-carbon-checkmark h-4 w-4" />
+      </button>
+    </Teleport>
     <div class="flex flex-col h-full">
-      <!-- Header -->
-      <div class="header-row">
-        <div class="flex gap-2 items-center">
-          <span class="i-carbon-task text-muted-foreground h-4 w-4" />
-          <span class="header-title">{{ $t('aside.tasks') }}</span>
-        </div>
-        <div class="header-actions">
-          <button
-            v-if="hasDismissable()"
-            class="header-icon-btn"
-            :aria-label="t('transfer.tasks.clearCompleted')"
-            :title="t('transfer.tasks.clearCompleted')"
-            @click="transferStore.clearCompletedTasks()"
-          >
-            <span class="i-carbon-checkmark h-4 w-4" />
-          </button>
-          <button
-            class="header-icon-btn"
-            :aria-label="t('common.buttons.close')"
-            :title="t('common.buttons.close')"
-            @click="emit('close')"
-          >
-            <span class="i-carbon-close h-4 w-4" />
-          </button>
-        </div>
-      </div>
-
       <!-- Task list -->
       <div class="p-4 flex-1 overflow-y-auto space-y-2">
         <div
@@ -92,27 +77,6 @@ function hasDismissable() {
   flex-direction: column;
   position: relative;
   background: hsl(var(--background));
-}
-
-.header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-shrink: 0;
-  height: 40px;
-  padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--workspace-divider);
-}
-
-.header-title {
-  font-size: var(--font-size-body);
-  font-weight: 600;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
 }
 
 .header-icon-btn {
