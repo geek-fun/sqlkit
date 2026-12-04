@@ -935,3 +935,84 @@ test('keeps resize options reachable in a compact Chinese workspace', async ({ p
   await page.keyboard.press('Escape')
   await expect(sidebar).toBeFocused()
 })
+
+test('places history clear icon buttons in the search row with hover tooltips', async ({ page }, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.addInitScript(() => {
+    localStorage.setItem('history', JSON.stringify({
+      maxEntries: 500,
+      entries: [
+        {
+          id: 'fav-1',
+          sql: 'SELECT * FROM orders LIMIT 10;',
+          connectionId: 'warehouse',
+          connectionName: 'Local Warehouse',
+          database: 'inventory',
+          timestamp: Date.now() - 60_000,
+          executionTime: 18,
+          status: 'success',
+          isFavorite: true,
+        },
+        {
+          id: 'plain-1',
+          sql: 'SELECT count(*) FROM payments;',
+          connectionId: 'ledger',
+          connectionName: 'Staging Ledger',
+          database: 'accounting',
+          timestamp: Date.now() - 120_000,
+          executionTime: 42,
+          status: 'error',
+          isFavorite: false,
+        },
+      ],
+    }))
+  })
+  await page.goto('/history')
+
+  const banner = page.getByRole('banner')
+  const search = page.getByPlaceholder('Search queries...')
+  const clearNonFavorites = page.getByRole('button', { name: 'Clear Non-Favorites', exact: true })
+  const clearAll = page.getByRole('button', { name: 'Clear All', exact: true })
+
+  await expect(banner.getByRole('button', { name: 'Clear Non-Favorites', exact: true })).toHaveCount(0)
+  await expect(banner.getByRole('button', { name: 'Clear All', exact: true })).toHaveCount(0)
+  await expect(clearNonFavorites).toHaveText('')
+  await expect(clearAll).toHaveText('')
+  await expect(clearNonFavorites).toBeEnabled()
+  await expect(clearAll).toBeEnabled()
+
+  const [searchBox, nonFavBox, clearAllBox] = await Promise.all([
+    search.boundingBox(),
+    clearNonFavorites.boundingBox(),
+    clearAll.boundingBox(),
+  ])
+  expect(Math.abs(nonFavBox!.y - searchBox!.y)).toBeLessThan(1)
+  expect(Math.abs(clearAllBox!.y - searchBox!.y)).toBeLessThan(1)
+  expect(nonFavBox!.height).toBe(searchBox!.height)
+  expect(clearAllBox!.height).toBe(searchBox!.height)
+
+  await clearNonFavorites.hover()
+  await expect(page.getByRole('tooltip', { name: 'Clear Non-Favorites' })).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath('history-toolbar-dark.png'),
+    animations: 'disabled',
+  })
+
+  await clearAll.hover()
+  await expect(page.getByRole('tooltip', { name: 'Clear All' })).toBeVisible()
+
+  await clearNonFavorites.click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Clear Non-Favorites', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(clearNonFavorites).toBeDisabled()
+  await expect(clearNonFavorites).toHaveAttribute('aria-disabled', 'true')
+
+  // Disabled button still displays tooltip on hover and ignores click.
+  await clearNonFavorites.hover()
+  await expect(page.getByRole('tooltip', { name: 'Clear Non-Favorites' })).toBeVisible()
+  await clearNonFavorites.click({ force: true })
+  await expect(dialog).toHaveCount(0)
+})
