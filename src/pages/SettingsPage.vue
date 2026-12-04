@@ -207,7 +207,7 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
 
 <template>
   <AppLayout>
-    <template v-if="preferencesSaved" #headerActions>
+    <template v-if="preferencesSaved" #actions>
       <span v-if="preferencesSaved" class="text-xs text-muted-foreground flex gap-1.5 items-center" role="status"><span class="i-lucide-circle-check text-success h-3.5 w-3.5" aria-hidden="true" />{{ t('pages.settings.feedback.saved') }}</span>
     </template>
 

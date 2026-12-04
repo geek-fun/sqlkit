@@ -1326,8 +1326,8 @@ function closeResultPanel() {
 </script>
 
 <template>
-  <AppLayout :workspace-header="Boolean(tabStore.workspaceIds?.length)">
-    <template v-if="tabStore.workspaceIds?.length" #header>
+  <AppLayout>
+    <template v-if="tabStore.workspaceIds?.length" #leading>
       <ConnectionWorkspaceTabs
         ref="workspaceTabsRef"
         :ids="tabStore.workspaceIds"

@@ -44,7 +44,6 @@ const connections = computed(() => props.ids.flatMap((id) => {
     },
   ]
 }))
-const isFirstActive = computed(() => props.ids[0] !== undefined && props.activeId === props.ids[0])
 
 const tabId = (id: string) => `connection-workspace-${id}`
 const activeButton = () => tabList.value?.querySelector<HTMLButtonElement>('[aria-selected="true"]')
@@ -155,11 +154,6 @@ defineExpose({ focusActive })
 <template>
   <div v-if="connections.length" ref="rail" class="workspace-rail flex flex-1 h-full min-w-0 items-center relative" data-tauri-drag-region>
     <div
-      class="workspace-leading-cap pointer-events-none absolute z-0"
-      :class="{ 'workspace-leading-cap--on': isFirstActive }"
-      aria-hidden="true"
-    />
-    <div
       ref="viewport"
       class="workspace-strip h-full min-w-0 overflow-x-auto overflow-y-hidden"
       @wheel="handleWheel"
@@ -178,7 +172,6 @@ defineExpose({ focusActive })
           class="group workspace-tab flex shrink-0 transition-[background-color,color,border-radius] duration-150 ease-out items-center self-end motion-reduce:transition-none"
           :class="{
             'workspace-tab--active text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome h-9': activeId === id,
-            'workspace-tab--lead': activeId === id && index === 0,
             'text-muted-foreground mb-1 px-px pt-px rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
           }"
         >
@@ -245,43 +238,6 @@ defineExpose({ focusActive })
 <style scoped>
 .workspace-tab--active {
   border-color: var(--workspace-divider);
-}
-
-/* Overlaps the active first tab's left border with the same chrome surface so
-   the traffic-light area and the tab read as one continuous block. The tab
-   drops its own left border and rounding there; a 1px padding keeps the label
-   offset identical to the bordered state. Fades in step with the tab's own
-   background transition. */
-.workspace-tab--lead {
-  border-left-width: 0;
-  padding-left: 1px;
-  border-top-left-radius: 0;
-}
-
-.workspace-leading-cap {
-  right: 100%;
-  bottom: 0;
-  z-index: 1;
-  width: var(--window-leading-inset);
-  height: 2.25rem;
-  box-sizing: border-box;
-  background-color: hsl(var(--chrome));
-  border: 1px solid var(--workspace-divider);
-  border-right: none;
-  border-bottom: none;
-  border-top-left-radius: var(--radius);
-  opacity: 0;
-  transition: opacity 150ms ease-out;
-}
-
-.workspace-leading-cap--on {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-leading-cap {
-    transition: none;
-  }
 }
 
 .workspace-rail {

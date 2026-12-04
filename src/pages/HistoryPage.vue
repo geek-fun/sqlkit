@@ -133,7 +133,7 @@ function handleToggleFavorite(id: string) {
 
 <template>
   <AppLayout>
-    <template #headerActions>
+    <template #actions>
       <Button
         variant="outline"
         size="sm"

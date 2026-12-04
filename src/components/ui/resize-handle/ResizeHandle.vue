@@ -19,6 +19,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [size: number]
+  'dragging': [active: boolean]
 }>()
 
 const { t } = useI18n()
@@ -31,6 +32,14 @@ const clamp = (size: number) => Math.round(Math.min(props.max, Math.max(props.mi
 const size = computed(() => clamp(props.modelValue))
 let drag: { id: number, origin: number, size: number } | undefined
 let dragged = false
+let dragging = false
+
+const setDragging = (active: boolean) => {
+  if (dragging === active)
+    return
+  dragging = active
+  emit('dragging', active)
+}
 
 const resize = (value: number) => {
   const next = clamp(value)
@@ -60,12 +69,14 @@ const move = (event: PointerEvent) => {
   if (!dragged && Math.abs(delta) < 3)
     return
   dragged = true
+  setDragging(true)
   open.value = false
   resize(drag.size + delta * direction.value)
 }
 
 const stop = () => {
   drag = undefined
+  setDragging(false)
 }
 
 const suppressDragClick = (event: MouseEvent) => {
@@ -118,6 +129,8 @@ onDeactivated(() => {
         )"
         @pointerdown="start"
         @pointermove="move"
+        @pointerup="stop"
+        @pointercancel="stop"
         @lostpointercapture="stop"
         @click.capture="suppressDragClick"
         @keydown="handleKey"
