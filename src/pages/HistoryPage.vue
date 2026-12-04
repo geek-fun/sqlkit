@@ -59,6 +59,9 @@ const displayedEntries = computed(() =>
   ),
 )
 
+const hasEntries = computed(() => historyStore.entries.length > 0)
+const hasNonFavorites = computed(() => historyStore.entries.some(entry => !entry.isFavorite))
+
 const clearDialogMessage = computed(() =>
   clearMode.value === 'all'
     ? t('pages.history.clearAllConfirm')
@@ -84,7 +87,12 @@ function truncateSql(sql: string, maxLength = 80): string {
     : single
 }
 
-function openClearDialog(mode: ClearMode) {
+const openClearDialog = (mode: ClearMode) => {
+  if (mode === 'all'
+    ? !hasEntries.value
+    : !hasNonFavorites.value) {
+    return
+  }
   clearMode.value = mode
   clearDialogOpen.value = true
 }
@@ -134,44 +142,17 @@ function handleToggleFavorite(id: string) {
 <template>
   <AppLayout>
     <div class="p-6 flex flex-col gap-6 h-full overflow-auto">
-      <!-- Page Header -->
-      <div class="flex gap-3 items-center justify-between">
-        <div class="flex gap-3 items-center">
-          <h1 class="text-xl font-semibold">
-            {{ t('pages.history.title') }}
-          </h1>
-        </div>
-        <div class="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            :disabled="!historyStore.entries.some(entry => !entry.isFavorite)"
-            @click="openClearDialog('nonFavorites')"
-          >
-            {{ t('pages.history.clearNonFavorites') }}
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            :disabled="historyStore.entries.length === 0"
-            @click="openClearDialog('all')"
-          >
-            {{ t('pages.history.clearAll') }}
-          </Button>
-        </div>
-      </div>
-
       <Card class="flex flex-1 flex-col min-h-0">
         <CardContent class="pt-6 flex flex-1 flex-col gap-4 min-h-0">
           <!-- Filters -->
-          <div class="flex gap-3 items-center">
+          <div class="flex gap-2 items-center">
             <Input
               v-model="searchQuery"
-              class="flex-[3]"
+              class="flex-[3] min-w-0"
               :placeholder="t('pages.history.search')"
             />
             <Select v-model="statusFilter">
-              <SelectTrigger class="flex-[1]">
+              <SelectTrigger class="flex-[1] min-w-0">
                 <SelectValue :placeholder="t('pages.history.filterAll')" />
               </SelectTrigger>
               <SelectContent>
@@ -186,6 +167,48 @@ function handleToggleFavorite(id: string) {
                 </SelectItem>
               </SelectContent>
             </Select>
+            <TooltipProvider disable-hoverable-content>
+              <div class="flex shrink-0 gap-2 items-center">
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      class="text-muted-foreground shrink-0 hover:text-foreground"
+                      :class="!hasNonFavorites && 'opacity-50 cursor-not-allowed hover:bg-background hover:text-muted-foreground'"
+                      :aria-label="t('pages.history.clearNonFavorites')"
+                      :aria-disabled="!hasNonFavorites || undefined"
+                      @click="openClearDialog('nonFavorites')"
+                    >
+                      <span class="i-lucide-brush-cleaning h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {{ t('pages.history.clearNonFavorites') }}
+                  </TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      class="text-destructive-text shrink-0 hover:text-destructive-text hover:border-destructive-border hover:bg-destructive/10"
+                      :class="!hasEntries && 'opacity-50 cursor-not-allowed hover:bg-background hover:border-input'"
+                      :aria-label="t('pages.history.clearAll')"
+                      :aria-disabled="!hasEntries || undefined"
+                      @click="openClearDialog('all')"
+                    >
+                      <span class="i-lucide-trash h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {{ t('pages.history.clearAll') }}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+            </TooltipProvider>
           </div>
 
           <!-- Table -->

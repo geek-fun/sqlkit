@@ -146,7 +146,8 @@ The following hierarchy constrains new UI; it does not require rewriting all exi
 
 | Role | Token / utility | Usage |
 | --- | --- | --- |
-| Page title | `text-xl` (20px / 600) | Standalone pages such as Connections and Settings; do not add large headings to editor workspaces |
+| Window title | `text-body` (13px / 500) | Current page or conversation in the shared title bar |
+| Content heading | `text-xl` (20px / 600) | Major sections inside standalone pages |
 | Dialog / panel / card title | `text-base` (16px / 600) | Dialog titles, side-panel headers, card and section titles |
 | Body / form | `text-sm` (14px / 400) | Descriptions, inputs, buttons |
 | Sidebar lists, trees, and menus | `text-body` (13px / 400–500) | Connection selector rows, object trees, saved-query names, query tabs, dropdown items |
@@ -163,15 +164,20 @@ The following hierarchy constrains new UI; it does not require rewriting all exi
 
 ### Desktop workspace structure
 
-The app shell uses a top window bar and left feature navigation. Queries uses the window bar for open connection workspaces. Each connection workspace owns its database tree, table and SQL tabs, and last selected tab. Saved queries remain global, with scripts for the active connection shown first. Keep a native drag region and leave AI and Tasks anchored at the right edge of the window bar. When connection tabs overflow, scroll them within their own region and show scroll arrows next to the strip. Start the connection tab strip at the feature rail’s right edge. Join the selected tab to the database and editor workspace with a continuous chrome surface.
+The app shell uses three full-height columns over a `chrome` canvas (`--chrome`) with no window-spanning top header: a fixed 52px left feature rail (`AppSidebar`), a rounded (`8px`) main workspace (`AppLayout` / `<main>`), and an optional rounded (`8px`) right utility pane (`AppUtilityPane`). The rail separates from the main workspace with a single 0.5px hairline (`--workspace-divider: hsl(var(--border) / 0.6)`, with a 1px fallback where 0.5px borders are unsupported). Each pane owns its own 40px draggable title row (`AppMainBar` for the main workspace, and the utility pane's own header bar), using the same surface as the content directly beneath it with no internal seam. Queries places open connection workspace tabs in `AppMainBar`'s leading slot, starting from the main pane's left edge (with leading clearance for macOS traffic lights when visible), and joins the selected `chrome`-surfaced tab seamlessly to the `chrome` database tree toolbar and query tab bar below. Each connection workspace owns its database tree, table and SQL tabs, and last selected tab. Saved queries remain global, with scripts for the active connection shown first. When macOS traffic lights (`{ x: 16, y: 18 }`) are visible, the rail stays 52px wide with 40px top clearance above the user avatar while `AppMainBar` reserves leading clearance (`36px`) so titles, toggles, and tabs never collide with the traffic lights; non-macOS platforms and macOS fullscreen add no extra inset. Windows and Linux render native minimize/maximize/close buttons at the far right of `AppMainBar`; macOS omits them. Open one resizable utility pane (AI Assistant or Tasks) at a time beside the main workspace via a CSS grid track with an 8px gap, easing both the pane width and the 8px gap over 320ms on open and 280ms on close with `cubic-bezier(0.32, 0, 0.24, 1)` (0ms under Reduce Motion, and disabled while dragging the resize handle for 1:1 tracking). While the pane is closed, it occupies 0px (`inert` and `aria-hidden="true"`), the main workspace meets the window's right edge, and the AI Assistant / Tasks buttons sit at the right end of `AppMainBar` (left of Windows/Linux window controls). While the pane is open, those buttons move into the utility pane's title row alongside its title, teleported panel actions, and close control, and closing returns focus to the triggering button in `AppMainBar`. At the 900px minimum width, keep 520px for the main workspace. When connection tabs overflow, scroll them within their own region and show scroll arrows next to the strip.
+
+In Data Studio, place the sidebar toggle in `AppMainBar`'s leading slot, the conversation title in its title slot, and session stop actions in its actions slot, keeping the title row and the conversation workspace below on one continuous `background` surface with no horizontal seam. Below `AppMainBar`, separate the 232px conversation history sidebar from the chat pane with a 0.5px hairline on the sidebar's right edge and ease the sidebar grid track over 320ms on open and 280ms on close with `cubic-bezier(0.32, 0, 0.24, 1)`, keeping the toggle anchored and switching immediately when Reduce Motion is active.
 
 The database selector in the tree toolbar lists databases for the active connection. When a connection workspace opens, it selects the connection’s configured database if available, or All Databases when none is set. Each workspace remembers its selection. A specific selection narrows the tree and supplies the database for new blank SQL tabs. All Databases restores the full tree. Opening a SQL tab from a tree item uses that item's database and schema. Keep the active tab's database visible in the editor toolbar as users browse other objects. Inside a table tab, put the view switches and data actions on one toolbar at widths that fit both groups. Stack those groups in smaller panes.
 
 | Current implementation | Baseline | Source |
 | --- | --- | --- |
 | Initial window | 1600 × 1000 | `src-tauri/tauri.conf.json`; not a minimum window size |
-| Window bar and connection workspace tabs | 40px | `AppHeader.vue`, `ConnectionWorkspaceTabs.vue` |
-| Feature navigation | 56px wide, 80px with visible macOS traffic lights, 36 × 36px entries, 20px icons | `AppLayout.vue`, `AppSidebar.vue` |
+| Main and utility pane title rows | 40px | `AppMainBar.vue`, `AppUtilityPane.vue`, `ConnectionWorkspaceTabs.vue` |
+| Feature navigation | 52px wide, 36 × 36px entries, 20px icons, 0.5px right divider | `AppLayout.vue`, `AppSidebar.vue` |
+| Workspace and utility pane corners | 8px; 8px grid gap between main and open utility pane | `AppLayout.vue`, `AppUtilityPane.vue` |
+| Utility buttons and open pane | 32 × 32px buttons, 420px default pane, 320–600px resize range, 320ms/280ms grid-track easing | `AppMainBar.vue`, `AppUtilityPane.vue`, `AppUtilityButtons.vue`, `AppLayout.vue` |
+| Data Studio conversation sidebar | 232px, 320ms/280ms grid-track easing | `DataStudioPage.vue` |
 | Query sidebar | Initially 250px, resize range 200–400px | `QueriesPage.vue` |
 | Object tree rows | 28px row height (20px line + 8px padding), 13px text, 14px icons | `SchemaTree.vue` |
 | Query tabs | 35px high, 13px labels, maximum 200px per tab | `QueryTabs.vue` |
@@ -181,6 +187,7 @@ The database selector in the tree toolbar lists databases for the active connect
 
 ### Spacing and containers
 
+- Keep separate search fields with the SSH Profiles and Saved Connections section headings, and give both sections the same grid/list arrangement toggle.
 - Use a primarily 4px rhythm: 4 / 8 / 12 / 16 / 24 / 32px. Existing compact controls may keep 6px internal padding.
 - Typical gaps are 4–8px between icons and text, 4–8px within action groups, 12–16px inside sections, and 24px between major groups.
 - Organize content with separators, headings, and whitespace first. Editors and results are continuous work surfaces; do not wrap every toolbar or field in another card.
@@ -239,7 +246,7 @@ Interactive components must cover default, hover, focus-visible, active / select
 
 - Navigation is neutral by default. An active entry may use a neutral background and blue icon without an additional solid blue block. Provide `aria-current` or equivalent semantics.
 - Keep query tabs compact. Distinguish the active tab with background / weight, and unsaved changes with a small marker and accessible explanation. Do not tint the whole tab as a warning.
-- Round the title-bar connection tabs to distinguish them from the table and editor tabs. Connected workspaces use vendor colors, and offline workspaces use grayscale logos. Use muted text on the header surface for inactive tabs. Draw a continuous bottom border across the workspace header from the feature rail’s right edge so inactive tabs and inner child tabs stay clearly separated from the title bar, and open that seam only under the selected tab using the feature rail’s neutral border, stronger text, and continuous chrome surface. Give each tab a status tooltip and accessible description.
+- Round the title-bar connection tabs to distinguish them from the table and editor tabs. Connected workspaces use vendor colors, and offline workspaces use grayscale logos. Use muted text on the `background` title-bar surface for inactive tabs, and raise the selected tab with top and side `--workspace-divider` borders, stronger text, and a continuous `chrome` surface joined directly to the database tree toolbar and query tab bar below. Give each tab a status tooltip and accessible description.
 - Close buttons must appear on hover or keyboard focus. Explain the consequences of closing unsaved work; visual simplification must not remove the save path.
 - Always make the current connection, database / schema, and execution target identifiable. Supplement production-environment risks with text / icons rather than relying on remembered connection colors.
 

@@ -180,6 +180,10 @@ export const esES = {
     addSshProfile: 'Agregar perfil SSH',
     copySuffix: ' (Copia)',
     sshProfilesSection: 'Perfiles SSH',
+    searchSshProfiles: 'Buscar perfiles SSH…',
+    noMatchingSshProfiles: 'Ningún perfil SSH coincide con la búsqueda.',
+    gridView: 'Vista de cuadrícula',
+    listView: 'Vista de lista',
     sshProfile: 'Perfil SSH',
   },
   common: {

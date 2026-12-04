@@ -52,7 +52,10 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <aside class="border-r bg-chrome flex flex-shrink-0 flex-col h-full w-[var(--app-nav-rail-width)] z-50">
+  <aside class="app-rail bg-chrome flex flex-shrink-0 flex-col h-full w-[var(--app-nav-rail-width)]">
+    <!-- Top clearance for macOS traffic lights (0px on other platforms / fullscreen) -->
+    <div class="shrink-0 h-[var(--app-rail-top-inset,0px)]" data-tauri-drag-region aria-hidden="true" />
+
     <!-- User identity (was the logo; the app mark moved to the title bar) -->
     <div class="border-b flex h-12 items-center justify-center">
       <UserMenu />
@@ -230,3 +233,15 @@ const { t } = useI18n()
     </div>
   </aside>
 </template>
+
+<style scoped>
+.app-rail {
+  border-right: 0.5px solid var(--workspace-divider);
+}
+
+@supports not (border-width: 0.5px) {
+  .app-rail {
+    border-right-width: 1px;
+  }
+}
+</style>

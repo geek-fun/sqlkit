@@ -1,79 +1,283 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { useWindowSize } from '@vueuse/core'
+import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { openUpgradeDialog } from '@/components/upgrade'
 import { usePlatform } from '@/composables/usePlatform'
 import { shouldReserveMacTrafficLightInset, useWindowControls } from '@/composables/useWindowControls'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import AiAssistantSidebar from './AiAssistantSidebar.vue'
-import AppHeader from './AppHeader.vue'
+import AppMainBar from './AppMainBar.vue'
 import AppSidebar from './AppSidebar.vue'
+import AppUtilityButtons from './AppUtilityButtons.vue'
+import AppUtilityPane from './AppUtilityPane.vue'
 import TaskSidebar from './TaskSidebar.vue'
 
 const props = defineProps<{
   disableAiButton?: boolean
   aiButtonDisabledReason?: string
-  workspaceHeader?: boolean
 }>()
 
-type SidePanel = 'none' | 'ai' | 'tasks'
+type SidePanel = 'ai' | 'tasks'
 
-const sidePanel = ref<SidePanel>('none')
+const NAV_RAIL_WIDTH = 52
+const TITLE_BAR_HEIGHT = 40
+const MAC_TRAFFIC_LIGHT_CLEARANCE = 36
+const UTILITY_PANE_GAP = 8
+const MIN_UTILITY_WIDTH = 320
+const DEFAULT_UTILITY_WIDTH = 420
+const MAX_UTILITY_WIDTH = 600
+const COMPACT_WORKSPACE_WIDTH = 520
+const CLOSE_TRANSITION_FALLBACK_MS = 320
+
+const selectedPanel = ref<SidePanel | null>(null)
+const activePanel = computed(() => selectedPanel.value === 'ai' && props.disableAiButton
+  ? null
+  : selectedPanel.value)
+const renderedPanel = ref<SidePanel | null>(null)
+const isResizingUtilityPane = ref(false)
+const mainTrack = useTemplateRef<HTMLElement>('mainTrack')
+const mainUtilityButtons = useTemplateRef<InstanceType<typeof AppUtilityButtons>>('mainUtilityButtons')
+const paneUtilityButtons = useTemplateRef<InstanceType<typeof AppUtilityButtons>>('paneUtilityButtons')
+const { width: windowWidth } = useWindowSize()
+const requestedUtilityWidth = ref(DEFAULT_UTILITY_WIDTH)
+const maxUtilityWidth = computed(() => {
+  const availableWidth = windowWidth.value - NAV_RAIL_WIDTH - UTILITY_PANE_GAP - COMPACT_WORKSPACE_WIDTH
+  return Math.min(MAX_UTILITY_WIDTH, Math.max(MIN_UTILITY_WIDTH, availableWidth))
+})
+const utilityWidth = computed(() => Math.min(requestedUtilityWidth.value, maxUtilityWidth.value))
 const { isMac, platformReady } = usePlatform()
 const { isFullscreen } = useWindowControls()
 const reserveTrafficLights = computed(() =>
   !platformReady.value || shouldReserveMacTrafficLightInset(isMac.value, isFullscreen.value),
 )
-const navRailWidth = computed(() => reserveTrafficLights.value ? '80px' : '3.5rem')
 
 const entitlementStore = useEntitlementStore()
+const route = useRoute()
+const { t } = useI18n()
+const pageTitle = computed(() => typeof route.meta.titleKey === 'string'
+  ? t(route.meta.titleKey)
+  : undefined)
+const paneTitle = computed(() => {
+  const panel = activePanel.value ?? renderedPanel.value
+  if (!panel)
+    return undefined
+  return t(panel === 'ai'
+    ? 'aside.aiAssistant'
+    : 'aside.tasks')
+})
+const paneResizeLabel = computed(() =>
+  t((activePanel.value ?? renderedPanel.value ?? 'tasks') === 'ai'
+    ? 'common.resize.assistant'
+    : 'common.resize.tasks'),
+)
 
-const toggleAi = () => {
-  if (props.disableAiButton)
-    return
-  if (sidePanel.value !== 'ai' && !entitlementStore.isLocalUltimate) {
-    openUpgradeDialog('ai')
+let closeCleanupTimer: ReturnType<typeof setTimeout> | undefined
+
+const clearCloseTimer = () => {
+  if (closeCleanupTimer !== undefined) {
+    clearTimeout(closeCleanupTimer)
+    closeCleanupTimer = undefined
+  }
+}
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+watch(activePanel, (next) => {
+  clearCloseTimer()
+  if (next) {
+    renderedPanel.value = next
     return
   }
-  sidePanel.value = sidePanel.value === 'ai'
-    ? 'none'
-    : 'ai'
+  if (prefersReducedMotion()) {
+    renderedPanel.value = null
+    return
+  }
+  closeCleanupTimer = setTimeout(() => {
+    closeCleanupTimer = undefined
+    if (!activePanel.value)
+      renderedPanel.value = null
+  }, CLOSE_TRANSITION_FALLBACK_MS)
+})
+
+const handleTrackTransitionEnd = (event: TransitionEvent) => {
+  if (event.target !== mainTrack.value || event.propertyName !== 'grid-template-columns')
+    return
+  if (!activePanel.value) {
+    clearCloseTimer()
+    renderedPanel.value = null
+  }
 }
 
-const toggleTaskManager = () => {
-  sidePanel.value = sidePanel.value === 'tasks'
-    ? 'none'
-    : 'tasks'
+const closePanel = () => {
+  const panel = activePanel.value
+  selectedPanel.value = null
+  if (panel)
+    void nextTick(() => mainUtilityButtons.value?.focus(panel))
 }
+
+const togglePanel = (panel: SidePanel) => {
+  if (panel === 'ai') {
+    if (props.disableAiButton)
+      return
+    if (activePanel.value !== 'ai' && !entitlementStore.isLocalUltimate) {
+      openUpgradeDialog('ai')
+      return
+    }
+  }
+  if (activePanel.value === panel) {
+    closePanel()
+    return
+  }
+  const keyboardTrigger = typeof document !== 'undefined' && Boolean(document.activeElement?.matches?.(':focus-visible'))
+  const openingFromClosed = activePanel.value === null
+  selectedPanel.value = panel
+  if (keyboardTrigger && openingFromClosed)
+    void nextTick(() => paneUtilityButtons.value?.focus(panel))
+}
+
+onDeactivated(() => {
+  clearCloseTimer()
+  isResizingUtilityPane.value = false
+  if (!activePanel.value)
+    renderedPanel.value = null
+})
+
+onBeforeUnmount(() => {
+  clearCloseTimer()
+})
 </script>
 
 <template>
-  <div class="flex flex-col h-screen overflow-hidden" :style="{ '--app-nav-rail-width': navRailWidth }">
-    <AppHeader
-      :disable-ai-button="props.disableAiButton ?? false"
-      :ai-button-disabled-reason="props.aiButtonDisabledReason"
-      :workspace-header="props.workspaceHeader"
-      :is-mac="isMac"
-      :reserve-traffic-lights="reserveTrafficLights"
-      @toggle-ai="toggleAi"
-      @toggle-task-manager="toggleTaskManager"
+  <div
+    class="app-shell bg-chrome flex h-screen overflow-hidden"
+    :class="{
+      'app-shell--pane-open': Boolean(activePanel),
+    }"
+    :style="{
+      '--app-nav-rail-width': `${NAV_RAIL_WIDTH}px`,
+      '--app-rail-top-inset': reserveTrafficLights ? `${TITLE_BAR_HEIGHT}px` : '0px',
+      '--app-traffic-light-clearance': reserveTrafficLights ? `${MAC_TRAFFIC_LIGHT_CLEARANCE}px` : '0px',
+      '--app-utility-pane-width': `${utilityWidth}px`,
+      '--utility-gap': activePanel ? `${UTILITY_PANE_GAP}px` : '0px',
+      '--utility-track': activePanel ? `${utilityWidth}px` : '0px',
+    }"
+  >
+    <AppSidebar />
+    <div
+      ref="mainTrack"
+      class="app-main-track flex-1 min-h-0 min-w-0"
+      :class="{ 'app-main-track--resizing': isResizingUtilityPane }"
+      @transitionend="handleTrackTransitionEnd"
     >
-      <slot v-if="$slots.header" name="header" />
-    </AppHeader>
-    <div class="flex flex-1 min-h-0">
-      <AppSidebar />
-      <main class="flex flex-1 min-w-0 overflow-hidden">
-        <div class="flex-1 overflow-auto">
+      <main class="app-main bg-background flex flex-col min-h-0 min-w-0 relative overflow-hidden">
+        <AppMainBar
+          :page-title="pageTitle"
+          :show-window-controls="platformReady && !isMac"
+        >
+          <template v-if="$slots.leading" #leading>
+            <slot name="leading" />
+          </template>
+          <template v-if="$slots.title" #title>
+            <slot name="title" />
+          </template>
+          <template v-if="$slots.actions" #actions>
+            <slot name="actions" />
+          </template>
+          <template v-if="!activePanel" #utilities>
+            <AppUtilityButtons
+              ref="mainUtilityButtons"
+              :active-panel="activePanel"
+              :disable-ai-button="props.disableAiButton"
+              :ai-button-disabled-reason="props.aiButtonDisabledReason"
+              @toggle="togglePanel"
+            />
+          </template>
+        </AppMainBar>
+        <div class="flex-1 min-h-0 overflow-auto">
           <slot />
         </div>
-        <AiAssistantSidebar
-          v-if="sidePanel === 'ai' && !props.disableAiButton"
-          @close="sidePanel = 'none'"
-        />
-        <TaskSidebar
-          v-if="sidePanel === 'tasks'"
-          @close="sidePanel = 'none'"
-        />
       </main>
+      <AppUtilityPane
+        v-model="requestedUtilityWidth"
+        :open="Boolean(activePanel)"
+        :title="paneTitle"
+        :resize-label="paneResizeLabel"
+        :min-width="MIN_UTILITY_WIDTH"
+        :max-width="maxUtilityWidth"
+        :default-width="DEFAULT_UTILITY_WIDTH"
+        @close="closePanel"
+        @resizing="isResizingUtilityPane = $event"
+      >
+        <template v-if="activePanel" #utilities>
+          <AppUtilityButtons
+            ref="paneUtilityButtons"
+            :active-panel="activePanel"
+            :disable-ai-button="props.disableAiButton"
+            :ai-button-disabled-reason="props.aiButtonDisabledReason"
+            @toggle="togglePanel"
+          />
+        </template>
+        <AiAssistantSidebar v-if="renderedPanel === 'ai'" />
+        <TaskSidebar v-else-if="renderedPanel === 'tasks'" @close="closePanel" />
+      </AppUtilityPane>
     </div>
   </div>
 </template>
+
+<style scoped>
+.app-shell {
+  --workspace-divider: hsl(var(--border) / 0.6);
+  --utility-pane-motion: 280ms cubic-bezier(0.32, 0, 0.24, 1);
+}
+
+.app-shell--pane-open {
+  --utility-pane-motion: 320ms cubic-bezier(0.32, 0, 0.24, 1);
+}
+
+.app-main-track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--utility-gap) var(--utility-track);
+  grid-template-rows: minmax(0, 1fr);
+  transition: grid-template-columns var(--utility-pane-motion);
+}
+
+.app-main-track--resizing {
+  transition: none;
+}
+
+.app-main {
+  grid-column: 1;
+  border-radius: var(--radius);
+}
+
+.app-main::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border-right: 0.5px solid var(--workspace-divider);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--utility-pane-motion);
+}
+
+.app-shell--pane-open .app-main::after {
+  opacity: 1;
+}
+
+@supports not (border-width: 0.5px) {
+  .app-main::after {
+    border-right-width: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell,
+  .app-shell--pane-open {
+    --utility-pane-motion: 0ms;
+  }
+}
+</style>

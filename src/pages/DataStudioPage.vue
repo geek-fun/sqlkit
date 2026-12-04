@@ -15,7 +15,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { PaidGate } from '@/components/upgrade'
 import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
 import { useDataStudioChatAgent } from '@/composables/useDataStudioChatAgent'
-import { toast } from '@/composables/useNotifications'
 import { useAppStore } from '@/store'
 import { DatabaseType, useConnectionStore } from '@/store/connectionStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -90,7 +89,6 @@ const {
   sendMessage,
   handleConfirmation: rawHandleConfirmation,
   cancelSession,
-  clearChat,
   dismissError,
   activeSessionSources,
   lastSettings,
@@ -129,8 +127,6 @@ function resetAddSourceState() {
 }
 
 onClickOutside(addSourcePickerRef, resetAddSourceState)
-
-const hasMessages = computed(() => messages.value.length > 0)
 
 const emptyHint = computed(() =>
   activeSessionSources.value.length > 0
@@ -239,17 +235,6 @@ const switchSession = (sessionId: string) => {
 
 const startNewSession = () => dataStudioStore.setActiveSession('')
 
-const handleClearChat = async () => {
-  try {
-    await clearChat()
-  }
-  catch (error) {
-    toast.error(t('dataStudio.history.updateFailed'), {
-      description: String(error),
-    })
-  }
-}
-
 watch(() => activeSession.value?.id, (id) => {
   showModifyModal.value = false
   resetAddSourceState()
@@ -317,64 +302,60 @@ function syncAllProviderModels() {
   <AppLayout
     disable-ai-button
     :ai-button-disabled-reason="t('aside.aiAssistantInDataStudio')"
-    workspace-header
+    class="data-studio-layout"
+    :class="{ 'data-studio-layout--collapsed': !sidebarOpen }"
   >
-    <template #header>
-      <div v-if="entitlementStore.isLocalUltimate" class="ps-2 flex flex-1 gap-2 h-full min-w-0 items-center">
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger as-child>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="shrink-0 h-8 w-8"
-                :aria-label="sidebarLabel"
-                :aria-expanded="sidebarOpen"
-                aria-controls="data-studio-conversations"
-                @click="dataStudioStore.toggleSidebar()"
-              >
-                <span aria-hidden="true" class="h-4 w-4" :class="sidebarOpen ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{{ sidebarLabel }}</TooltipContent>
-          </Tooltip>
-          <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
-          <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle">
-            {{ sessionTitle }}
-          </h1>
-          <div class="flex-1 h-full min-w-2" data-tauri-drag-region />
-          <Tooltip v-if="isLoading && !isArchived">
-            <TooltipTrigger as-child>
-              <Button variant="ghost" size="icon" class="text-destructive-text shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.stop')" @click="cancelSession">
-                <span aria-hidden="true" class="i-carbon-stop-filled h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
-          </Tooltip>
-          <Tooltip v-else-if="hasMessages && !isArchived">
-            <TooltipTrigger as-child>
-              <Button variant="ghost" size="icon" class="shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.clearChat')" @click="handleClearChat">
-                <span aria-hidden="true" class="i-carbon-trash-can h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{{ t('dataStudio.agent.clearChat') }}</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      </div>
-      <div v-else class="flex-1 h-full" data-tauri-drag-region />
+    <template v-if="entitlementStore.isLocalUltimate" #leading>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon"
+              class="shrink-0 h-8 w-8"
+              :aria-label="sidebarLabel"
+              :aria-expanded="sidebarOpen"
+              aria-controls="data-studio-conversations"
+              @click="dataStudioStore.toggleSidebar()"
+            >
+              <span aria-hidden="true" class="h-4 w-4" :class="sidebarOpen ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{{ sidebarLabel }}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </template>
+
+    <template v-if="entitlementStore.isLocalUltimate" #title>
+      <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
+      <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle" data-tauri-drag-region>
+        {{ sessionTitle }}
+      </h1>
+    </template>
+
+    <template v-if="entitlementStore.isLocalUltimate && isLoading && !isArchived" #actions>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button variant="ghost" size="icon" class="text-destructive-text shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.stop')" @click="cancelSession">
+              <span aria-hidden="true" class="i-carbon-stop-filled h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </template>
 
     <PaidGate feature="ai" class="h-full w-full">
-      <div class="bg-background flex h-full min-h-0">
+      <div class="data-studio-workspace bg-background h-full min-h-0">
         <aside
           id="data-studio-conversations"
-          class="bg-chrome shrink-0 overflow-hidden motion-safe:transition-[width]"
-          :class="sidebarOpen ? 'border-r w-[260px]' : 'w-0'"
+          class="bg-background min-w-0 overflow-hidden"
           :inert="!sidebarOpen"
           :aria-hidden="!sidebarOpen"
           :aria-label="t('dataStudio.history.sidebarLabel')"
         >
-          <div class="h-full w-[259px]">
+          <div class="conversation-history h-full w-[var(--conversation-sidebar-width)]">
             <SessionHistoryPanel
               :active-session-id="dataStudioStore.activeSessionId"
               @select="switchSession"
@@ -384,7 +365,9 @@ function syncAllProviderModels() {
           </div>
         </aside>
 
-        <div class="flex flex-1 flex-col min-w-0">
+        <section
+          class="conversation-pane bg-background flex flex-col min-h-0 min-w-0 overflow-hidden"
+        >
           <ArchivedSessionBanner
             v-if="activeSession?.archived_at != null"
             :session-id="activeSession.id"
@@ -582,7 +565,7 @@ function syncAllProviderModels() {
               </template>
             </ChatPanel>
           </div>
-        </div>
+        </section>
 
         <!-- Modals -->
         <DeleteSessionDialog v-model="pendingDeleteId" />
@@ -593,6 +576,46 @@ function syncAllProviderModels() {
 </template>
 
 <style scoped>
+.data-studio-layout {
+  --conversation-sidebar-width: 232px;
+  --workspace-sidebar-width: var(--conversation-sidebar-width);
+  --workspace-sidebar-motion: 320ms cubic-bezier(0.32, 0, 0.24, 1);
+}
+
+.data-studio-layout--collapsed {
+  --workspace-sidebar-width: 0px;
+  --workspace-sidebar-motion: 280ms cubic-bezier(0.32, 0, 0.24, 1);
+}
+
+.data-studio-workspace {
+  display: grid;
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  transition: grid-template-columns var(--workspace-sidebar-motion);
+}
+
+.conversation-history {
+  border-right: 0.5px solid var(--workspace-divider);
+  transition: opacity var(--workspace-sidebar-motion);
+}
+
+@supports not (border-width: 0.5px) {
+  .conversation-history {
+    border-right-width: 1px;
+  }
+}
+
+.data-studio-layout--collapsed .conversation-history {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .data-studio-layout,
+  .data-studio-layout--collapsed {
+    --workspace-sidebar-motion: 0ms;
+  }
+}
+
 .data-studio-conversation {
   flex: 1;
   min-height: 0;

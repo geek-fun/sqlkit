@@ -39,22 +39,12 @@ const tabConfig = computed(() => [
   <AppLayout>
     <PaidGate feature="transfer" class="h-full w-full">
       <div class="bg-background flex flex-col h-full">
-        <!-- Header -->
-        <header class="px-6 py-3 border-b border-border/40 flex shrink-0 items-center justify-between">
-          <div class="flex gap-3 items-center">
-            <h1 class="text-xl tracking-tight font-semibold">
-              {{ t('transfer.title') }}
-            </h1>
-          </div>
-          <TaskManagerButton @click="showTaskManager = true" />
-        </header>
-
         <!-- Content Layout -->
         <div class="px-3 py-2.5 flex flex-1 min-h-0">
           <!-- Left: Steps Column -->
           <div class="flex flex-1 flex-col gap-2.5 min-h-0 min-w-0">
             <!-- Segmented Control for Mode Switch -->
-            <div class="flex shrink-0 justify-start">
+            <div class="flex shrink-0 gap-2 items-center justify-between">
               <Tabs v-model="activeTab" class="w-auto">
                 <TabsList class="p-1 border border-border/40 rounded-lg bg-muted/50 gap-1 h-9">
                   <TabsTrigger
@@ -68,6 +58,7 @@ const tabConfig = computed(() => [
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
+              <TaskManagerButton @click="showTaskManager = true" />
             </div>
 
             <!-- Steps Content (scrollable) -->

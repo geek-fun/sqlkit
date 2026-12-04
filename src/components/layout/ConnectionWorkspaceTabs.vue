@@ -152,7 +152,7 @@ defineExpose({ focusActive })
 </script>
 
 <template>
-  <div v-if="connections.length" ref="rail" class="workspace-rail flex flex-1 h-full min-w-0 items-center" data-tauri-drag-region>
+  <div v-if="connections.length" ref="rail" class="workspace-rail flex flex-1 h-full min-w-0 items-center relative" data-tauri-drag-region>
     <div
       ref="viewport"
       class="workspace-strip h-full min-w-0 overflow-x-auto overflow-y-hidden"
@@ -169,9 +169,9 @@ defineExpose({ focusActive })
           v-for="({ id, connection, connected, statusLabel }, index) in connections"
           :key="id"
           role="presentation"
-          class="group workspace-tab flex shrink-0 transition-[background-color,color] duration-150 ease-out items-center self-end motion-reduce:transition-none"
+          class="group workspace-tab flex shrink-0 transition-[background-color,color,border-radius] duration-150 ease-out items-center self-end motion-reduce:transition-none"
           :class="{
-            'text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome h-9': activeId === id,
+            'workspace-tab--active text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome h-9': activeId === id,
             'text-muted-foreground mb-1 px-px pt-px rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
           }"
         >
@@ -236,6 +236,10 @@ defineExpose({ focusActive })
 </template>
 
 <style scoped>
+.workspace-tab--active {
+  border-color: var(--workspace-divider);
+}
+
 .workspace-rail {
   container-type: inline-size;
   --workspace-scroll-controls-width: 3.375rem;
