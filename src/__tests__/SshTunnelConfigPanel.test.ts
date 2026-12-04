@@ -17,7 +17,9 @@ import SshTunnelConfigPanel from '@/components/connections/SshTunnelConfigPanel.
 
 jest.mock('@/components/connections/SshHostTrust.vue', () => ({
   __esModule: true,
-  default: { render: () => null },
+  default: {
+    render: () => null,
+  },
 }))
 
 jest.mock('@tauri-apps/api/core', () => ({
