@@ -11,10 +11,19 @@ pub async fn connect_server(
     let id = config.id.clone();
     let gate = state.cache.reconnect_gate(&id).await;
     let _guard = gate.lock().await;
-    let mut conn_config = config.to_connection_config()?;
+    let mut conn_config = config.to_routed_connection_config()?;
 
+    let pending = format!("connect-{}", uuid::Uuid::new_v4());
+    struct PendingTunnel<'a>(&'a crate::ssh::TunnelManager, &'a str);
+    impl Drop for PendingTunnel<'_> {
+        fn drop(&mut self) {
+            self.0.release(self.1);
+        }
+    }
+    let _pending_tunnel = PendingTunnel(&state.tunnels, &pending);
     let (host, port) =
-        crate::commands::helpers::connection_host_port(&id, &conn_config, &state.tunnels).await?;
+        crate::commands::helpers::connection_host_port(&pending, &conn_config, &state.tunnels)
+            .await?;
     conn_config.host = host;
     conn_config.port = port;
 
@@ -51,6 +60,7 @@ pub async fn connect_server(
         )
         .await;
     }
+    state.tunnels.transfer_owner(&pending, &id);
     state.cache.mark_validated(&id, &connection).await;
     if let Some(guardian) = crate::GUARDIAN.get() {
         guardian.mark_healthy(&id, None).await;
@@ -63,7 +73,7 @@ pub async fn connect_server(
 pub async fn disconnect_server(id: String, state: State<'_, AppState>) -> Result<(), String> {
     let gate = state.cache.reconnect_gate(&id).await;
     let _guard = gate.lock().await;
-    state.tunnels.stop_tunnel(&id).await;
+    state.tunnels.release(&id);
     if let Some(guardian) = crate::GUARDIAN.get() {
         guardian.forget(&id).await;
     }

@@ -253,19 +253,21 @@ type TestSshResult = {
   port?: number
 }
 
-async function testFirstHop() {
+async function testSshRoute() {
   const first = hopProfiles.value[0]
   if (!first || testing.value)
     return
   testing.value = true
   testResult.value = null
   try {
-    // Shared profile → Rust-contract layer mapping (camelCase), so the test
-    // exercises EXACTLY the credentials the real chain will use.
+    const layers = hopProfiles.value.map(profileToTransportLayer)
+    layers[0] = { ...layers[0], useSystemProxy: props.modelValue?.useSystemProxy === true }
     testResult.value = await runSshTest(
-      profileToTransportLayer(first),
+      layers[0],
       props.remoteHost ?? '',
       props.remotePort ?? 22,
+      30_000,
+      layers,
     )
   }
   catch (err) {
@@ -341,9 +343,9 @@ onMounted(detectProxy)
           class="shrink-0 h-6 w-6"
           :disabled="testing"
           :title="hopProfiles.length > 1
-            ? t('components.serverForm.ssh.testFirstHop')
+            ? t('components.serverForm.ssh.testSshRoute')
             : t('components.serverForm.ssh.testChain')"
-          @click="testFirstHop"
+          @click="testSshRoute"
         >
           <span v-if="testing" class="i-carbon-circle-dash text-blue-500 h-3.5 w-3.5 animate-spin" />
           <span v-else class="i-carbon-network-3 h-3.5 w-3.5" />

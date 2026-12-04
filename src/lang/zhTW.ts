@@ -1,4 +1,15 @@
 export const zhTW = {
+  sshTrust: {
+    title: 'SSH 主機金鑰',
+    loading: '正在讀取指紋…',
+    firstUse: '首次連線時儲存指紋。',
+    clear: '清除指紋',
+    confirm: '要清除 {host}:{port} 的指紋嗎？重新連線前請確認新金鑰。',
+    readFailed: '無法讀取指紋。',
+    clearFailed: '無法清除指紋。',
+    cancel: '取消',
+    clearing: '正在清除…',
+  },
   aiPermissions: {
     ultimateOnly: '個別連線的 AI 設定需要 Ultimate',
     accessLevel: '存取等級',
@@ -1474,7 +1485,7 @@ export const zhTW = {
         addProfilePlaceholder: '新增設定檔…',
         searchProfilePlaceholder: '搜尋設定檔…',
         testChain: '測試通道連通性',
-        testFirstHop: '測試第一跳（後續跳板不會被測試）',
+        testSshRoute: '測試 SSH 路由',
         testDisabledHint: '必填欄位缺少或設定無效',
         testReturnedNotConnected: '連線回報未連線',
         jreBroken: 'JRE 缺失或損毀',

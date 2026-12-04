@@ -203,7 +203,7 @@ fn db_type_to_enum(db_type: &str) -> Result<crate::database::DatabaseType, Strin
 
 /// Returns true for database types that operate on local files rather than network connections.
 /// SSH tunneling is not applicable for these types.
-fn is_file_based_db(db_type: &crate::database::DatabaseType) -> bool {
+pub(crate) fn is_file_based_db(db_type: &crate::database::DatabaseType) -> bool {
     matches!(
         db_type,
         crate::database::DatabaseType::SQLite
@@ -216,39 +216,17 @@ fn is_file_based_db(db_type: &crate::database::DatabaseType) -> bool {
 /// If transport layers are configured, starts the tunnel and returns `127.0.0.1:local_port`.
 /// Otherwise returns the original `(host, port)` for direct connection.
 pub async fn connection_host_port(
-    _connection_id: &str,
+    connection_id: &str,
     config: &ConnectionConfig,
     tunnels: &TunnelManager,
 ) -> Result<(String, u16), String> {
-    if config.transport_layers.is_empty() {
+    if is_file_based_db(&config.db_type) || crate::entitlement::gate_ssh_tunnel().is_err() {
+        tunnels.release(connection_id);
         return Ok((config.host.clone(), config.port));
     }
-    if is_file_based_db(&config.db_type) {
-        return Ok((config.host.clone(), config.port));
-    }
-
-    let layers: Vec<crate::ssh::config::TransportLayerConfig> = config
-        .transport_layers
-        .iter()
-        .filter(|layer| layer.enabled())
-        .cloned()
-        .collect();
-
-    if layers.is_empty() {
-        return Ok((config.host.clone(), config.port));
-    }
-
-    // Gate before any transport is established — an unentitled user must
-    // not spin up tunnels at all.
-    crate::entitlement::ensure_local_ultimate_global("SSH tunnel")?;
-
-    // Deterministic tunnel key — same SSH layers + same target reuse one
-    // tunnel across connections instead of stacking duplicates per bastion.
-    let connection_key = tunnel_key(&layers, &config.host, config.port);
-
     match start_transport_layers(
-        &connection_key,
-        &layers,
+        connection_id,
+        &config.transport_layers,
         &config.host,
         config.port,
         tunnels,
@@ -256,32 +234,9 @@ pub async fn connection_host_port(
     )
     .await?
     {
-        Some(local_port) => Ok(("127.0.0.1".to_string(), local_port)),
+        Some(port) => Ok(("127.0.0.1".into(), port)),
         None => Ok((config.host.clone(), config.port)),
     }
-}
-
-/// Deterministic key from the enabled SSH hops + remote target — identical
-/// to dockit's tunnel_key strategy. The key never contains secrets (only
-/// the auth method name), so it is safe to log.
-fn tunnel_key(
-    layers: &[crate::ssh::config::TransportLayerConfig],
-    host: &str,
-    port: u16,
-) -> String {
-    let mut hops = Vec::new();
-    for layer in layers {
-        // TransportLayerConfig currently has a single variant — a plain let
-        // keeps this correct when more transport kinds are added.
-        // TransportLayerConfig is single-variant today; the let keeps this
-        // compiling unchanged when more transport kinds arrive.
-        let crate::ssh::config::TransportLayerConfig::Ssh(config) = layer;
-        hops.push(format!(
-            "{}:{}:{}:{}",
-            config.host, config.port, config.username, config.auth_method
-        ));
-    }
-    format!("ssh:{}:{}:{}", hops.join("->"), host, port)
 }
 
 #[cfg(test)]

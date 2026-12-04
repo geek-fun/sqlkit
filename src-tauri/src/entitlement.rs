@@ -1062,3 +1062,7 @@ mod tests {
         assert_eq!(rotated.refresh_token, format!("{lease}-next"));
     }
 }
+
+pub(crate) fn gate_ssh_tunnel() -> Result<(), String> {
+    ensure_local_ultimate_global("SSH tunnel")
+}

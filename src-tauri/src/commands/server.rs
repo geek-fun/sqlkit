@@ -155,7 +155,7 @@ pub async fn delete_connection(
 /// Connection status indicating success or failure.
 #[tauri::command]
 pub async fn test_connection(config: ServerConfig) -> Result<ConnectionStatus, String> {
-    let mut conn_config = config.to_connection_config()?;
+    let mut conn_config = config.to_routed_connection_config()?;
 
     // Start SSH tunnel if transport layers are configured
     if !conn_config.transport_layers.is_empty() {
@@ -170,13 +170,13 @@ pub async fn test_connection(config: ServerConfig) -> Result<ConnectionStatus, S
                 conn_config.port = port;
             }
             Err(e) => {
-                tunnels.stop_tunnel(&connection_id).await;
+                tunnels.release(&connection_id);
                 return Err(e);
             }
         }
 
         let result = crate::commands::helpers::test_connection(&config.db_type, conn_config).await;
-        tunnels.stop_tunnel(&connection_id).await;
+        tunnels.release(&connection_id);
         return result;
     }
 

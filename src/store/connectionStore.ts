@@ -845,6 +845,7 @@ export const useConnectionStore = defineStore('connectionStore', {
           connect_timeout_secs: connection.connectTimeoutSecs ?? 10,
           query_timeout_secs: connection.queryTimeoutSecs ?? 30,
           transport_layers: transportLayers,
+          sshTunnel: connection.sshTunnel ?? null,
           oracle_options: buildOracleOptions(connection.oracleOptions),
           read_only: connection.readOnly ?? false,
         }
@@ -898,6 +899,7 @@ export const useConnectionStore = defineStore('connectionStore', {
           connect_timeout_secs: connection.connectTimeoutSecs ?? 10,
           query_timeout_secs: connection.queryTimeoutSecs ?? 30,
           transport_layers: transportLayers,
+          sshTunnel: connection.sshTunnel ?? null,
           oracle_options: buildOracleOptions(connection.oracleOptions),
           read_only: connection.readOnly ?? false,
         }
