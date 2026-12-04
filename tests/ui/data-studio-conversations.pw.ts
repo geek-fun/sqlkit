@@ -250,17 +250,17 @@ test('runs the conversation lifecycle through Data Studio', async ({ page, tauri
 test('opens archived history in the AI Assistant and saves retention through its settings link', async ({ page, tauri }) => {
   const { getSettings } = await setupConversations(page, tauri)
   await page.goto('/connections')
-  const titlebar = page.getByRole('banner')
   await page.getByRole('button', { name: 'AI Assistant', exact: true }).click()
-  const assistant = page.locator('.ai-assistant-resizable')
-  await titlebar.getByTitle('History', { exact: true }).click()
+  const pane = page.locator('#app-utility-pane')
+  const assistant = pane.locator('.ai-assistant-resizable')
+  await pane.getByTitle('History', { exact: true }).click()
   const drawer = assistant.locator('.ai-assistant-history-overlay')
   await drawer.getByRole('button', { name: /^Archived/ }).click()
   await drawer.getByRole('button', { name: /^January cleanup/ }).click()
   await expect(drawer).toBeHidden()
   await expect(assistant.getByText('This conversation is archived')).toBeVisible()
   await expect(assistant.locator('textarea')).toBeDisabled()
-  await titlebar.getByTitle('History', { exact: true }).click()
+  await pane.getByTitle('History', { exact: true }).click()
   await expect(drawer.getByRole('button', { name: /^Archived/ })).toHaveAttribute('aria-expanded', 'false')
   await expect(drawer.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
   await drawer.getByRole('button', { name: /^Archived/ }).click()
@@ -286,25 +286,34 @@ test('docks AI Assistant and Tasks next to the workspace with one shared width',
   const pane = page.locator('#app-utility-pane')
   const titlebar = page.getByRole('banner')
   const closedWorkspace = (await workspace.boundingBox())!
-  const assistantPosition = await assistant.boundingBox()
+  expect(closedWorkspace.y).toBe(0)
+  expect(closedWorkspace.x).toBe(52)
+  expect(closedWorkspace.x + closedWorkspace.width).toBe(1280)
   await expect(titlebar.getByRole('button', { name: 'AI Assistant' })).toBeVisible()
   await expect(titlebar.getByRole('button', { name: 'Tasks', exact: true })).toBeVisible()
   await expect(assistant).toHaveAttribute('aria-expanded', 'false')
-  await expect(pane).toHaveCount(0)
+  await expect(pane).toHaveCSS('width', '0px')
+  await expect(pane).toHaveAttribute('aria-hidden', 'true')
+  await expect(pane).toHaveAttribute('inert', '')
+  await expect(page.getByRole('complementary', { name: 'AI Assistant' })).toHaveCount(0)
 
   await assistant.click()
   await expect(assistant).toHaveAttribute('aria-expanded', 'true')
   await expect(tasks).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByRole('complementary', { name: 'AI Assistant' })).toBeVisible()
+  await expect(titlebar.getByRole('button', { name: 'AI Assistant' })).toHaveCount(0)
+  await expect(titlebar.getByRole('button', { name: 'Tasks', exact: true })).toHaveCount(0)
+  await expect(pane.getByRole('button', { name: 'AI Assistant', exact: true })).toBeVisible()
+  await expect(pane.getByRole('button', { name: 'Tasks', exact: true })).toBeVisible()
   await expect(workspace.locator('#app-utility-pane')).toHaveCount(0)
   await expect(pane).toHaveCSS('width', '420px')
+  await expect(pane).toHaveCSS('border-radius', '8px')
   const openWorkspace = (await workspace.boundingBox())!
   const openPane = (await pane.boundingBox())!
+  expect(openPane.y).toBe(0)
   expect(openPane.y).toBe(openWorkspace.y)
   expect(openPane.x - openWorkspace.x - openWorkspace.width).toBe(8)
   expect(openPane.x + openPane.width).toBe(1280)
-  expect(assistantPosition!.y + assistantPosition!.height).toBeLessThanOrEqual(openPane.y)
-  expect(await assistant.boundingBox()).toEqual(assistantPosition)
   await page.screenshot({
     path: testInfo.outputPath('utility-pane-assistant.png'),
     animations: 'disabled',
@@ -332,11 +341,157 @@ test('docks AI Assistant and Tasks next to the workspace with one shared width',
 
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(pane).toHaveCSS('width', '436px')
-  await titlebar.getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(tasks).toBeFocused()
+  await pane.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(titlebar.getByRole('button', { name: 'Tasks', exact: true })).toBeFocused()
   await expect(tasks).toHaveAttribute('aria-expanded', 'false')
-  await expect(pane).toHaveCount(0)
+  await expect(pane).toHaveCSS('width', '0px')
+  await expect(pane).toHaveAttribute('aria-hidden', 'true')
+  await expect(pane).toHaveAttribute('inert', '')
   expect(await workspace.boundingBox()).toEqual(closedWorkspace)
+})
+
+test('eases the utility pane through intermediate widths, drags 1:1, and respects reduced motion', async ({ page, tauri }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await setupConversations(page, tauri)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/connections')
+
+  const pane = page.locator('#app-utility-pane')
+  const tasks = page.getByRole('button', { name: 'Tasks', exact: true })
+  await expect(pane).toHaveCSS('width', '0px')
+
+  const openSample = await tasks.evaluate(async (button) => {
+    const utility = document.getElementById('app-utility-pane')!
+    const track = utility.parentElement!
+    const main = track.querySelector('main')!
+    button.click()
+    await new Promise(requestAnimationFrame)
+
+    const transition = track.getAnimations().find(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-columns',
+    )
+    if (!transition)
+      throw new Error('Expected a grid-template-columns transition when opening the utility pane')
+
+    const duration = Number(transition.effect!.getTiming().duration)
+    transition.pause()
+    transition.currentTime = duration / 2
+    const paneRect = utility.getBoundingClientRect()
+    const mainRect = main.getBoundingClientRect()
+    const gap = paneRect.x - mainRect.x - mainRect.width
+    transition.finish()
+    return { duration, width: paneRect.width, gap }
+  })
+
+  expect(openSample.duration).toBe(320)
+  expect(openSample.width).toBeGreaterThan(0)
+  expect(openSample.width).toBeLessThan(420)
+  expect(openSample.gap).toBeGreaterThan(0)
+  expect(openSample.gap).toBeLessThan(8)
+  await expect(pane).toHaveCSS('width', '420px')
+
+  const resize = pane.getByRole('separator', { name: 'Resize Tasks' })
+  const handleBounds = (await resize.boundingBox())!
+  await page.mouse.move(handleBounds.x + handleBounds.width / 2, handleBounds.y + handleBounds.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(handleBounds.x + handleBounds.width / 2 - 40, handleBounds.y + handleBounds.height / 2, { steps: 4 })
+  const duringDrag = await pane.evaluate((utility) => {
+    const track = utility.parentElement!
+    return {
+      width: Math.round(utility.getBoundingClientRect().width),
+      transitionProperty: getComputedStyle(track).transitionProperty,
+      runningTransitions: track.getAnimations().filter(animation =>
+        animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-columns',
+      ).length,
+    }
+  })
+  await page.mouse.up()
+  expect(duringDrag.width).toBe(460)
+  expect(duringDrag.transitionProperty).toBe('none')
+  expect(duringDrag.runningTransitions).toBe(0)
+
+  const closeButton = pane.getByRole('button', { name: 'Close', exact: true })
+  const closeSample = await closeButton.evaluate(async (button) => {
+    const utility = document.getElementById('app-utility-pane')!
+    const track = utility.parentElement!
+    const main = track.querySelector('main')!
+    button.click()
+    await new Promise(requestAnimationFrame)
+
+    const transition = track.getAnimations().find(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-columns',
+    )
+    if (!transition)
+      throw new Error('Expected a grid-template-columns transition when closing the utility pane')
+
+    const duration = Number(transition.effect!.getTiming().duration)
+    transition.pause()
+    transition.currentTime = duration / 2
+    const paneRect = utility.getBoundingClientRect()
+    const mainRect = main.getBoundingClientRect()
+    const gap = paneRect.x - mainRect.x - mainRect.width
+    const teleportTargetAttached = Boolean(document.getElementById('app-pane-header-actions'))
+    transition.finish()
+    return {
+      duration,
+      width: paneRect.width,
+      gap,
+      teleportTargetAttached,
+    }
+  })
+
+  expect(closeSample.duration).toBe(280)
+  expect(closeSample.width).toBeGreaterThan(0)
+  expect(closeSample.width).toBeLessThan(460)
+  expect(closeSample.gap).toBeGreaterThan(0)
+  expect(closeSample.gap).toBeLessThan(8)
+  expect(closeSample.teleportTargetAttached).toBe(true)
+  await expect(pane).toHaveCSS('width', '0px')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(tasks).toBeFocused()
+  await tasks.press('Enter')
+  expect((await pane.boundingBox())?.width).toBe(460)
+  await pane.getByRole('button', { name: 'Close', exact: true }).click()
+  expect((await pane.boundingBox())?.width).toBe(0)
+  await expect(tasks).toBeFocused()
+})
+
+test('anchors Windows controls at the far right of the main bar without macOS insets', async ({ page, tauri }, testInfo) => {
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'windows' },
+    })
+  })
+  await setupConversations(page, tauri, 'enUS', 'dark')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/connections')
+
+  const mainBar = page.getByRole('banner')
+  const heading = mainBar.getByRole('heading', { name: 'Connections', exact: true })
+  const rail = page.locator('aside.app-rail')
+  const railTopInset = rail.locator('> div').first()
+  await expect(railTopInset).toHaveCSS('height', '0px')
+  const [barBounds, headingBounds] = await Promise.all([
+    mainBar.boundingBox(),
+    heading.boundingBox(),
+  ])
+  expect(headingBounds!.x - barBounds!.x).toBe(12)
+
+  // WindowControls renders 3 buttons of 44px each (132px total) flush to the right of main bar
+  const closeWindowButton = mainBar.locator('button').last()
+  const closeBoundsClosed = (await closeWindowButton.boundingBox())!
+  expect(closeBoundsClosed.x + closeBoundsClosed.width).toBe(1280)
+
+  await page.getByRole('button', { name: 'Tasks', exact: true }).click()
+  await expect(page.locator('#app-utility-pane')).toHaveCSS('width', '420px')
+  const mainBarOpenBounds = (await mainBar.boundingBox())!
+  const closeBoundsOpen = (await closeWindowButton.boundingBox())!
+  expect(closeBoundsOpen.x + closeBoundsOpen.width).toBeCloseTo(mainBarOpenBounds.x + mainBarOpenBounds.width)
+  await page.screenshot({
+    path: testInfo.outputPath('windows-dark-utility-pane.png'),
+    animations: 'disabled',
+  })
 })
 
 ;(['enUS', 'zhCN'] as const).forEach((locale) => {
@@ -345,13 +500,13 @@ test('docks AI Assistant and Tasks next to the workspace with one shared width',
       ? 'dark'
       : 'light')
     await page.goto('/data-studio')
-    const header = page.locator('header').first()
+    const main = page.getByRole('main')
+    const header = page.getByRole('banner')
     const toggle = header.locator('[aria-controls="data-studio-conversations"]')
     const aside = page.locator('#data-studio-conversations')
     const composer = page.locator('textarea.chat-textarea')
     const pane = page.locator('.conversation-pane')
-    const titleBar = header.locator('.workspace-title')
-    const heading = titleBar.getByRole('heading')
+    const heading = header.getByRole('heading')
     const aiButton = page.getByRole('button', {
       name: locale === 'zhCN'
         ? 'AI 助手'
@@ -385,25 +540,30 @@ test('docks AI Assistant and Tasks next to the workspace with one shared width',
     await expect(userBubble).toHaveCSS('backdrop-filter', /blur\(12px\)/)
     await expect(userBubble).not.toHaveCSS('box-shadow', 'none')
     await expect(header).toHaveCSS('height', '40px')
-    await expect(titleBar).toHaveCSS('border-top-left-radius', '8px')
-    await expect(pane).toHaveCSS('border-bottom-left-radius', '8px')
+    await expect(header).toHaveCSS('border-bottom-width', '0px')
+    await expect(main).toHaveCSS('border-top-left-radius', '8px')
+    await expect(main).toHaveCSS('border-bottom-left-radius', '8px')
+    await expect(pane).toHaveCSS('border-top-width', '0px')
+    const mainBg = await main.evaluate(element => getComputedStyle(element).backgroundColor)
+    await expect(pane).toHaveCSS('background-color', mainBg)
     const toggleBounds = (await toggle.boundingBox())!
     const expectTitleAlignment = async (sidebarVisible: boolean) => {
-      const titleBarBounds = (await titleBar.boundingBox())!
-      const paneBounds = (await pane.boundingBox())!
-      const headingBounds = (await heading.boundingBox())!
-      expect(titleBarBounds.y).toBe(0)
-      if (sidebarVisible) {
-        expect(titleBarBounds.x).toBeCloseTo(paneBounds.x)
-      }
-      else {
+      const [mainBounds, headerBounds, paneBounds, headingBounds] = await Promise.all([
+        main.boundingBox(),
+        header.boundingBox(),
+        pane.boundingBox(),
+        heading.boundingBox(),
+      ])
+      expect(mainBounds!.y).toBe(0)
+      expect(headerBounds!.y).toBe(0)
+      expect(headerBounds!.x).toBe(mainBounds!.x)
+      expect(headerBounds!.y + headerBounds!.height).toBeCloseTo(paneBounds!.y)
+      expect(headingBounds!.x).toBeGreaterThanOrEqual(toggleBounds.x + toggleBounds.width)
+      if (!sidebarVisible) {
         const railBounds = (await page.getByRole('complementary').boundingBox())!
-        expect(paneBounds.x).toBeCloseTo(railBounds.x + railBounds.width)
-        expect(titleBarBounds.x).toBeGreaterThanOrEqual(toggleBounds.x + toggleBounds.width)
+        expect(paneBounds!.x).toBeCloseTo(railBounds.x + railBounds.width)
       }
-      expect(titleBarBounds.y + titleBarBounds.height).toBeCloseTo(paneBounds.y)
-      expect(headingBounds.x).toBeGreaterThan(titleBarBounds.x)
-      const titleCenterY = headingBounds.y + headingBounds.height / 2
+      const titleCenterY = headingBounds!.y + headingBounds!.height / 2
       const toggleCenterY = toggleBounds.y + toggleBounds.height / 2
       expect(Math.abs(titleCenterY - toggleCenterY)).toBeLessThan(1)
     }
@@ -429,10 +589,10 @@ test('docks AI Assistant and Tasks next to the workspace with one shared width',
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await expect(aside).toHaveCSS('width', '0px')
     await expect(aside).toHaveAttribute('inert', '')
-    await expect(page.getByRole('complementary')).toHaveCSS('border-right-width', '0px')
-    await expect(pane).toHaveCSS('border-left-width', '1px')
-    await expect(pane).toHaveCSS('border-top-left-radius', '8px')
-    await expect(titleBar).toHaveCSS('border-top-left-radius', '0px')
+    await expect(page.getByRole('complementary')).toHaveCSS('border-right-style', 'solid')
+    await expect(page.getByRole('complementary')).toHaveCSS('border-right-width', /^(?:0\.5|1)px$/)
+    await expect(pane).toHaveCSS('border-left-width', '0px')
+    await expect(pane).toHaveCSS('border-top-width', '0px')
     await expectTitleAlignment(false)
     expect(await toggle.boundingBox()).toEqual(toggleBounds)
     await expect(composer).toBeInViewport()

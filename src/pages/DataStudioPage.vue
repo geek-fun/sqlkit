@@ -302,58 +302,55 @@ function syncAllProviderModels() {
   <AppLayout
     disable-ai-button
     :ai-button-disabled-reason="t('aside.aiAssistantInDataStudio')"
-    :workspace-sidebar-open="sidebarOpen"
     class="data-studio-layout"
     :class="{ 'data-studio-layout--collapsed': !sidebarOpen }"
   >
-    <template v-if="entitlementStore.isLocalUltimate" #header>
-      <div class="ps-2 flex flex-1 h-full items-center" data-tauri-drag-region>
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger as-child>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="shrink-0 h-8 w-8"
-                :aria-label="sidebarLabel"
-                :aria-expanded="sidebarOpen"
-                aria-controls="data-studio-conversations"
-                @click="dataStudioStore.toggleSidebar()"
-              >
-                <span aria-hidden="true" class="h-4 w-4" :class="sidebarOpen ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{{ sidebarLabel }}</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      </div>
+    <template v-if="entitlementStore.isLocalUltimate" #leading>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon"
+              class="shrink-0 h-8 w-8"
+              :aria-label="sidebarLabel"
+              :aria-expanded="sidebarOpen"
+              aria-controls="data-studio-conversations"
+              @click="dataStudioStore.toggleSidebar()"
+            >
+              <span aria-hidden="true" class="h-4 w-4" :class="sidebarOpen ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{{ sidebarLabel }}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </template>
 
-    <template v-if="entitlementStore.isLocalUltimate" #workspaceTitle>
-      <div class="px-3 flex flex-1 gap-2 h-full min-w-0 items-center" data-tauri-drag-region>
-        <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
-        <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle">
-          {{ sessionTitle }}
-        </h1>
-        <div class="flex-1 h-full" data-tauri-drag-region />
-        <TooltipProvider>
-          <Tooltip v-if="isLoading && !isArchived">
-            <TooltipTrigger as-child>
-              <Button variant="ghost" size="icon" class="text-destructive-text shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.stop')" @click="cancelSession">
-                <span aria-hidden="true" class="i-carbon-stop-filled h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      </div>
+    <template v-if="entitlementStore.isLocalUltimate" #title>
+      <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
+      <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle" data-tauri-drag-region>
+        {{ sessionTitle }}
+      </h1>
+    </template>
+
+    <template v-if="entitlementStore.isLocalUltimate && isLoading && !isArchived" #actions>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button variant="ghost" size="icon" class="text-destructive-text shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.stop')" @click="cancelSession">
+              <span aria-hidden="true" class="i-carbon-stop-filled h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </template>
 
     <PaidGate feature="ai" class="h-full w-full">
-      <div class="data-studio-workspace bg-chrome h-full min-h-0">
+      <div class="data-studio-workspace bg-background h-full min-h-0">
         <aside
           id="data-studio-conversations"
-          class="bg-chrome min-w-0 overflow-hidden"
+          class="bg-background min-w-0 overflow-hidden"
           :inert="!sidebarOpen"
           :aria-hidden="!sidebarOpen"
           :aria-label="t('dataStudio.history.sidebarLabel')"
@@ -369,8 +366,7 @@ function syncAllProviderModels() {
         </aside>
 
         <section
-          class="conversation-pane border-l border-t bg-background flex flex-col min-h-0 min-w-0 overflow-hidden"
-          :class="{ 'conversation-pane--collapsed': !sidebarOpen }"
+          class="conversation-pane bg-background flex flex-col min-h-0 min-w-0 overflow-hidden"
         >
           <ArchivedSessionBanner
             v-if="activeSession?.archived_at != null"
@@ -599,30 +595,23 @@ function syncAllProviderModels() {
 }
 
 .conversation-history {
-  box-shadow: inset 1px 0 var(--workspace-divider);
+  border-right: 0.5px solid var(--workspace-divider);
   transition: opacity var(--workspace-sidebar-motion);
+}
+
+@supports not (border-width: 0.5px) {
+  .conversation-history {
+    border-right-width: 1px;
+  }
 }
 
 .data-studio-layout--collapsed .conversation-history {
   opacity: 0;
 }
 
-.conversation-pane {
-  border-left-color: var(--workspace-divider);
-  border-top-color: transparent;
-  border-bottom-left-radius: var(--radius);
-  transition:
-    border-top-color var(--workspace-sidebar-motion),
-    border-top-left-radius var(--workspace-sidebar-motion);
-}
-
-.conversation-pane--collapsed {
-  border-top-color: var(--workspace-divider);
-  border-top-left-radius: var(--radius);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .data-studio-layout {
+  .data-studio-layout,
+  .data-studio-layout--collapsed {
     --workspace-sidebar-motion: 0ms;
   }
 }

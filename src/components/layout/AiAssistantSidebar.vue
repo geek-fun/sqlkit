@@ -81,7 +81,7 @@ onMounted(async () => {
 
 <template>
   <div class="ai-assistant-resizable">
-    <!-- Header actions render in the window bar above the pane -->
+    <!-- Header actions render in the utility pane title bar -->
     <Teleport to="#app-pane-header-actions" defer>
       <button
         class="header-icon-btn"

@@ -33,7 +33,7 @@ function hasDismissable() {
 
 <template>
   <div class="task-sidebar-resizable">
-    <!-- Header actions render in the window bar above the pane -->
+    <!-- Header actions render in the utility pane title bar -->
     <Teleport to="#app-pane-header-actions" defer>
       <button
         v-if="hasDismissable()"

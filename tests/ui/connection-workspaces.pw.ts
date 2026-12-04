@@ -108,18 +108,32 @@ test('keeps the workspace frame and page titles consistent across navigation', a
   tauri.handle('plugin:app|version', () => '1.0.0')
   await page.setViewportSize({ width: 900, height: 640 })
   await page.goto('/connections')
+  const navRail = page.getByRole('complementary')
   const titlebar = page.getByRole('banner')
   const pane = page.getByRole('main')
   const expectShell = async (title: string) => {
     const heading = titlebar.getByRole('heading', { name: title, exact: true })
     await expect(heading).toBeInViewport()
-    const paneBounds = (await pane.boundingBox())!
-    const titleBounds = (await heading.boundingBox())!
-    expect(paneBounds.x).toBe(52)
-    expect(paneBounds.y).toBe(40)
-    expect(titleBounds.x).toBeGreaterThan(paneBounds.x)
-    expect(titleBounds.y).toBeLessThan(paneBounds.y)
-    await expect(pane).toHaveCSS('border-left-width', '1px')
+    const [railBounds, paneBounds, barBounds, titleBounds] = await Promise.all([
+      navRail.boundingBox(),
+      pane.boundingBox(),
+      titlebar.boundingBox(),
+      heading.boundingBox(),
+    ])
+    expect(railBounds!.y).toBe(0)
+    expect(railBounds!.width).toBe(52)
+    expect(paneBounds!.x).toBe(52)
+    expect(paneBounds!.y).toBe(0)
+    expect(paneBounds!.x + paneBounds!.width).toBe(900)
+    expect(barBounds!.x).toBe(paneBounds!.x)
+    expect(barBounds!.y).toBe(0)
+    expect(barBounds!.height).toBe(40)
+    expect(titleBounds!.x).toBeGreaterThan(paneBounds!.x)
+    expect(titleBounds!.y).toBeGreaterThanOrEqual(0)
+    expect(titleBounds!.y + titleBounds!.height).toBeLessThanOrEqual(40)
+    await expect(navRail).toHaveCSS('border-right-style', 'solid')
+    await expect(navRail).toHaveCSS('border-right-width', /^(?:0\.5|1)px$/)
+    await expect(titlebar).toHaveCSS('border-bottom-width', '0px')
     await expect(pane).toHaveCSS('border-top-left-radius', '8px')
   }
 
@@ -426,7 +440,7 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
   await expect(ledgerTab).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Saved Queries', exact: true })).toBeVisible()
   await expect(page.getByRole('banner').getByRole('heading', { name: 'Queries', exact: true })).toBeVisible()
-  await expect(page.getByRole('main')).toHaveCSS('border-top-width', '1px')
+  await expect(page.getByRole('banner')).toHaveCSS('border-bottom-width', '0px')
   await expect(page.locator('.query-tabs').getByRole('button', { name: 'New query', exact: true })).toHaveCount(0)
   expect(saves).toHaveLength(1)
 })
@@ -455,27 +469,26 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
 
   const macControls = await page.evaluate(() => navigator.platform.startsWith('Mac'))
   const expectWorkspaceAlignment = async () => {
-    const [navBounds, tabBounds, panelBounds] = await Promise.all([
+    const [navBounds, mainBounds, tabBounds, panelBounds] = await Promise.all([
       navRail.boundingBox(),
+      page.getByRole('main').boundingBox(),
       workspaceTab.boundingBox(),
       workspacePanel.boundingBox(),
     ])
+    expect(mainBounds!.x).toBe(52)
+    expect(mainBounds!.y).toBe(0)
     expect(tabBounds!.x).toBeCloseTo(macControls
-      ? 80
-      : navBounds!.x + navBounds!.width)
+      ? 52 + 36
+      : navBounds!.x + navBounds!.width + 8)
     expect(tabBounds!.y + tabBounds!.height).toBeCloseTo(panelBounds!.y)
     await expect(page.getByRole('banner')).toHaveCSS('border-bottom-width', '0px')
     await expect(workspaceTab).toHaveCSS('border-bottom-width', '0px')
-    const paneBorderColor = await page.getByRole('main').evaluate(pane => getComputedStyle(pane).borderLeftColor)
-    await expect(navRail).toHaveCSS('border-right-width', '0px')
+    const dividerColor = await navRail.evaluate(rail => getComputedStyle(rail).borderRightColor)
+    await expect(navRail).toHaveCSS('border-right-style', 'solid')
+    await expect(navRail).toHaveCSS('border-right-width', /^(?:0\.5|1)px$/)
     await expect(page.getByRole('main')).toHaveCSS('border-top-width', '0px')
-    const headerSeam = await page.getByRole('banner').evaluate((banner) => {
-      const seam = getComputedStyle(banner, '::before')
-      return { height: seam.height, backgroundColor: seam.backgroundColor }
-    })
-    expect(headerSeam).toEqual({ height: '1px', backgroundColor: paneBorderColor })
     await expect(workspaceTab).toHaveCSS('border-top-style', 'solid')
-    await expect(workspaceTab).toHaveCSS('border-top-color', paneBorderColor)
+    await expect(workspaceTab).toHaveCSS('border-top-color', dividerColor)
     await expect(offlineTab).toHaveCSS('border-top-width', '0px')
     await expect(offlineTab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     const selectedTextColor = await workspaceTab.evaluate(tab => getComputedStyle(tab).color)
@@ -520,7 +533,7 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
   await expect(navRail).toHaveCSS('width', '52px')
   await expect(selectedConnection).toBeInViewport({ ratio: 1 })
   const workspaceStrip = page.locator('.workspace-strip')
-  await expect.poll(async () => (await workspaceStrip.boundingBox())?.x).toBe(52)
+  await expect.poll(async () => (await workspaceStrip.boundingBox())?.x).toBe(60)
 })
 
 test('scrolls overflowing connection tabs without covering top utility buttons', async ({ page, tauri }, testInfo) => {

@@ -36,7 +36,7 @@ defineExpose({ focus })
 
 <template>
   <div
-    class="px-1 flex shrink-0 h-full w-[var(--app-utility-buttons-width)] items-center"
+    class="flex shrink-0 gap-0.5 h-full items-center"
     role="group"
     :aria-label="`${t('aside.aiAssistant')} / ${t('aside.tasks')}`"
   >
