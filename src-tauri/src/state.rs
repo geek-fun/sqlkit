@@ -274,18 +274,23 @@ impl ServerConfig {
             .with_ssl_client_key(self.ssl_client_key.clone())
             .with_trust_server_certificate(self.trust_server_certificate);
 
-        if let Some(ref layers) = self.transport_layers {
+        if let Some(layers) = &self.transport_layers {
             config = config.with_transport_layers(layers.clone());
         }
+        Ok(config)
+    }
 
-        if let Some(ref oracle_opts) = self.oracle_options {
-            if db_type == crate::database::DatabaseType::Oracle
-                || db_type == crate::database::DatabaseType::OceanbaseOracle
-            {
-                config = config.with_oracle_options(oracle_opts.clone());
+    pub(crate) fn to_routed_connection_config(&self) -> Result<ConnectionConfig, String> {
+        let mut config = self.to_connection_config()?;
+        if !crate::commands::helpers::is_file_based_db(&config.db_type)
+            && crate::entitlement::gate_ssh_tunnel().is_ok()
+        {
+            if let (Some(raw), Some(app)) = (self.ssh_tunnel.as_ref(), crate::APP_HANDLE.get()) {
+                let route = crate::ssh::SshConnectionConfig::decode(raw.clone())?;
+                let layers = crate::ssh::transport::saved_layers(app, route)?;
+                config = config.with_transport_layers(layers);
             }
         }
-
         Ok(config)
     }
 }
@@ -467,7 +472,7 @@ impl AppState {
             .cloned()
             .ok_or_else(|| format!("No active connection found for server '{}'", connection_id))?;
 
-        let mut conn_config = config.to_connection_config()?;
+        let mut conn_config = config.to_routed_connection_config()?;
         let (host, port) = crate::commands::helpers::connection_host_port(
             connection_id,
             &conn_config,

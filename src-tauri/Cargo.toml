@@ -87,11 +87,10 @@ reqwest = { version = "0.13", default-features = false, features = [
   "socks",
   "stream"
 ] }
-http = "1"
 log = "0.4"
 futures = "0.3"
-# data-studio-agent: pinned to latest release tag.
-data-studio-agent = { git = "https://github.com/geek-fun/data-studio-agent.git", tag = "v0.2.3" }
+# Pin the shared networking PR until a release includes the net feature.
+data-studio-agent = { git = "https://github.com/geek-fun/data-studio-agent.git", rev = "8b6705998ff59610e07c2cbbbde0f62b4d4a1979", features = ["net"] }
 
 # Archive extraction (JRE downloads)
 flate2 = "1.0"
@@ -103,17 +102,8 @@ toml = "0.8"
 sha2 = "0.11"
 hmac = "0.13"
 sqlparser = "0.64"
-fast-socks5 = "1.0"
-percent-encoding = "2"
-russh = "0.65"
-hyper-util = { version = "0.1", default-features = false, features = [
-  "client",
-  "client-proxy",
-  "client-proxy-system"
-] }
 axum = "0.8"
 portpicker = "0.1.1"
-pageant = "0.2"
 
 [dev-dependencies]
 mockall = "0.15"
@@ -128,6 +118,3 @@ sqlcipher = [ "rusqlite/bundled-sqlcipher" ]
 
 [target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = [ "deep-link" ] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-system-configuration = "0.7"

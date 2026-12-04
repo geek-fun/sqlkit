@@ -35,7 +35,7 @@ export function emptySshProfile(): SshProfile {
     sshAgentSockPath: '',
     connectTimeoutSecs: 10,
     keepaliveIntervalSecs: 30,
-    verifyHostKey: false,
+    verifyHostKey: true,
     exposeLan: false,
   }
 }
@@ -75,6 +75,7 @@ export async function runSshTest(
   remoteHost: string,
   remotePort: number,
   timeoutMs = 30_000,
+  layers?: unknown[],
 ): Promise<{ success: boolean, message: string, user?: string, host?: string, port?: number }> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -85,7 +86,12 @@ export async function runSshTest(
         user?: string
         host?: string
         port?: number
-      }>('test_ssh_connection', { config, remoteHost, remotePort }),
+      }>('test_ssh_connection', {
+        config,
+        remoteHost,
+        remotePort,
+        ...(layers && { layers }),
+      }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('ssh-test-timeout')), timeoutMs)
       }),

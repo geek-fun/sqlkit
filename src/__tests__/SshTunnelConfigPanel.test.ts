@@ -15,6 +15,11 @@ import Sortable from 'sortablejs'
 import SshProfileDialog from '@/components/connections/SshProfileDialog.vue'
 import SshTunnelConfigPanel from '@/components/connections/SshTunnelConfigPanel.vue'
 
+jest.mock('@/components/connections/SshHostTrust.vue', () => ({
+  __esModule: true,
+  default: { render: () => null },
+}))
+
 jest.mock('@tauri-apps/api/core', () => ({
   invoke: jest.fn(async (cmd: string) =>
     cmd === 'detect_system_proxy'

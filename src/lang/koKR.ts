@@ -1,4 +1,15 @@
 export const koKR = {
+  sshTrust: {
+    title: 'SSH 호스트 키',
+    loading: '지문 읽는 중…',
+    firstUse: '첫 연결 시 지문을 저장합니다.',
+    clear: '지문 지우기',
+    confirm: '{host}:{port}의 지문을 지울까요? 다시 연결하기 전에 새 키를 확인하세요.',
+    readFailed: '지문을 읽을 수 없습니다.',
+    clearFailed: '지문을 지울 수 없습니다.',
+    cancel: '취소',
+    clearing: '지우는 중…',
+  },
   aiPermissions: {
     ultimateOnly: '연결별 AI 설정은 Ultimate 전용입니다',
     accessLevel: '접근 수준',
@@ -1475,7 +1486,7 @@ export const koKR = {
         addProfilePlaceholder: '프로필 추가…',
         searchProfilePlaceholder: '프로필 검색…',
         testChain: '터널 연결 테스트',
-        testFirstHop: '첫 홉 테스트 (이후 홉은 테스트되지 않음)',
+        testSshRoute: 'SSH 경로 테스트',
         testDisabledHint: '필수 입력이 누락되었거나 구성이 잘못되었습니다',
         testReturnedNotConnected: '연결 결과가 연결되지 않음으로 반환되었습니다',
         jreBroken: 'JRE가 없거나 손상되었습니다',

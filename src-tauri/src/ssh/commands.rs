@@ -2,7 +2,6 @@
 
 use crate::ssh::config::{SshProfile, SshTunnelConfig};
 use crate::ssh::ssh_config::read_ssh_config;
-use crate::ssh::TunnelManager;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_store::StoreExt;
@@ -10,12 +9,6 @@ use uuid::Uuid;
 
 /// Remove the pinned host key for a host — the recovery path when a server's
 /// key legitimately changed and TOFU verification started rejecting it.
-#[tauri::command]
-pub fn unpin_ssh_host(host: String, port: u16) {
-    crate::ssh::known_hosts::unpin(&host, port);
-}
-
-/// List all saved SSH profiles.
 #[tauri::command]
 pub async fn list_ssh_profiles(app: AppHandle) -> Result<Vec<SshProfile>, String> {
     let store = app
@@ -178,10 +171,11 @@ pub struct TestSshResult {
 #[tauri::command]
 pub async fn test_ssh_connection(
     config: SshTunnelConfig,
-    remote_host: String,
-    remote_port: u16,
+    layers: Option<Vec<SshTunnelConfig>>,
+    #[allow(unused_variables)] remote_host: String,
+    #[allow(unused_variables)] remote_port: u16,
 ) -> TestSshResult {
-    if let Err(raw) = crate::entitlement::ensure_local_ultimate_global("SSH tunnel") {
+    if let Err(raw) = crate::entitlement::gate_ssh_tunnel() {
         return TestSshResult {
             success: false,
             message: raw,
@@ -190,26 +184,19 @@ pub async fn test_ssh_connection(
             port: None,
         };
     }
-    let tunnels = TunnelManager::new();
-    let connection_key = format!("test-{}", Uuid::new_v4());
-
-    match tunnels
-        .start_tunnel(&connection_key, &config, &remote_host, remote_port, false)
-        .await
-    {
-        Ok(_port) => {
-            tunnels.stop_tunnel(&connection_key).await;
-            TestSshResult {
-                success: true,
-                message: format!(
-                    "SSH connection to {}@{}:{} successful",
-                    config.username, config.host, config.port
-                ),
-                user: Some(config.username.clone()),
-                host: Some(config.host.clone()),
-                port: Some(config.port),
-            }
-        }
+    let layers = layers.unwrap_or_else(|| vec![config.clone()]);
+    let config = layers.last().cloned().unwrap_or(config);
+    match super::transport::test_route(layers).await {
+        Ok(()) => TestSshResult {
+            success: true,
+            message: format!(
+                "SSH connection to {}@{}:{} successful",
+                config.username, config.host, config.port
+            ),
+            user: Some(config.username.clone()),
+            host: Some(config.host.clone()),
+            port: Some(config.port),
+        },
         Err(e) => TestSshResult {
             success: false,
             message: e,
@@ -248,4 +235,20 @@ mod tests {
         );
         assert!(profile_users(&connections, "unused").is_empty());
     }
+}
+
+#[tauri::command]
+pub fn unpin_ssh_host(host: String, port: u16) -> Result<(), String> {
+    let target = super::ssh_config::resolve_host_address(host, port);
+    super::transport::known_hosts()?
+        .unpin(&target)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn ssh_host_fingerprint(host: String, port: u16) -> Result<Option<String>, String> {
+    let target = super::ssh_config::resolve_host_address(host, port);
+    super::transport::known_hosts()?
+        .fingerprint(&target)
+        .map_err(|e| e.to_string())
 }
