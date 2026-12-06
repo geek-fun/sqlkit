@@ -17,6 +17,7 @@ import TaskSidebar from './TaskSidebar.vue'
 const props = defineProps<{
   disableAiButton?: boolean
   aiButtonDisabledReason?: string
+  leadingTrack?: 'open' | 'collapsed'
 }>()
 
 type SidePanel = 'ai' | 'tasks'
@@ -24,7 +25,7 @@ type SidePanel = 'ai' | 'tasks'
 const NAV_RAIL_WIDTH = 52
 const TITLE_BAR_HEIGHT = 40
 const MAC_TRAFFIC_LIGHT_CLEARANCE = 36
-const UTILITY_PANE_GAP = 8
+const UTILITY_PANE_GAP = 4
 const MIN_UTILITY_WIDTH = 320
 const DEFAULT_UTILITY_WIDTH = 420
 const MAX_UTILITY_WIDTH = 600
@@ -165,17 +166,26 @@ onBeforeUnmount(() => {
       '--utility-track': activePanel ? `${utilityWidth}px` : '0px',
     }"
   >
-    <AppSidebar />
+    <AppSidebar :hide-divider="props.leadingTrack === 'open'" />
     <div
       ref="mainTrack"
       class="app-main-track flex-1 min-h-0 min-w-0"
       :class="{ 'app-main-track--resizing': isResizingUtilityPane }"
       @transitionend="handleTrackTransitionEnd"
     >
-      <main class="app-main bg-background flex flex-col min-h-0 min-w-0 relative overflow-hidden">
+      <main
+        class="app-main flex flex-col min-h-0 min-w-0 relative overflow-hidden"
+        :class="[
+          props.leadingTrack === 'open'
+            ? 'bg-chrome app-main--leading-open'
+            : 'bg-background',
+          { 'app-main--split': Boolean(props.leadingTrack) },
+        ]"
+      >
         <AppMainBar
           :page-title="pageTitle"
           :show-window-controls="platformReady && !isMac"
+          :leading-track="props.leadingTrack"
         >
           <template v-if="$slots.leading" #leading>
             <slot name="leading" />
@@ -251,6 +261,17 @@ onBeforeUnmount(() => {
 .app-main {
   grid-column: 1;
   border-radius: var(--radius);
+}
+
+.app-main--split {
+  transition:
+    background-color var(--app-leading-motion, 0ms),
+    border-radius var(--app-leading-motion, 0ms);
+}
+
+.app-main--leading-open {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 .app-main::after {

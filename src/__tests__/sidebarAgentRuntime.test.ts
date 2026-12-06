@@ -14,6 +14,7 @@ jest.mock('@tauri-apps/api/event', () => ({
 }))
 jest.mock('@/common', () => ({
   ...jest.requireActual('@/common/agentPrompt'),
+  ...jest.requireActual('@/common/sessionNavigation'),
   ...jest.requireActual('@/common/sessionTitle'),
   ...jest.requireActual('@/common/toolCallPresentation'),
 }))

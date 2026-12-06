@@ -1,5 +1,5 @@
-import type { SessionListItem } from '@/common'
-import { partitionSessions, pickNextActiveSessionId } from '@/common'
+import type { SearchableSessionItem, SessionListItem } from '@/common'
+import { filterSessions, partitionSessions, pickNextActiveSessionId } from '@/common'
 
 describe('sessionList', () => {
   const sample: SessionListItem[] = [
@@ -70,5 +70,40 @@ describe('sessionList', () => {
       { id: 'a2', updated_at: 400, archived_at: 200 },
     ]
     expect(pickNextActiveSessionId(onlyArchived)).toBeUndefined()
+  })
+
+  it('filters sessions by title, message content, and active source aliases without mutating input', () => {
+    const items: Array<SearchableSessionItem & { title: string }> = [
+      {
+        id: 'a',
+        title: 'Revenue dashboard',
+        updated_at: 300,
+        sources: [
+          { alias: 'analytics_pg' },
+          { alias: 'removed_db', detached: true },
+        ],
+        messages: [
+          { content: 'SELECT sum(amount) FROM invoices;' },
+        ],
+      },
+      {
+        id: 'b',
+        title: 'Inventory audit',
+        updated_at: 200,
+        sources: [],
+        messages: [
+          { content: 'Inspect low stock SKUs' },
+        ],
+      },
+    ]
+
+    const titleOf = (item: { title: string }) => item.title
+    expect(filterSessions(items, '   ', titleOf).map(i => i.id)).toEqual(['a', 'b'])
+    expect(filterSessions(items, 'REVENUE', titleOf).map(i => i.id)).toEqual(['a'])
+    expect(filterSessions(items, 'invoices', titleOf).map(i => i.id)).toEqual(['a'])
+    expect(filterSessions(items, 'low stock', titleOf).map(i => i.id)).toEqual(['b'])
+    expect(filterSessions(items, 'analytics_pg', titleOf).map(i => i.id)).toEqual(['a'])
+    expect(filterSessions(items, 'removed_db', titleOf)).toEqual([])
+    expect(filterSessions(items, 'missing', titleOf)).toEqual([])
   })
 })

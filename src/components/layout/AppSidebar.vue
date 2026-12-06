@@ -8,6 +8,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { ProBadge } from '@/components/upgrade'
 import { useEntitlementStore } from '@/store/entitlementStore'
 
+const props = defineProps<{
+  hideDivider?: boolean
+}>()
+
 const route = useRoute()
 const entitlementStore = useEntitlementStore()
 const showProDots = computed(() => !entitlementStore.isLocalUltimate)
@@ -52,12 +56,15 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <aside class="app-rail bg-chrome flex flex-shrink-0 flex-col h-full w-[var(--app-nav-rail-width)]">
+  <aside
+    class="app-rail bg-chrome flex flex-shrink-0 flex-col h-full w-[var(--app-nav-rail-width)]"
+    :class="{ 'app-rail--seamless': props.hideDivider }"
+  >
     <!-- Top clearance for macOS traffic lights (0px on other platforms / fullscreen) -->
     <div class="shrink-0 h-[var(--app-rail-top-inset,0px)]" data-tauri-drag-region aria-hidden="true" />
 
     <!-- User identity (was the logo; the app mark moved to the title bar) -->
-    <div class="border-b flex h-12 items-center justify-center">
+    <div class="flex h-12 items-center justify-center">
       <UserMenu />
     </div>
 
@@ -192,7 +199,7 @@ const { t } = useI18n()
     </nav>
 
     <!-- Bottom actions -->
-    <div class="px-2 py-3 border-t space-y-2">
+    <div class="px-2 py-3 space-y-2">
       <TooltipProvider>
         <RouterLink to="/settings" custom #="{ navigate }">
           <Tooltip>
@@ -237,11 +244,22 @@ const { t } = useI18n()
 <style scoped>
 .app-rail {
   border-right: 0.5px solid var(--workspace-divider);
+  transition: border-right-color var(--app-leading-motion, 0ms);
+}
+
+.app-rail--seamless {
+  border-right-color: transparent;
 }
 
 @supports not (border-width: 0.5px) {
   .app-rail {
     border-right-width: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-rail {
+    transition: none;
   }
 }
 </style>

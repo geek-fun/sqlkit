@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ServerConnection } from '@/store/connectionStore'
-import { onClickOutside } from '@vueuse/core'
+import { onClickOutside, useEventListener } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { PaidGate } from '@/components/upgrade'
 import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
 import { useDataStudioChatAgent } from '@/composables/useDataStudioChatAgent'
+import { usePlatform } from '@/composables/usePlatform'
 import { useAppStore } from '@/store'
 import { DatabaseType, useConnectionStore } from '@/store/connectionStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -27,8 +28,16 @@ import SessionHistoryPanel from '@/views/data-studio/components/session-history-
 const { t } = useI18n()
 const connectionStore = useConnectionStore()
 const { connections } = storeToRefs(connectionStore)
+const entitlementStore = useEntitlementStore()
 const dataStudioStore = useDataStudioStore()
-const { attachedSources, activeSession, sidebarOpen } = storeToRefs(dataStudioStore)
+const { attachedSources, activeSession, sidebarOpen, canNavigateBack, canNavigateForward } = storeToRefs(dataStudioStore)
+const { isMac, altKey } = usePlatform()
+const backShortcut = computed(() => isMac.value
+  ? '⌘['
+  : `${altKey.value}←`)
+const forwardShortcut = computed(() => isMac.value
+  ? '⌘]'
+  : `${altKey.value}→`)
 
 const { getDatabaseIcon } = useDatabaseIcon()
 
@@ -226,14 +235,61 @@ async function setAutoMode(auto: boolean) {
   await dataStudioStore.setSessionPermissionsMode(auto ? 'Auto' : 'Ask')
 }
 
-const switchSession = (sessionId: string) => {
-  dataStudioStore.setActiveSession(sessionId)
+const reloadIfIdle = (sessionId: string) => {
+  if (!sessionId)
+    return
   const session = dataStudioStore.sessions.find(item => item.id === sessionId)
   if (session && session.status !== 'running' && session.status !== 'waiting_confirmation')
     void dataStudioStore.reloadSessionMessages(sessionId)
 }
 
+const switchSession = (sessionId: string) => {
+  dataStudioStore.setActiveSession(sessionId)
+  reloadIfIdle(sessionId)
+}
+
 const startNewSession = () => dataStudioStore.setActiveSession('')
+
+const goBack = () => {
+  if (!canNavigateBack.value)
+    return
+  const targetId = dataStudioStore.navigateBack()
+  if (targetId !== undefined)
+    reloadIfIdle(targetId)
+}
+
+const goForward = () => {
+  if (!canNavigateForward.value)
+    return
+  const targetId = dataStudioStore.navigateForward()
+  if (targetId !== undefined)
+    reloadIfIdle(targetId)
+}
+
+const handleNavigationShortcut = (event: KeyboardEvent) => {
+  if (!entitlementStore.isLocalUltimate || event.defaultPrevented || event.isComposing)
+    return
+  if (document.querySelector('[role="dialog"], [role="alertdialog"]'))
+    return
+
+  const isBack = isMac.value
+    ? event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key === '['
+    : event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === 'ArrowLeft'
+  const isForward = isMac.value
+    ? event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key === ']'
+    : event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === 'ArrowRight'
+
+  if (isBack && canNavigateBack.value) {
+    event.preventDefault()
+    goBack()
+  }
+  else if (isForward && canNavigateForward.value) {
+    event.preventDefault()
+    goForward()
+  }
+}
+
+useEventListener(window, 'keydown', handleNavigationShortcut)
 
 watch(() => activeSession.value?.id, (id) => {
   showModifyModal.value = false
@@ -270,8 +326,6 @@ async function initDataStudio() {
   await initContextSettings()
 }
 
-const entitlementStore = useEntitlementStore()
-
 onMounted(async () => {
   if (entitlementStore.isLocalUltimate) {
     await initDataStudio()
@@ -302,17 +356,19 @@ function syncAllProviderModels() {
   <AppLayout
     disable-ai-button
     :ai-button-disabled-reason="t('aside.aiAssistantInDataStudio')"
+    :leading-track="entitlementStore.isLocalUltimate ? (sidebarOpen ? 'open' : 'collapsed') : undefined"
     class="data-studio-layout"
     :class="{ 'data-studio-layout--collapsed': !sidebarOpen }"
   >
     <template v-if="entitlementStore.isLocalUltimate" #leading>
-      <TooltipProvider>
+      <TooltipProvider disable-hoverable-content>
         <Tooltip>
           <TooltipTrigger as-child>
             <Button
+              type="button"
               variant="ghost"
               size="icon"
-              class="shrink-0 h-8 w-8"
+              class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
               :aria-label="sidebarLabel"
               :aria-expanded="sidebarOpen"
               aria-controls="data-studio-conversations"
@@ -323,6 +379,43 @@ function syncAllProviderModels() {
           </TooltipTrigger>
           <TooltipContent>{{ sidebarLabel }}</TooltipContent>
         </Tooltip>
+        <div class="flex-1 h-full min-w-1" data-tauri-drag-region />
+        <div class="flex shrink-0 gap-0.5 items-center">
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
+                :class="!canNavigateBack && 'opacity-40 cursor-not-allowed hover:bg-transparent hover:text-muted-foreground'"
+                :aria-label="t('dataStudio.history.back')"
+                :aria-disabled="!canNavigateBack || undefined"
+                @click="goBack"
+              >
+                <span aria-hidden="true" class="i-lucide-chevron-left h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{{ t('dataStudio.history.back') }} ({{ backShortcut }})</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
+                :class="!canNavigateForward && 'opacity-40 cursor-not-allowed hover:bg-transparent hover:text-muted-foreground'"
+                :aria-label="t('dataStudio.history.forward')"
+                :aria-disabled="!canNavigateForward || undefined"
+                @click="goForward"
+              >
+                <span aria-hidden="true" class="i-lucide-chevron-right h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{{ t('dataStudio.history.forward') }} ({{ forwardShortcut }})</TooltipContent>
+          </Tooltip>
+        </div>
       </TooltipProvider>
     </template>
 
@@ -347,10 +440,10 @@ function syncAllProviderModels() {
     </template>
 
     <PaidGate feature="ai" class="h-full w-full">
-      <div class="data-studio-workspace bg-background h-full min-h-0">
+      <div class="data-studio-workspace bg-chrome h-full min-h-0">
         <aside
           id="data-studio-conversations"
-          class="bg-background min-w-0 overflow-hidden"
+          class="bg-chrome min-w-0 overflow-hidden"
           :inert="!sidebarOpen"
           :aria-hidden="!sidebarOpen"
           :aria-label="t('dataStudio.history.sidebarLabel')"
@@ -580,6 +673,9 @@ function syncAllProviderModels() {
   --conversation-sidebar-width: 232px;
   --workspace-sidebar-width: var(--conversation-sidebar-width);
   --workspace-sidebar-motion: 320ms cubic-bezier(0.32, 0, 0.24, 1);
+  --app-leading-min-width: calc(max(8px, var(--app-traffic-light-clearance, 0px)) + 112px);
+  --app-leading-track: max(var(--workspace-sidebar-width), var(--app-leading-min-width));
+  --app-leading-motion: var(--workspace-sidebar-motion);
 }
 
 .data-studio-layout--collapsed {
@@ -595,13 +691,23 @@ function syncAllProviderModels() {
 }
 
 .conversation-history {
-  border-right: 0.5px solid var(--workspace-divider);
   transition: opacity var(--workspace-sidebar-motion);
 }
 
+.conversation-pane {
+  border-left: 0.5px solid var(--workspace-divider);
+  border-bottom-left-radius: var(--radius);
+  transition: border-bottom-left-radius var(--workspace-sidebar-motion);
+}
+
+.data-studio-layout--collapsed .conversation-pane {
+  border-left-width: 0;
+  border-bottom-left-radius: 0;
+}
+
 @supports not (border-width: 0.5px) {
-  .conversation-history {
-    border-right-width: 1px;
+  .conversation-pane {
+    border-left-width: 1px;
   }
 }
 
