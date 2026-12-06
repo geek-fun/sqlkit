@@ -89,8 +89,8 @@ reqwest = { version = "0.13", default-features = false, features = [
 ] }
 log = "0.4"
 futures = "0.3"
-# Pin the shared networking PR until a release includes the net feature.
-data-studio-agent = { git = "https://github.com/geek-fun/data-studio-agent.git", rev = "8b6705998ff59610e07c2cbbbde0f62b4d4a1979", features = [ "net" ] }
+# data-studio-agent: pinned to latest release tag.
+data-studio-agent = { git = "https://github.com/geek-fun/data-studio-agent.git", tag = "v0.3.0", features = [ "net" ] }
 
 # Archive extraction (JRE downloads)
 flate2 = "1.0"
