@@ -162,7 +162,29 @@ onDeactivated(() => {
   content: '';
   background: currentColor;
   border-radius: 2px;
+  opacity: 0.28;
+  transition: opacity 150ms ease;
   pointer-events: none;
+}
+
+.resize-handle:hover::before,
+.resize-handle:focus-visible::before,
+.resize-handle[data-state='open']::before {
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resize-handle::before {
+    transition: none;
+  }
+}
+
+.resize-handle-vertical {
+  cursor: col-resize;
+}
+
+.resize-handle-horizontal {
+  cursor: row-resize;
 }
 
 .resize-handle-vertical::before {

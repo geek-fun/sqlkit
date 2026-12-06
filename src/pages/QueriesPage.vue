@@ -1348,7 +1348,7 @@ function closeResultPanel() {
       <div class="flex flex-1 overflow-hidden">
         <!-- Sidebar -->
         <div
-          class="border-r bg-chrome flex shrink-0 flex-col relative"
+          class="query-sidebar bg-chrome flex shrink-0 flex-col relative"
           :style="{ width: `${sidebarWidth}px` }"
         >
           <DatabaseTreeToolbar
@@ -1512,7 +1512,7 @@ function closeResultPanel() {
           <!-- Query editor area (kept mounted via v-show so SQLEditor's KeepAlive cache survives tab/workspace switches) -->
           <div v-show="activeViewKind === 'editor'" class="flex flex-1 flex-col min-h-0 overflow-hidden">
             <!-- Query actions -->
-            <div v-if="activeViewKind === 'editor' && activeTab" class="text-xs text-muted-foreground px-2 border-b border-border bg-chrome flex shrink-0 gap-0.5 min-h-9 items-center">
+            <div v-if="activeViewKind === 'editor' && activeTab" class="query-editor-toolbar text-xs text-muted-foreground px-2 bg-chrome flex shrink-0 gap-0.5 min-h-9 items-center">
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger as-child>
@@ -1752,3 +1752,23 @@ function closeResultPanel() {
     />
   </AppLayout>
 </template>
+
+<style scoped>
+.query-sidebar {
+  border-right: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+.query-editor-toolbar {
+  border-bottom: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+@supports not (border-width: 0.5px) {
+  .query-sidebar {
+    border-right-width: 1px;
+  }
+
+  .query-editor-toolbar {
+    border-bottom-width: 1px;
+  }
+}
+</style>

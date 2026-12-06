@@ -70,7 +70,7 @@ const { t } = useI18n()
 
     <!-- Navigation -->
     <nav class="px-1.5 py-3 flex-1 overflow-y-auto space-y-1.5">
-      <TooltipProvider>
+      <TooltipProvider disable-hoverable-content>
         <RouterLink
           v-for="item in menuItems"
           :key="item.id"
@@ -89,6 +89,7 @@ const { t } = useI18n()
                       : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
                 ]"
                 :aria-label="item.label"
+                :aria-current="item.id !== 'github' && isActive(item.path) ? 'page' : undefined"
                 @click="item.id === 'github' ? openUrl('https://github.com/geek-fun/sqlkit') : navigate()"
               >
                 <ProBadge
@@ -211,6 +212,7 @@ const { t } = useI18n()
                     : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
                 ]"
                 :aria-label="t('common.settings')"
+                :aria-current="isActive('/settings') ? 'page' : undefined"
                 @click="navigate"
               >
                 <svg

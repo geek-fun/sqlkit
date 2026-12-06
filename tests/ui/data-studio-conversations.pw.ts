@@ -328,7 +328,9 @@ test('docks AI Assistant and Tasks next to the workspace with one shared width',
     return { opacity: style.opacity, borderRightColor: style.borderRightColor }
   })
   expect(workspaceSeam).toEqual({ opacity: '1', borderRightColor: dividerColor })
-  await expect(pane.locator('header')).toHaveCSS('border-bottom-width', '0px')
+  await expect(pane.locator('header')).toHaveCSS('border-bottom-style', 'solid')
+  await expect(pane.locator('header')).toHaveCSS('border-bottom-width', /^(?:0\.5|1)px$/)
+  await expect(pane.locator('header')).toHaveCSS('border-bottom-color', dividerColor)
   await page.screenshot({
     path: testInfo.outputPath('utility-pane-assistant.png'),
     animations: 'disabled',
@@ -576,7 +578,10 @@ test('anchors Windows controls at the far right of the main bar without macOS in
     await expect(mainTrackHeader).toHaveCSS('background-color', paneBg)
     await expect(mainTrackHeader).toHaveCSS('border-left-style', 'solid')
     await expect(mainTrackHeader).toHaveCSS('border-left-width', /^(?:0\.5|1)px$/)
+    await expect(mainTrackHeader).toHaveCSS('border-bottom-style', 'solid')
+    await expect(mainTrackHeader).toHaveCSS('border-bottom-width', /^(?:0\.5|1)px$/)
     await expect(mainTrackHeader).toHaveCSS('border-top-left-radius', '8px')
+    await expect(leadingTrack).toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)')
     const backButton = header.getByRole('button', {
       name: locale === 'zhCN'
         ? '后退'
@@ -650,7 +655,12 @@ test('anchors Windows controls at the far right of the main bar without macOS in
     await expect(main).toHaveCSS('background-color', paneBg)
     await expect(main).toHaveCSS('border-top-left-radius', '8px')
     await expect(main).toHaveCSS('border-bottom-left-radius', '8px')
+    await expect(leadingTrack).toHaveCSS('border-bottom-style', 'solid')
+    await expect(leadingTrack).toHaveCSS('border-bottom-width', /^(?:0\.5|1)px$/)
+    await expect(leadingTrack).not.toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)')
     await expect(mainTrackHeader).toHaveCSS('border-left-width', '0px')
+    await expect(mainTrackHeader).toHaveCSS('border-bottom-style', 'solid')
+    await expect(mainTrackHeader).toHaveCSS('border-bottom-width', /^(?:0\.5|1)px$/)
     await expect(mainTrackHeader).toHaveCSS('border-top-left-radius', '0px')
     await expect(pane).toHaveCSS('border-left-width', '0px')
     await expect(pane).toHaveCSS('border-top-width', '0px')
@@ -742,6 +752,9 @@ test('navigates conversations back and forward and searches the sidebar', async 
   await expect(heading).toHaveText('Investigate query timeouts')
   await expect(back).toBeDisabled()
   await expect(forward).toBeDisabled()
+  await expect(toggle).toHaveCSS('cursor', 'pointer')
+  await expect(back).toHaveCSS('cursor', 'not-allowed')
+  await expect(forward).toHaveCSS('cursor', 'not-allowed')
 
   // Disabled Back button still reveals tooltip with platform-aware shortcut on hover.
   await back.hover()
@@ -814,11 +827,39 @@ test('navigates conversations back and forward and searches the sidebar', async 
   await expect(heading).toHaveText('Investigate query timeouts')
   await expect(back).toBeDisabled()
 
-  // Search conversations in the sidebar.
-  const searchToggle = sidebar.getByRole('button', { name: 'Search conversations', exact: true })
-  await searchToggle.click()
+  // Search toggle lives in the top leading bar alongside toggle and back/forward icons.
+  const searchToggle = header.getByRole('button', { name: 'Search conversations', exact: true })
+  await expect(searchToggle).toHaveCSS('cursor', 'pointer')
+  await expect(sidebar.getByRole('button', { name: 'Search conversations', exact: true })).toHaveCount(0)
+  const searchCollapse = sidebar.locator('.session-search-collapse')
+  await expect(searchCollapse).toHaveAttribute('aria-hidden', 'true')
+  await expect(searchCollapse).toHaveAttribute('inert', '')
+
+  // Search open animates via grid-template-rows and reverses cleanly under reduced motion.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const searchMidpoint = await searchToggle.evaluate(async (button) => {
+    const collapse = document.querySelector<HTMLElement>('#data-studio-conversations .session-search-collapse')!
+    button.click()
+    await new Promise(requestAnimationFrame)
+    const transition = collapse.getAnimations().find(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-rows',
+    )
+    if (!transition)
+      throw new Error('Expected a grid-template-rows transition when opening conversation search')
+    const duration = Number(transition.effect!.getTiming().duration)
+    transition.pause()
+    transition.currentTime = duration / 2
+    const height = collapse.getBoundingClientRect().height
+    transition.finish()
+    return { duration, height }
+  })
+  expect(searchMidpoint.duration).toBe(220)
+  expect(searchMidpoint.height).toBeGreaterThan(0)
+  expect(searchMidpoint.height).toBeLessThan(40)
+
   const searchBox = sidebar.getByRole('searchbox', { name: 'Search conversations' })
   await expect(searchBox).toBeFocused()
+  await expect(searchBox).toHaveCSS('border-top-width', /^(?:0\.5|1)px$/)
 
   await searchBox.fill('schema')
   await expect(sidebar.getByRole('button', { name: /^Review schema changes/ })).toBeVisible()
@@ -842,13 +883,24 @@ test('navigates conversations back and forward and searches the sidebar', async 
   await expect(searchBox).toBeFocused()
   await expect(sidebar.getByRole('button', { name: /^Investigate query timeouts/ })).toBeVisible()
 
-  // First Escape clears text, second Escape closes search and restores focus to toggle.
+  // First Escape clears text, second Escape closes search and restores focus to header toggle.
   await searchBox.fill('timeouts')
   await searchBox.press('Escape')
   await expect(searchBox).toHaveValue('')
   await searchBox.press('Escape')
   await expect(searchBox).toHaveCount(0)
+  await expect(searchCollapse).toHaveAttribute('aria-hidden', 'true')
   await expect(searchToggle).toBeFocused()
+
+  // Clicking search while the sidebar is collapsed expands the sidebar and focuses the box.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await toggle.click()
+  await expect(sidebar).toHaveCount(0)
+  await searchToggle.click()
+  await expect(sidebar).toBeVisible()
+  await expect(searchBox).toBeFocused()
+  await searchToggle.click()
+  await expect(searchBox).toHaveCount(0)
 })
 
 ;(['enUS', 'zhCN'] as const).forEach((locale) => {

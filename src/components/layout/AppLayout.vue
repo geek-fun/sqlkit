@@ -239,7 +239,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .app-shell {
-  --workspace-divider: hsl(var(--border) / 0.6);
+  --workspace-divider: hsl(var(--border));
   --utility-pane-motion: 280ms cubic-bezier(0.32, 0, 0.24, 1);
 }
 

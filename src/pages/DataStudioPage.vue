@@ -2,7 +2,7 @@
 import type { ServerConnection } from '@/store/connectionStore'
 import { onClickOutside, useEventListener } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolveSessionDisplayTitle } from '@/common'
 import ChatPanel from '@/components/chat-panel.vue'
@@ -119,6 +119,31 @@ const sessionTitle = computed(() => activeSession.value
 const sidebarLabel = computed(() => t(sidebarOpen.value
   ? 'dataStudio.history.collapseSidebar'
   : 'dataStudio.history.expandSidebar'))
+const searchInputId = 'data-studio-conversation-search'
+const searchOpen = ref(false)
+const searchToggle = useTemplateRef<{ $el: HTMLButtonElement }>('searchToggle')
+const historyPanel = useTemplateRef<InstanceType<typeof SessionHistoryPanel>>('historyPanel')
+
+const toggleConversationSearch = () => {
+  if (!sidebarOpen.value) {
+    dataStudioStore.toggleSidebar()
+    searchOpen.value = true
+    void nextTick(() => historyPanel.value?.focusSearch())
+    return
+  }
+  searchOpen.value = !searchOpen.value
+  if (searchOpen.value)
+    void nextTick(() => historyPanel.value?.focusSearch())
+}
+
+const focusSearchToggle = () => {
+  void nextTick(() => searchToggle.value?.$el.focus())
+}
+
+watch(sidebarOpen, (open) => {
+  if (!open && searchOpen.value)
+    searchOpen.value = false
+})
 const permissionMenuOpen = ref(false)
 const showModifyModal = ref(false)
 const selectedSourceIdx = ref<number>(-1)
@@ -384,6 +409,25 @@ function syncAllProviderModels() {
           <Tooltip>
             <TooltipTrigger as-child>
               <Button
+                ref="searchToggle"
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
+                :class="{ 'bg-accent text-foreground': searchOpen }"
+                :aria-label="t('dataStudio.history.search')"
+                :aria-expanded="searchOpen"
+                :aria-controls="searchOpen ? searchInputId : undefined"
+                @click="toggleConversationSearch"
+              >
+                <span aria-hidden="true" class="i-lucide-search h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{{ t('dataStudio.history.search') }}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <Button
                 type="button"
                 variant="ghost"
                 size="icon"
@@ -450,10 +494,14 @@ function syncAllProviderModels() {
         >
           <div class="conversation-history h-full w-[var(--conversation-sidebar-width)]">
             <SessionHistoryPanel
+              ref="historyPanel"
+              v-model:search-open="searchOpen"
+              :search-input-id="searchInputId"
               :active-session-id="dataStudioStore.activeSessionId"
               @select="switchSession"
               @delete="pendingDeleteId = $event"
               @new-session="startNewSession"
+              @focus-search-toggle="focusSearchToggle"
             />
           </div>
         </aside>
@@ -673,7 +721,7 @@ function syncAllProviderModels() {
   --conversation-sidebar-width: 232px;
   --workspace-sidebar-width: var(--conversation-sidebar-width);
   --workspace-sidebar-motion: 320ms cubic-bezier(0.32, 0, 0.24, 1);
-  --app-leading-min-width: calc(max(8px, var(--app-traffic-light-clearance, 0px)) + 112px);
+  --app-leading-min-width: calc(max(8px, var(--app-traffic-light-clearance, 0px)) + 146px);
   --app-leading-track: max(var(--workspace-sidebar-width), var(--app-leading-min-width));
   --app-leading-motion: var(--workspace-sidebar-motion);
 }

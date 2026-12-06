@@ -94,13 +94,13 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
 </script>
 
 <template>
-  <div class="query-tabs border-b border-border bg-chrome flex shrink-0 items-stretch">
+  <div class="query-tabs bg-chrome flex shrink-0 items-stretch">
     <!-- Tabs -->
     <div class="flex flex-1 min-w-0 items-stretch overflow-x-auto">
       <div
         v-for="tab in tabs"
         :key="tab.id"
-        class="tab-item group text-body px-3 border-r border-border flex shrink-0 gap-1 cursor-pointer select-none items-center"
+        class="tab-item group text-body px-3 flex shrink-0 gap-1 cursor-pointer select-none items-center"
         :class="{
           'bg-background text-foreground font-medium': isActiveTab(tab.id),
           'bg-muted/30 text-muted-foreground hover:bg-background/50 hover:text-foreground': !isActiveTab(tab.id),
@@ -263,11 +263,23 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
 <style scoped>
 .query-tabs {
   height: 35px;
+  border-bottom: 0.5px solid var(--workspace-divider, hsl(var(--border)));
 }
 
 .tab-item {
   min-width: 0;
   max-width: 200px;
+  border-right: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+@supports not (border-width: 0.5px) {
+  .query-tabs {
+    border-bottom-width: 1px;
+  }
+
+  .tab-item {
+    border-right-width: 1px;
+  }
 }
 
 .tab-title-stack {
