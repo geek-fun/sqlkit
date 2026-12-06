@@ -177,7 +177,7 @@ defineExpose({ focusActive })
           role="presentation"
           class="group workspace-tab flex shrink-0 transition-[background-color,color,border-radius] duration-150 ease-out items-center self-end motion-reduce:transition-none"
           :class="{
-            'workspace-tab--active text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome h-9': activeId === id,
+            'workspace-tab--active text-foreground pb-1 rounded-t-lg bg-chrome h-9': activeId === id,
             'workspace-tab--lead': activeId === id && index === 0,
             'text-muted-foreground mb-1 px-px pt-px rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
           }"
@@ -244,7 +244,9 @@ defineExpose({ focusActive })
 
 <style scoped>
 .workspace-tab--active {
-  border-color: var(--workspace-divider);
+  border-top: 0.5px solid var(--workspace-divider);
+  border-left: 0.5px solid var(--workspace-divider);
+  border-right: 0.5px solid var(--workspace-divider);
 }
 
 /* Extends the selected first tab across the title bar's leading clearance so the
@@ -266,13 +268,29 @@ defineExpose({ focusActive })
   height: 2.25rem;
   box-sizing: border-box;
   background-color: hsl(var(--chrome));
-  border-top: 1px solid var(--workspace-divider);
+  border-top: 0.5px solid var(--workspace-divider);
   opacity: 0;
   transition: opacity 150ms ease-out;
 }
 
 .workspace-leading-cap--on {
   opacity: 1;
+}
+
+@supports not (border-width: 0.5px) {
+  .workspace-tab--active {
+    border-top-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+  }
+
+  .workspace-tab--lead {
+    border-left-width: 0;
+  }
+
+  .workspace-leading-cap {
+    border-top-width: 1px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -134,13 +134,16 @@ body {
   -webkit-app-region: drag;
 }
 
-button, [role='button'], input, textarea, select, a {
+button, [role='button'], [role='tab'], [role='separator'], input, textarea, select, a {
   -webkit-app-region: no-drag;
 }
 
-button:not(:disabled),
-[role='button']:not(:disabled) {
+:where(button:not(:disabled):not([aria-disabled='true']):not([role='separator']), [role='button']:not(:disabled):not([aria-disabled='true'])) {
   cursor: pointer;
+}
+
+:where(button[aria-disabled='true'], [role='button'][aria-disabled='true']) {
+  cursor: not-allowed;
 }
 
 .border {

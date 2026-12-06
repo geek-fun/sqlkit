@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AgentSession } from '@/store/dataStudioStore'
 import { useIntervalFn, useTimestamp } from '@vueuse/core'
-import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import {
@@ -22,19 +22,25 @@ import { useAppStore } from '@/store'
 import { useDataStudioStore } from '@/store/dataStudioStore'
 import SessionListRow from './session-list-row.vue'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   mode?: 'sidebar' | 'overlay'
   activeSessionId?: string
+  searchOpen?: boolean
+  searchInputId?: string
 }>(), {
   mode: 'sidebar',
   activeSessionId: undefined,
+  searchOpen: false,
+  searchInputId: undefined,
 })
 
 const emit = defineEmits<{
-  select: [sessionId: string]
-  delete: [sessionId: string]
-  newSession: []
-  close: []
+  'select': [sessionId: string]
+  'delete': [sessionId: string]
+  'newSession': []
+  'close': []
+  'update:searchOpen': [open: boolean]
+  'focusSearchToggle': []
 }>()
 
 const { t, locale } = useI18n()
@@ -51,30 +57,43 @@ const retentionCaption = computed(() => retentionDays.value > 0
 const titleOf = (session: AgentSession) =>
   resolveSessionDisplayTitle(session, t('dataStudio.history.newChat'))
 
-const searchOpen = ref(false)
+const overlaySearchOpen = ref(false)
+const isSearchOpen = computed({
+  get: () => props.mode === 'sidebar'
+    ? props.searchOpen
+    : overlaySearchOpen.value,
+  set: (value: boolean) => {
+    if (props.mode === 'sidebar')
+      emit('update:searchOpen', value)
+    else
+      overlaySearchOpen.value = value
+  },
+})
 const searchQuery = ref('')
-const searchInputId = useId()
-const searchToggle = useTemplateRef<{ $el: HTMLButtonElement }>('searchToggle')
+const fallbackSearchInputId = useId()
+const resolvedSearchInputId = computed(() => props.searchInputId ?? fallbackSearchInputId)
+const overlaySearchToggle = useTemplateRef<{ $el: HTMLButtonElement }>('overlaySearchToggle')
 const searchInput = useTemplateRef<{ $el: HTMLInputElement }>('searchInput')
 const hasActiveSearch = computed(() => searchQuery.value.trim().length > 0)
 
-const focusSearchInput = () => {
-  void nextTick(() => searchInput.value?.$el.focus())
+const focusSearch = () => {
+  void nextTick(() => searchInput.value?.$el.focus({ preventScroll: true }))
 }
 
-const toggleSearch = () => {
-  searchOpen.value = !searchOpen.value
-  if (searchOpen.value) {
-    focusSearchInput()
-  }
-  else {
+watch(isSearchOpen, (open) => {
+  if (open)
+    focusSearch()
+  else
     searchQuery.value = ''
-  }
+})
+
+const toggleOverlaySearch = () => {
+  isSearchOpen.value = !isSearchOpen.value
 }
 
 const clearSearch = () => {
   searchQuery.value = ''
-  focusSearchInput()
+  focusSearch()
 }
 
 const handleSearchEscape = () => {
@@ -82,9 +101,14 @@ const handleSearchEscape = () => {
     searchQuery.value = ''
     return
   }
-  searchOpen.value = false
-  void nextTick(() => searchToggle.value?.$el.focus())
+  isSearchOpen.value = false
+  if (props.mode === 'sidebar')
+    emit('focusSearchToggle')
+  else
+    void nextTick(() => overlaySearchToggle.value?.$el.focus())
 }
+
+defineExpose({ focusSearch })
 
 const visibleSessions = computed(() => filterSessions(store.sessions, searchQuery.value, titleOf))
 const list = computed(() => partitionSessions(visibleSessions.value))
@@ -150,7 +174,7 @@ const submitRename = (session: AgentSession, draft: string) => {
 </script>
 
 <template>
-  <div class="flex flex-col h-full min-h-0 overflow-hidden">
+  <div class="flex flex-col h-full min-h-0 overflow-hidden" :class="{ 'pt-2': mode === 'sidebar' }">
     <div v-if="mode === 'overlay'" class="px-3 flex shrink-0 gap-1 h-10 items-center justify-between">
       <span class="text-body font-medium min-w-0 truncate">{{ t('dataStudio.history.title') }}</span>
       <div class="flex shrink-0 gap-0.5 items-center">
@@ -158,16 +182,16 @@ const submitRename = (session: AgentSession, draft: string) => {
           <Tooltip>
             <TooltipTrigger as-child>
               <Button
-                ref="searchToggle"
+                ref="overlaySearchToggle"
                 type="button"
                 variant="ghost"
                 size="icon-sm"
                 class="text-muted-foreground hover:text-foreground"
-                :class="{ 'bg-accent text-foreground': searchOpen }"
+                :class="{ 'bg-accent text-foreground': isSearchOpen }"
                 :aria-label="t('dataStudio.history.search')"
-                :aria-expanded="searchOpen"
-                :aria-controls="searchOpen ? searchInputId : undefined"
-                @click="toggleSearch"
+                :aria-expanded="isSearchOpen"
+                :aria-controls="isSearchOpen ? resolvedSearchInputId : undefined"
+                @click="toggleOverlaySearch"
               >
                 <span aria-hidden="true" class="i-lucide-search h-3.5 w-3.5" />
               </Button>
@@ -181,62 +205,47 @@ const submitRename = (session: AgentSession, draft: string) => {
       </div>
     </div>
 
-    <div v-else class="px-2 pb-1 pt-2 flex shrink-0 gap-1 items-center justify-between">
-      <span class="text-body font-semibold px-1.5 min-w-0 select-none truncate">
-        {{ t('dataStudio.history.sidebarLabel') }}
-      </span>
-      <TooltipProvider disable-hoverable-content>
-        <Tooltip>
-          <TooltipTrigger as-child>
+    <div
+      class="session-search-collapse shrink-0"
+      :class="{
+        'session-search-collapse--open': isSearchOpen,
+        'mt-1.5': mode === 'overlay',
+      }"
+      :aria-hidden="!isSearchOpen"
+      :inert="!isSearchOpen"
+    >
+      <div class="session-search-inner min-h-0 overflow-hidden">
+        <div class="px-2 pb-1.5 pt-0.5">
+          <div class="flex items-center relative">
+            <span aria-hidden="true" class="i-lucide-search text-muted-foreground h-3.5 w-3.5 pointer-events-none left-2.5 absolute" />
+            <Input
+              :id="resolvedSearchInputId"
+              ref="searchInput"
+              v-model="searchQuery"
+              role="searchbox"
+              class="session-search-input text-body pl-7 border-border h-7 focus-visible:ring-0"
+              :class="searchQuery ? 'pr-7' : 'pr-2'"
+              :placeholder="t('dataStudio.history.searchPlaceholder')"
+              :aria-label="t('dataStudio.history.search')"
+              @keydown.esc.prevent="handleSearchEscape"
+            />
             <Button
-              ref="searchToggle"
+              v-if="searchQuery"
               type="button"
               variant="ghost"
-              size="icon-sm"
-              class="text-muted-foreground shrink-0 hover:text-foreground"
-              :class="{ 'bg-accent text-foreground': searchOpen }"
-              :aria-label="t('dataStudio.history.search')"
-              :aria-expanded="searchOpen"
-              :aria-controls="searchOpen ? searchInputId : undefined"
-              @click="toggleSearch"
+              size="icon-xs"
+              class="text-muted-foreground h-5 w-5 right-1 absolute hover:text-foreground"
+              :aria-label="t('dataStudio.history.clearSearch')"
+              @click="clearSearch"
             >
-              <span aria-hidden="true" class="i-lucide-search h-3.5 w-3.5" />
+              <span aria-hidden="true" class="i-lucide-x h-3 w-3" />
             </Button>
-          </TooltipTrigger>
-          <TooltipContent>{{ t('dataStudio.history.search') }}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </div>
-
-    <div v-if="searchOpen" class="px-2 pb-1.5 shrink-0" :class="{ 'pt-2': mode === 'overlay' }">
-      <div class="flex items-center relative">
-        <span aria-hidden="true" class="i-lucide-search text-muted-foreground h-3.5 w-3.5 pointer-events-none left-2.5 absolute" />
-        <Input
-          :id="searchInputId"
-          ref="searchInput"
-          v-model="searchQuery"
-          role="searchbox"
-          class="text-body pl-7 h-7"
-          :class="searchQuery ? 'pr-7' : 'pr-2'"
-          :placeholder="t('dataStudio.history.searchPlaceholder')"
-          :aria-label="t('dataStudio.history.search')"
-          @keydown.esc.prevent="handleSearchEscape"
-        />
-        <Button
-          v-if="searchQuery"
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          class="text-muted-foreground h-5 w-5 right-1 absolute hover:text-foreground"
-          :aria-label="t('dataStudio.history.clearSearch')"
-          @click="clearSearch"
-        >
-          <span aria-hidden="true" class="i-lucide-x h-3 w-3" />
-        </Button>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="px-2 pb-1.5 shrink-0" :class="{ 'pt-2': mode === 'overlay' && !searchOpen }">
+    <div class="px-2 pb-1.5 shrink-0">
       <Button
         type="button"
         variant="ghost"
@@ -273,7 +282,7 @@ const submitRename = (session: AgentSession, draft: string) => {
         <div v-if="section.key !== 'recent'" class="flex gap-0.5 items-center">
           <button
             type="button"
-            class="text-caption text-muted-foreground font-medium px-1.5 py-1 rounded flex flex-1 gap-1.5 min-w-0 items-center hover:text-foreground focus-visible:outline-ring hover:bg-accent"
+            class="text-caption text-muted-foreground font-medium px-1.5 py-1 rounded flex flex-1 gap-1.5 min-w-0 cursor-pointer items-center hover:text-foreground focus-visible:outline-ring hover:bg-accent"
             :aria-expanded="hasActiveSearch || expanded[section.key]"
             :aria-controls="`${listId}-${section.key}`"
             @click="expanded[section.key] = !expanded[section.key]"
@@ -329,3 +338,58 @@ const submitRename = (session: AgentSession, draft: string) => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.session-search-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 180ms cubic-bezier(0.32, 0, 0.24, 1),
+    opacity 130ms ease-out;
+}
+
+.session-search-collapse--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.32, 0, 0.24, 1),
+    opacity 180ms ease-out 30ms;
+}
+
+.session-search-inner {
+  transform: translateY(-4px);
+  transition: transform 180ms cubic-bezier(0.32, 0, 0.24, 1);
+}
+
+.session-search-collapse--open .session-search-inner {
+  transform: translateY(0);
+  transition: transform 220ms cubic-bezier(0.32, 0, 0.24, 1);
+}
+
+.session-search-input {
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.session-search-input:hover {
+  border-color: hsl(var(--input) / 0.7);
+}
+
+.session-search-input:focus-visible {
+  border-color: hsl(var(--ring));
+  box-shadow: 0 0 0 1.5px hsl(var(--ring) / 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-search-collapse,
+  .session-search-collapse--open,
+  .session-search-inner,
+  .session-search-collapse--open .session-search-inner,
+  .session-search-input {
+    transition: none;
+    transform: none;
+  }
+}
+</style>

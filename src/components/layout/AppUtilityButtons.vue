@@ -40,7 +40,7 @@ defineExpose({ focus })
     role="group"
     :aria-label="`${t('aside.aiAssistant')} / ${t('aside.tasks')}`"
   >
-    <TooltipProvider>
+    <TooltipProvider disable-hoverable-content>
       <Tooltip>
         <TooltipTrigger as-child>
           <Button

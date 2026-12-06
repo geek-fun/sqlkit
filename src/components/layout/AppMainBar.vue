@@ -11,7 +11,7 @@ defineProps<{
 <template>
   <header
     role="banner"
-    class="app-main-bar shrink-0 h-10 overflow-hidden"
+    class="app-main-bar shrink-0 h-10 relative overflow-hidden isolate"
     :class="leadingTrack
       ? 'app-main-bar--split'
       : [
@@ -26,6 +26,7 @@ defineProps<{
     <template v-if="leadingTrack">
       <div
         class="app-main-bar-leading flex h-full min-w-0 items-center"
+        :class="{ 'app-main-bar-leading--collapsed': leadingTrack === 'collapsed' }"
         data-tauri-drag-region
       >
         <slot name="leading" />
@@ -142,6 +143,20 @@ defineProps<{
   padding-inline-end: 8px;
 }
 
+/* Title separator behind bar content so the selected connection tab paints over it
+   and stays joined to the chrome toolbar below. Split bars draw borders per track so
+   an opaque trailing background cannot hide the line when collapsed, while keeping
+   the open chrome sidebar track uninterrupted. */
+.app-main-bar:not(.app-main-bar--split)::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: -1;
+  border-bottom: 0.5px solid var(--workspace-divider);
+  pointer-events: none;
+}
+
 .app-main-bar--leading {
   padding-inline-start: max(8px, var(--app-traffic-light-clearance, 0px));
 }
@@ -160,11 +175,17 @@ defineProps<{
 .app-main-bar-leading {
   padding-inline-start: max(8px, var(--app-traffic-light-clearance, 0px));
   padding-inline-end: 8px;
+  border-bottom: 0.5px solid transparent;
+}
+
+.app-main-bar-leading--collapsed {
+  border-bottom-color: var(--workspace-divider);
 }
 
 .app-main-bar-main {
   padding-inline-start: 12px;
   padding-inline-end: 8px;
+  border-bottom: 0.5px solid var(--workspace-divider);
   border-top-left-radius: 0;
   transition: border-top-left-radius var(--app-leading-motion, 0ms);
 }
@@ -175,6 +196,12 @@ defineProps<{
 }
 
 @supports not (border-width: 0.5px) {
+  .app-main-bar:not(.app-main-bar--split)::after,
+  .app-main-bar-leading,
+  .app-main-bar-main {
+    border-bottom-width: 1px;
+  }
+
   .app-main-bar-main--open {
     border-left-width: 1px;
   }

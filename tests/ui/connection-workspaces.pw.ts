@@ -2,10 +2,20 @@ import type { Locator } from '@playwright/test'
 import type { ServerConfig } from '../../src/datasources'
 import { expect, test } from './fixtures/app'
 
-const expectSeamlessTitleBar = async (bar: Locator) => {
-  await expect(bar).toHaveCSS('border-bottom-width', '0px')
-  const pseudoContent = await bar.evaluate(element => getComputedStyle(element, '::after').content)
-  expect(pseudoContent).toBe('none')
+// The title separator is a pseudo-element behind bar content so the selected connection tab can bridge it.
+const expectTitleHairline = async (bar: Locator, expectedColor?: string) => {
+  const separator = await bar.evaluate((element) => {
+    const style = getComputedStyle(element, '::after')
+    return {
+      style: style.borderBottomStyle,
+      width: style.borderBottomWidth,
+      color: style.borderBottomColor,
+    }
+  })
+  expect(separator.style).toBe('solid')
+  expect(separator.width).toMatch(/^(?:0\.5|1)px$/)
+  if (expectedColor)
+    expect(separator.color).toBe(expectedColor)
 }
 
 const demoConnection = (id: string, name: string, db_type: string, database: string, port: number): ServerConfig => ({
@@ -140,9 +150,12 @@ test('keeps the workspace frame and page titles consistent across navigation', a
     expect(titleBounds!.y + titleBounds!.height).toBeLessThanOrEqual(40)
     await expect(navRail).toHaveCSS('border-right-style', 'solid')
     await expect(navRail).toHaveCSS('border-right-width', /^(?:0\.5|1)px$/)
+    await expect(navRail).not.toHaveCSS('border-right-color', 'rgba(0, 0, 0, 0)')
+    await expect(navRail.getByRole('button', { name: title, exact: true })).toHaveAttribute('aria-current', 'page')
     await expect(navRail.locator('> div').nth(1)).toHaveCSS('border-bottom-width', '0px')
     await expect(navRail.locator('> div').last()).toHaveCSS('border-top-width', '0px')
-    await expectSeamlessTitleBar(titlebar)
+    const dividerColor = await navRail.evaluate(rail => getComputedStyle(rail).borderRightColor)
+    await expectTitleHairline(titlebar, dividerColor)
     await expect(pane).toHaveCSS('border-top-left-radius', '8px')
   }
 
@@ -449,7 +462,7 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
   await expect(ledgerTab).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Saved Queries', exact: true })).toBeVisible()
   await expect(page.getByRole('banner').getByRole('heading', { name: 'Queries', exact: true })).toBeVisible()
-  await expectSeamlessTitleBar(page.getByRole('banner'))
+  await expectTitleHairline(page.getByRole('banner'))
   await expect(page.locator('.query-tabs').getByRole('button', { name: 'New query', exact: true })).toHaveCount(0)
   expect(saves).toHaveLength(1)
 })
@@ -491,9 +504,9 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
       ? 52 + 36
       : navBounds!.x + navBounds!.width + 8)
     expect(tabBounds!.y + tabBounds!.height).toBeCloseTo(panelBounds!.y)
-    await expectSeamlessTitleBar(page.getByRole('banner'))
     await expect(workspaceTab).toHaveCSS('border-bottom-width', '0px')
     const dividerColor = await navRail.evaluate(rail => getComputedStyle(rail).borderRightColor)
+    await expectTitleHairline(page.getByRole('banner'), dividerColor)
     await expect(navRail).toHaveCSS('border-right-style', 'solid')
     await expect(navRail).toHaveCSS('border-right-width', /^(?:0\.5|1)px$/)
     await expect(page.getByRole('main')).toHaveCSS('border-top-width', '0px')
@@ -544,7 +557,7 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
   await expect(selectedConnection).toHaveAttribute('aria-selected', 'true')
   // Only the first tab extends across the leading clearance.
   await expect(leadingCap).toHaveCSS('opacity', '0')
-  await expect(selectedConnection.locator('..')).toHaveCSS('border-left-width', '1px')
+  await expect(selectedConnection.locator('..')).toHaveCSS('border-left-width', /^(?:0\.5|1)px$/)
   await expect(selectedConnection.locator('..')).toHaveCSS('border-top-left-radius', '8px')
   await expect(selectedConnection).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole('button', { name: `Close ${ledger.name}` })).toBeInViewport({ ratio: 1 })
@@ -836,6 +849,7 @@ test('prevents a second Execute while a query is pending and makes resizing acce
   await expect(options).toHaveCount(0)
 
   const resultHandle = results.getByRole('separator', { name: 'Resize query results' })
+  await expect(resultHandle).toHaveCSS('cursor', 'row-resize')
   await resultHandle.press('ArrowUp')
   await expect(resultHandle).toHaveAttribute('aria-valuenow', '316')
   const column = results.getByRole('separator', { name: 'Resize column id' })
@@ -1056,10 +1070,12 @@ test('keeps the database tree and its content on one flush hairline', async ({ p
     expect(contentBounds!.x).toBe(seamX)
     expect(Math.abs(handleBounds!.x + handleBounds!.width / 2 - seamX)).toBeLessThanOrEqual(1)
     await expect(sidebar).toHaveCSS('border-right-style', 'solid')
+    await expect(sidebar).toHaveCSS('border-right-width', /^(?:0\.5|1)px$/)
     await expect(content).toHaveCSS('border-left-width', '0px')
     return seamX
   }
   await expect(handle).toBeVisible()
+  await expect(handle).toHaveCSS('cursor', 'col-resize')
   const seamX = await expectFlushSeam()
   await page.screenshot({
     path: testInfo.outputPath('tree-seam.png'),

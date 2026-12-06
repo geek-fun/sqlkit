@@ -151,13 +151,13 @@ watch(() => accountStore.avatar, (url) => {
         </span>
         <span
           v-else
-          class="text-muted-foreground border border-border/60 bg-muted/40 flex h-8 w-8 items-center justify-center"
+          class="text-muted-foreground border border-border/60 rounded-md bg-muted/40 flex h-8 w-8 items-center justify-center"
         >
           <UserRound class="h-4 w-4" />
         </span>
         <span
           v-if="!accountStore.isLoggedIn"
-          class="rounded-full bg-destructive h-2 w-2 ring-2 ring-background bottom-0.5 right-0.5 absolute"
+          class="rounded-full bg-destructive h-2 w-2 ring-2 ring-chrome bottom-0.5 right-0.5 absolute"
           :title="t('plan.section.notLoggedIn')"
         />
       </button>

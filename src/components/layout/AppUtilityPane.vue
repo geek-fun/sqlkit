@@ -43,7 +43,7 @@ const { t } = useI18n()
         @update:model-value="emit('update:modelValue', $event)"
         @dragging="emit('resizing', $event)"
       />
-      <header class="px-2 flex shrink-0 gap-1 h-10 items-center" data-tauri-drag-region>
+      <header class="app-utility-pane-header px-2 flex shrink-0 gap-1 h-10 items-center" data-tauri-drag-region>
         <h2
           v-if="title"
           class="text-body font-semibold pl-2 min-w-0 select-none truncate"
@@ -88,11 +88,19 @@ const { t } = useI18n()
   transition: opacity var(--utility-pane-motion);
 }
 
+.app-utility-pane-header {
+  border-bottom: 0.5px solid var(--workspace-divider);
+}
+
 .app-utility-pane--open .app-utility-pane-surface {
   opacity: 1;
 }
 
 @supports not (border-width: 0.5px) {
+  .app-utility-pane-header {
+    border-bottom-width: 1px;
+  }
+
   .app-utility-pane-surface {
     border-width: 1px;
   }

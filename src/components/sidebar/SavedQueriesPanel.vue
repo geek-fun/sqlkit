@@ -228,7 +228,7 @@ defineExpose({ refresh: fetchFiles })
 <template>
   <div class="flex flex-col h-full">
     <!-- Header -->
-    <div class="px-2 py-1.5 border-b flex shrink-0 gap-2 items-center">
+    <div class="px-2 py-1.5 flex shrink-0 gap-2 items-center">
       <button type="button" class="text-xs text-muted-foreground font-semibold text-left flex flex-1 gap-2 min-w-0 cursor-pointer uppercase items-center" :aria-expanded="!isCollapsed" @click="toggleExpand">
         <span class="i-carbon-chevron-right shrink-0 h-3 w-3 transition-transform" :class="{ 'rotate-90': !isCollapsed }" />
         <span class="i-carbon-document-blank shrink-0 h-3.5 w-3.5" />
