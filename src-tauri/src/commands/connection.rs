@@ -11,7 +11,8 @@ pub async fn connect_server(
     let id = config.id.clone();
     let gate = state.cache.reconnect_gate(&id).await;
     let _guard = gate.lock().await;
-    let mut conn_config = config.to_routed_connection_config()?;
+    let mut conn_config = config.to_routed_connection_config_or_direct()?;
+    let active_layers = conn_config.transport_layers.clone();
 
     let pending = format!("connect-{}", uuid::Uuid::new_v4());
     struct PendingTunnel<'a>(&'a crate::ssh::TunnelManager, &'a str);
@@ -21,9 +22,12 @@ pub async fn connect_server(
         }
     }
     let _pending_tunnel = PendingTunnel(&state.tunnels, &pending);
-    let (host, port) =
-        crate::commands::helpers::connection_host_port(&pending, &conn_config, &state.tunnels)
-            .await?;
+    let ((host, port), used_ssh) = crate::commands::helpers::connection_host_port_or_direct(
+        &pending,
+        &conn_config,
+        &state.tunnels,
+    )
+    .await?;
     conn_config.host = host;
     conn_config.port = port;
 
@@ -52,7 +56,18 @@ pub async fn connect_server(
         .write()
         .await
         .insert(id.clone(), connection.clone());
-    state.configs.write().await.insert(id.clone(), config);
+    let mut session_config = config;
+    if used_ssh {
+        session_config.transport_layers = Some(active_layers);
+    } else {
+        session_config.transport_layers = None;
+        session_config.ssh_tunnel = None;
+    }
+    state
+        .configs
+        .write()
+        .await
+        .insert(id.clone(), session_config);
     if let Some(previous) = previous {
         let _ = tokio::time::timeout(
             std::time::Duration::from_secs(timeout_secs),

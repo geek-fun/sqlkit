@@ -212,17 +212,27 @@ pub(crate) fn is_file_based_db(db_type: &crate::database::DatabaseType) -> bool 
     )
 }
 
-/// Resolve the effective host and port for a connection, accounting for SSH tunnels.
-/// If transport layers are configured, starts the tunnel and returns `127.0.0.1:local_port`.
-/// Otherwise returns the original `(host, port)` for direct connection.
-pub async fn connection_host_port(
+async fn resolve_connection_host_port(
     connection_id: &str,
     config: &ConnectionConfig,
     tunnels: &TunnelManager,
-) -> Result<(String, u16), String> {
-    if is_file_based_db(&config.db_type) || crate::entitlement::gate_ssh_tunnel().is_err() {
+    allow_direct_fallback: bool,
+) -> Result<((String, u16), bool), String> {
+    let has_enabled_ssh = !is_file_based_db(&config.db_type)
+        && config
+            .transport_layers
+            .iter()
+            .any(crate::ssh::config::TransportLayerConfig::enabled);
+    if !has_enabled_ssh {
         tunnels.release(connection_id);
-        return Ok((config.host.clone(), config.port));
+        return Ok(((config.host.clone(), config.port), false));
+    }
+    if let Err(err) = crate::entitlement::gate_ssh_tunnel() {
+        if allow_direct_fallback {
+            tunnels.release(connection_id);
+            return Ok(((config.host.clone(), config.port), false));
+        }
+        return Err(err);
     }
     match start_transport_layers(
         connection_id,
@@ -234,8 +244,89 @@ pub async fn connection_host_port(
     )
     .await?
     {
-        Some(port) => Ok(("127.0.0.1".into(), port)),
-        None => Ok((config.host.clone(), config.port)),
+        Some(port) => Ok((("127.0.0.1".into(), port), true)),
+        None => Ok(((config.host.clone(), config.port), false)),
+    }
+}
+
+/// Resolve the effective host and port for an established session recovery.
+/// If enabled transport layers require SSH and the entitlement is missing,
+/// returns an entitlement error without releasing the tunnel or falling back
+/// to a direct connection.
+pub async fn connection_host_port(
+    connection_id: &str,
+    config: &ConnectionConfig,
+    tunnels: &TunnelManager,
+) -> Result<(String, u16), String> {
+    resolve_connection_host_port(connection_id, config, tunnels, false)
+        .await
+        .map(|(endpoint, _)| endpoint)
+}
+
+/// Resolve the effective host and port for an explicit connect or test attempt,
+/// falling back to a direct connection when the entitlement does not cover SSH.
+pub(crate) async fn connection_host_port_or_direct(
+    connection_id: &str,
+    config: &ConnectionConfig,
+    tunnels: &TunnelManager,
+) -> Result<((String, u16), bool), String> {
+    resolve_connection_host_port(connection_id, config, tunnels, true).await
+}
+
+#[cfg(test)]
+mod ssh_recovery_tests {
+    use super::*;
+    use crate::database::DatabaseType;
+    use crate::ssh::config::TransportLayerConfig;
+
+    fn ssh_layer(enabled: bool) -> TransportLayerConfig {
+        TransportLayerConfig::Ssh(
+            serde_json::from_value(serde_json::json!({
+                "enabled": enabled,
+                "host": "bastion.example.test",
+                "port": 22,
+                "username": "ops",
+            }))
+            .unwrap(),
+        )
+    }
+
+    #[tokio::test]
+    async fn recovery_requires_entitlement_while_explicit_attempt_falls_back_direct() {
+        let tunnels = TunnelManager::new();
+        let config = ConnectionConfig::new(DatabaseType::PostgreSQL, "db.internal", 5432, "user")
+            .with_transport_layers(vec![ssh_layer(true)]);
+
+        let err = connection_host_port("conn-1", &config, &tunnels)
+            .await
+            .expect_err("recovery must fail without entitlement");
+        assert!(err.contains(crate::entitlement::ENTITLEMENT_ERROR_TYPE));
+
+        let ((host, port), used_ssh) = connection_host_port_or_direct("conn-1", &config, &tunnels)
+            .await
+            .expect("explicit connect falls back to direct");
+        assert_eq!(
+            (host.as_str(), port, used_ssh),
+            ("db.internal", 5432, false)
+        );
+
+        let disabled = ConnectionConfig::new(DatabaseType::PostgreSQL, "db.internal", 5432, "user")
+            .with_transport_layers(vec![ssh_layer(false)]);
+        assert_eq!(
+            connection_host_port("conn-1", &disabled, &tunnels)
+                .await
+                .unwrap(),
+            ("db.internal".to_string(), 5432)
+        );
+
+        let sqlite = ConnectionConfig::new(DatabaseType::SQLite, ":memory:", 0, "")
+            .with_transport_layers(vec![ssh_layer(true)]);
+        assert_eq!(
+            connection_host_port("conn-1", &sqlite, &tunnels)
+                .await
+                .unwrap(),
+            (":memory:".to_string(), 0)
+        );
     }
 }
 

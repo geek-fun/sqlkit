@@ -93,13 +93,34 @@ impl SshConnectionConfig {
     pub fn decode(value: serde_json::Value) -> Result<Self, String> {
         let mut config: Self = serde_json::from_value(value.clone())
             .map_err(|e| format!("Invalid SSH route settings: {e}"))?;
-        if config.inline.is_none() && value.get("host").is_some() {
+        if config
+            .inline
+            .as_ref()
+            .is_some_and(|inline| inline.host.trim().is_empty())
+        {
+            config.inline = None;
+        }
+        if config.inline.is_none()
+            && value
+                .get("host")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|host| !host.trim().is_empty())
+        {
             config.inline = Some(
                 serde_json::from_value(value)
                     .map_err(|e| format!("Invalid inline SSH settings: {e}"))?,
             );
         }
         Ok(config)
+    }
+
+    pub fn has_ssh_hops(&self) -> bool {
+        self.enabled
+            && (!self.profile_ids.is_empty()
+                || self
+                    .inline
+                    .as_ref()
+                    .is_some_and(|inline| inline.enabled && !inline.host.trim().is_empty()))
     }
 }
 
@@ -373,5 +394,65 @@ mod tests {
         assert!(cfg.use_system_proxy);
         let json = serde_json::to_string(&cfg).unwrap();
         assert!(json.contains("\"useSystemProxy\":true"));
+    }
+
+    #[test]
+    fn decode_skips_blank_legacy_inline_host() {
+        let proxy_only = SshConnectionConfig::decode(serde_json::json!({
+            "enabled": true,
+            "host": "",
+            "port": 22,
+            "username": "",
+            "profileIds": [],
+            "useSystemProxy": true,
+        }))
+        .unwrap();
+        assert!(proxy_only.enabled);
+        assert!(proxy_only.use_system_proxy);
+        assert!(proxy_only.inline.is_none());
+        assert!(!proxy_only.has_ssh_hops());
+
+        let whitespace = SshConnectionConfig::decode(serde_json::json!({
+            "enabled": true,
+            "host": "   ",
+            "useSystemProxy": true,
+        }))
+        .unwrap();
+        assert!(whitespace.inline.is_none());
+        assert!(!whitespace.has_ssh_hops());
+
+        let nested_blank = SshConnectionConfig::decode(serde_json::json!({
+            "enabled": true,
+            "inline": { "enabled": true, "host": "  " },
+            "useSystemProxy": true,
+        }))
+        .unwrap();
+        assert!(nested_blank.inline.is_none());
+        assert!(!nested_blank.has_ssh_hops());
+
+        let with_profile_and_blank_host = SshConnectionConfig::decode(serde_json::json!({
+            "enabled": true,
+            "profileIds": ["p1"],
+            "host": "",
+        }))
+        .unwrap();
+        assert!(with_profile_and_blank_host.inline.is_none());
+        assert!(with_profile_and_blank_host.has_ssh_hops());
+
+        let legacy_inline = SshConnectionConfig::decode(serde_json::json!({
+            "enabled": true,
+            "host": "bastion.local",
+            "port": 2222,
+            "username": "ops",
+        }))
+        .unwrap();
+        assert_eq!(
+            legacy_inline
+                .inline
+                .as_ref()
+                .map(|h| (h.host.as_str(), h.port)),
+            Some(("bastion.local", 2222))
+        );
+        assert!(legacy_inline.has_ssh_hops());
     }
 }
