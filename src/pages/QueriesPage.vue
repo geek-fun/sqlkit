@@ -1348,7 +1348,7 @@ function closeResultPanel() {
       <div class="flex flex-1 overflow-hidden">
         <!-- Sidebar -->
         <div
-          class="border-r bg-chrome flex shrink-0 flex-col"
+          class="border-r bg-chrome flex shrink-0 flex-col relative"
           :style="{ width: `${sidebarWidth}px` }"
         >
           <DatabaseTreeToolbar
@@ -1427,17 +1427,20 @@ function closeResultPanel() {
               />
             </template>
           </SidebarSplitView>
-        </div>
 
-        <!-- Resize handle -->
-        <ResizeHandle
-          v-model="sidebarWidth"
-          :label="t('common.resize.databaseSidebar')"
-          grow="right"
-          :min="200"
-          :max="400"
-          :initial="250"
-        />
+          <!-- Resize handle straddles the divider so the seam stays a single hairline -->
+          <div class="w-2 translate-x-1/2 inset-y-0 right-0 absolute z-30">
+            <ResizeHandle
+              v-model="sidebarWidth"
+              :label="t('common.resize.databaseSidebar')"
+              grow="right"
+              :min="200"
+              :max="400"
+              :initial="250"
+              class="h-full w-full"
+            />
+          </div>
+        </div>
 
         <!-- Editor area -->
         <div class="flex flex-1 flex-col overflow-hidden">

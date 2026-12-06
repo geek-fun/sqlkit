@@ -308,12 +308,27 @@ test('docks AI Assistant and Tasks next to the workspace with one shared width',
   await expect(workspace.locator('#app-utility-pane')).toHaveCount(0)
   await expect(pane).toHaveCSS('width', '420px')
   await expect(pane).toHaveCSS('border-radius', '8px')
+  await expect(workspace).toHaveCSS('border-top-right-radius', '8px')
+  await expect(workspace).toHaveCSS('border-bottom-left-radius', '8px')
   const openWorkspace = (await workspace.boundingBox())!
   const openPane = (await pane.boundingBox())!
   expect(openPane.y).toBe(0)
   expect(openPane.y).toBe(openWorkspace.y)
-  expect(openPane.x - openWorkspace.x - openWorkspace.width).toBe(8)
+  expect(openPane.x - openWorkspace.x - openWorkspace.width).toBe(4)
   expect(openPane.x + openPane.width).toBe(1280)
+  const dividerColor = await page.locator('aside.app-rail').evaluate(rail => getComputedStyle(rail).borderRightColor)
+  const paneSurface = pane.locator('.app-utility-pane-surface')
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    await expect(paneSurface).toHaveCSS(`border-${side}-style`, 'solid')
+    await expect(paneSurface).toHaveCSS(`border-${side}-width`, /^(?:0\.5|1)px$/)
+    await expect(paneSurface).toHaveCSS(`border-${side}-color`, dividerColor)
+  }
+  const workspaceSeam = await workspace.evaluate((element) => {
+    const style = getComputedStyle(element, '::after')
+    return { opacity: style.opacity, borderRightColor: style.borderRightColor }
+  })
+  expect(workspaceSeam).toEqual({ opacity: '1', borderRightColor: dividerColor })
+  await expect(pane.locator('header')).toHaveCSS('border-bottom-width', '0px')
   await page.screenshot({
     path: testInfo.outputPath('utility-pane-assistant.png'),
     animations: 'disabled',
@@ -330,7 +345,7 @@ test('docks AI Assistant and Tasks next to the workspace with one shared width',
   await expect(pane.getByText('No transfer tasks')).toBeVisible()
 
   await page.setViewportSize({ width: 900, height: 600 })
-  await expect(pane).toHaveCSS('width', '320px')
+  await expect(pane).toHaveCSS('width', '324px')
   await expect(workspace).toHaveCSS('width', '520px')
   await expect(workspace.locator('.connection-stat-icon').first()).toBeHidden()
   await expect(tasks).toBeInViewport()
@@ -387,7 +402,7 @@ test('eases the utility pane through intermediate widths, drags 1:1, and respect
   expect(openSample.width).toBeGreaterThan(0)
   expect(openSample.width).toBeLessThan(420)
   expect(openSample.gap).toBeGreaterThan(0)
-  expect(openSample.gap).toBeLessThan(8)
+  expect(openSample.gap).toBeLessThan(4)
   await expect(pane).toHaveCSS('width', '420px')
 
   const resize = pane.getByRole('separator', { name: 'Resize Tasks' })
@@ -444,7 +459,7 @@ test('eases the utility pane through intermediate widths, drags 1:1, and respect
   expect(closeSample.width).toBeGreaterThan(0)
   expect(closeSample.width).toBeLessThan(460)
   expect(closeSample.gap).toBeGreaterThan(0)
-  expect(closeSample.gap).toBeLessThan(8)
+  expect(closeSample.gap).toBeLessThan(4)
   expect(closeSample.teleportTargetAttached).toBe(true)
   await expect(pane).toHaveCSS('width', '0px')
 
@@ -541,32 +556,72 @@ test('anchors Windows controls at the far right of the main bar without macOS in
     await expect(userBubble).not.toHaveCSS('box-shadow', 'none')
     await expect(header).toHaveCSS('height', '40px')
     await expect(header).toHaveCSS('border-bottom-width', '0px')
-    await expect(main).toHaveCSS('border-top-left-radius', '8px')
-    await expect(main).toHaveCSS('border-bottom-left-radius', '8px')
+    const titleSeparator = await header.evaluate(bar => getComputedStyle(bar, '::after').content)
+    expect(titleSeparator).toBe('none')
+    const appRail = page.locator('aside.app-rail')
+    await expect(appRail).toHaveCSS('border-right-color', 'rgba(0, 0, 0, 0)')
+    const railBg = await appRail.evaluate(element => getComputedStyle(element).backgroundColor)
+    await expect(aside).toHaveCSS('background-color', railBg)
+    await expect(main).toHaveCSS('background-color', railBg)
+    await expect(main).toHaveCSS('border-top-left-radius', '0px')
+    await expect(main).toHaveCSS('border-bottom-left-radius', '0px')
     await expect(pane).toHaveCSS('border-top-width', '0px')
-    const mainBg = await main.evaluate(element => getComputedStyle(element).backgroundColor)
-    await expect(pane).toHaveCSS('background-color', mainBg)
+    await expect(pane).toHaveCSS('border-left-style', 'solid')
+    await expect(pane).toHaveCSS('border-left-width', /^(?:0\.5|1)px$/)
+    await expect(pane).toHaveCSS('border-bottom-left-radius', '8px')
+    const leadingTrack = header.locator('.app-main-bar-leading')
+    const mainTrackHeader = header.locator('.app-main-bar-main')
+    const paneBg = await pane.evaluate(element => getComputedStyle(element).backgroundColor)
+    expect(paneBg).not.toBe(railBg)
+    await expect(mainTrackHeader).toHaveCSS('background-color', paneBg)
+    await expect(mainTrackHeader).toHaveCSS('border-left-style', 'solid')
+    await expect(mainTrackHeader).toHaveCSS('border-left-width', /^(?:0\.5|1)px$/)
+    await expect(mainTrackHeader).toHaveCSS('border-top-left-radius', '8px')
+    const backButton = header.getByRole('button', {
+      name: locale === 'zhCN'
+        ? '后退'
+        : 'Back',
+      exact: true,
+    })
+    const forwardButton = header.getByRole('button', {
+      name: locale === 'zhCN'
+        ? '前进'
+        : 'Forward',
+      exact: true,
+    })
     const toggleBounds = (await toggle.boundingBox())!
     const expectTitleAlignment = async (sidebarVisible: boolean) => {
-      const [mainBounds, headerBounds, paneBounds, headingBounds] = await Promise.all([
+      const [mainBounds, headerBounds, leadingBounds, titleTrackBounds, paneBounds, headingBounds, forwardBounds] = await Promise.all([
         main.boundingBox(),
         header.boundingBox(),
+        leadingTrack.boundingBox(),
+        mainTrackHeader.boundingBox(),
         pane.boundingBox(),
         heading.boundingBox(),
+        forwardButton.boundingBox(),
       ])
       expect(mainBounds!.y).toBe(0)
       expect(headerBounds!.y).toBe(0)
       expect(headerBounds!.x).toBe(mainBounds!.x)
       expect(headerBounds!.y + headerBounds!.height).toBeCloseTo(paneBounds!.y)
-      expect(headingBounds!.x).toBeGreaterThanOrEqual(toggleBounds.x + toggleBounds.width)
-      if (!sidebarVisible) {
+      if (sidebarVisible) {
+        expect(leadingBounds!.width).toBeCloseTo(232)
+        expect(titleTrackBounds!.x).toBeCloseTo(paneBounds!.x)
+        expect(headingBounds!.x).toBeGreaterThan(paneBounds!.x)
+      }
+      else {
         const railBounds = (await page.getByRole('complementary').boundingBox())!
         expect(paneBounds!.x).toBeCloseTo(railBounds.x + railBounds.width)
+        expect(titleTrackBounds!.x).toBeGreaterThanOrEqual(forwardBounds!.x + forwardBounds!.width)
+        expect(titleTrackBounds!.x).toBeLessThan(railBounds.x + railBounds.width + 232)
       }
+      expect(headingBounds!.x).toBeGreaterThanOrEqual(forwardBounds!.x + forwardBounds!.width)
       const titleCenterY = headingBounds!.y + headingBounds!.height / 2
       const toggleCenterY = toggleBounds.y + toggleBounds.height / 2
       expect(Math.abs(titleCenterY - toggleCenterY)).toBeLessThan(1)
     }
+    await expect(backButton).toBeVisible()
+    await expect(forwardButton).toBeVisible()
     await expectTitleAlignment(true)
     for (const [width, height] of [
       [1600, 1000],
@@ -591,8 +646,15 @@ test('anchors Windows controls at the far right of the main bar without macOS in
     await expect(aside).toHaveAttribute('inert', '')
     await expect(page.getByRole('complementary')).toHaveCSS('border-right-style', 'solid')
     await expect(page.getByRole('complementary')).toHaveCSS('border-right-width', /^(?:0\.5|1)px$/)
+    await expect(page.getByRole('complementary')).not.toHaveCSS('border-right-color', 'rgba(0, 0, 0, 0)')
+    await expect(main).toHaveCSS('background-color', paneBg)
+    await expect(main).toHaveCSS('border-top-left-radius', '8px')
+    await expect(main).toHaveCSS('border-bottom-left-radius', '8px')
+    await expect(mainTrackHeader).toHaveCSS('border-left-width', '0px')
+    await expect(mainTrackHeader).toHaveCSS('border-top-left-radius', '0px')
     await expect(pane).toHaveCSS('border-left-width', '0px')
     await expect(pane).toHaveCSS('border-top-width', '0px')
+    await expect(pane).toHaveCSS('border-bottom-left-radius', '0px')
     await expectTitleAlignment(false)
     expect(await toggle.boundingBox()).toEqual(toggleBounds)
     await expect(composer).toBeInViewport()
@@ -617,30 +679,176 @@ test('eases the conversation sidebar through intermediate widths and respects re
   const midpoint = await toggle.evaluate(async (button) => {
     const history = document.getElementById('data-studio-conversations')!
     const workspace = history.parentElement!
+    const bar = document.querySelector<HTMLElement>('header[role="banner"]')!
+    const leading = bar.querySelector<HTMLElement>('.app-main-bar-leading')!
     button.click()
     await new Promise(requestAnimationFrame)
 
     const transition = workspace.getAnimations().find(animation =>
       animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-columns',
     )
+    const barTransition = bar.getAnimations().find(animation =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-columns',
+    )
     if (!transition)
       throw new Error('Expected a transition on the conversation sidebar track')
+    if (!barTransition)
+      throw new Error('Expected a transition on the Data Studio title-bar track')
 
+    const duration = Number(transition.effect!.getTiming().duration)
+    const barDuration = Number(barTransition.effect!.getTiming().duration)
     transition.pause()
-    transition.currentTime = Number(transition.effect!.getTiming().duration) / 2
+    barTransition.pause()
+    transition.currentTime = duration / 2
+    barTransition.currentTime = barDuration / 2
     const width = history.getBoundingClientRect().width
+    const leadingWidth = leading.getBoundingClientRect().width
     transition.finish()
-    return width
+    barTransition.finish()
+    return {
+      width,
+      leadingWidth,
+      duration,
+      barDuration,
+    }
   })
 
-  expect(midpoint).toBeGreaterThan(0)
-  expect(midpoint).toBeLessThan(232)
+  expect(midpoint.width).toBeGreaterThan(0)
+  expect(midpoint.width).toBeLessThan(232)
+  expect(midpoint.leadingWidth).toBeGreaterThan(100)
+  expect(midpoint.leadingWidth).toBeLessThan(232)
+  expect(midpoint.barDuration).toBe(midpoint.duration)
   await expect(sidebar).toHaveCSS('width', '0px')
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await toggle.press('Enter')
   expect((await sidebar.boundingBox())?.width).toBe(232)
+  expect((await page.locator('.app-main-bar-leading').boundingBox())?.width).toBe(232)
   await expect(toggle).toBeFocused()
+})
+
+test('navigates conversations back and forward and searches the sidebar', async ({ page, tauri }, testInfo) => {
+  await setupConversations(page, tauri)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/data-studio')
+
+  const header = page.getByRole('banner')
+  const sidebar = page.getByRole('complementary', { name: 'Conversations' })
+  const back = header.getByRole('button', { name: 'Back', exact: true })
+  const forward = header.getByRole('button', { name: 'Forward', exact: true })
+  const heading = header.getByRole('heading')
+  const toggle = header.locator('[aria-controls="data-studio-conversations"]')
+
+  await expect(heading).toHaveText('Investigate query timeouts')
+  await expect(back).toBeDisabled()
+  await expect(forward).toBeDisabled()
+
+  // Disabled Back button still reveals tooltip with platform-aware shortcut on hover.
+  await back.hover()
+  const isMac = await page.evaluate(() => navigator.platform.startsWith('Mac'))
+  await expect(page.getByRole('tooltip', {
+    name: isMac ? 'Back (⌘[)' : 'Back (Alt+←)',
+  })).toBeVisible()
+  await forward.hover()
+  await expect(page.getByRole('tooltip', {
+    name: isMac ? 'Forward (⌘])' : 'Forward (Alt+→)',
+  })).toBeVisible()
+
+  // Build visit stack: recent -> legacy -> pinned -> New Chat ('')
+  await sidebar.getByRole('button', { name: /^Inspect index usage/ }).click()
+  await expect(heading).toHaveText('Inspect index usage')
+  await sidebar.getByRole('button', { name: /^Review schema changes/ }).click()
+  await expect(heading).toHaveText('Review schema changes')
+  await sidebar.getByRole('button', { name: 'New Chat', exact: true }).click()
+  await expect(heading).toHaveText('New Chat')
+
+  await expect(back).toBeEnabled()
+  await expect(forward).toBeDisabled()
+
+  // Step backward through the full stack.
+  await back.click()
+  await expect(heading).toHaveText('Review schema changes')
+  await expect(forward).toBeEnabled()
+  await back.click()
+  await expect(heading).toHaveText('Inspect index usage')
+  await back.click()
+  await expect(heading).toHaveText('Investigate query timeouts')
+  await expect(back).toBeDisabled()
+  await expect(forward).toBeEnabled()
+
+  // Keyboard shortcuts navigate forward and back.
+  await page.keyboard.press(isMac ? 'Meta+]' : 'Alt+ArrowRight')
+  await expect(heading).toHaveText('Inspect index usage')
+  await page.keyboard.press(isMac ? 'Meta+[' : 'Alt+ArrowLeft')
+  await expect(heading).toHaveText('Investigate query timeouts')
+
+  // Forward still works when the sidebar is collapsed.
+  await toggle.click()
+  await expect(sidebar).toHaveCount(0)
+  await forward.click()
+  await expect(heading).toHaveText('Inspect index usage')
+  await toggle.click()
+  await expect(sidebar).toBeVisible()
+
+  // Branching from the middle clears forward history.
+  await sidebar.getByRole('button', { name: /^Review schema changes/ }).click()
+  await expect(heading).toHaveText('Review schema changes')
+  await expect(forward).toBeDisabled()
+
+  // History survives route switch away from and back to Data Studio.
+  await page.getByRole('button', { name: 'Connections', exact: true }).click()
+  await expect(page).toHaveURL('/connections')
+  await page.getByRole('button', { name: 'Data Studio', exact: true }).click()
+  await expect(heading).toHaveText('Review schema changes')
+  await expect(back).toBeEnabled()
+  await back.click()
+  await expect(heading).toHaveText('Inspect index usage')
+
+  // Deleting a visited conversation prunes it from back/forward history.
+  await forward.click()
+  await expect(heading).toHaveText('Review schema changes')
+  await sidebar.getByRole('button', { name: 'Conversation actions (Inspect index usage)' }).click()
+  await page.getByRole('menuitem', { name: /^Delete/ }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: /^Delete/ }).click()
+  await back.click()
+  await expect(heading).toHaveText('Investigate query timeouts')
+  await expect(back).toBeDisabled()
+
+  // Search conversations in the sidebar.
+  const searchToggle = sidebar.getByRole('button', { name: 'Search conversations', exact: true })
+  await searchToggle.click()
+  const searchBox = sidebar.getByRole('searchbox', { name: 'Search conversations' })
+  await expect(searchBox).toBeFocused()
+
+  await searchBox.fill('schema')
+  await expect(sidebar.getByRole('button', { name: /^Review schema changes/ })).toBeVisible()
+  await expect(sidebar.getByRole('button', { name: /^Investigate query timeouts/ })).toHaveCount(0)
+
+  // Searching auto-expands matching Archived sessions.
+  await searchBox.fill('January')
+  await expect(sidebar.getByRole('button', { name: /^January cleanup/ })).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath('data-studio-search-light.png'),
+    animations: 'disabled',
+  })
+
+  // Unmatched search shows empty status message.
+  await searchBox.fill('nonexistent-query-xyz')
+  await expect(sidebar.getByRole('status')).toHaveText('No conversations match your search.')
+
+  // Clear button resets query and keeps input focused.
+  await sidebar.getByRole('button', { name: 'Clear search', exact: true }).click()
+  await expect(searchBox).toHaveValue('')
+  await expect(searchBox).toBeFocused()
+  await expect(sidebar.getByRole('button', { name: /^Investigate query timeouts/ })).toBeVisible()
+
+  // First Escape clears text, second Escape closes search and restores focus to toggle.
+  await searchBox.fill('timeouts')
+  await searchBox.press('Escape')
+  await expect(searchBox).toHaveValue('')
+  await searchBox.press('Escape')
+  await expect(searchBox).toHaveCount(0)
+  await expect(searchToggle).toBeFocused()
 })
 
 ;(['enUS', 'zhCN'] as const).forEach((locale) => {

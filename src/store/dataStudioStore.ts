@@ -1,8 +1,18 @@
-import type { AccessDenial, ToolCallArgs } from '@/common'
+import type { AccessDenial, SessionNavHistory, ToolCallArgs } from '@/common'
 import type { AgentMessage as AgentApiMessage, AttachedSourceRow, ConfirmationRuleRow } from '@/datasources/agentApi'
 import { defineStore } from 'pinia'
 import { ulid } from 'ulidx'
-import { normalizeCustomTitle, parseToolArguments, pickNextActiveSessionId } from '@/common'
+import {
+  canGoBack,
+  canGoForward,
+  createSessionNavHistory,
+  normalizeCustomTitle,
+  parseToolArguments,
+  pickNextActiveSessionId,
+  pruneSessionNav,
+  pushSessionNav,
+  stepSessionNav,
+} from '@/common'
 import { agentApi } from '@/datasources/agentApi'
 import { useAppStore } from './appStore'
 
@@ -306,6 +316,7 @@ type DataStudioStoreState = {
   attachedSources: AttachedSource[]
   sessions: AgentSession[]
   activeSessionId: string | undefined
+  navHistory: SessionNavHistory
   sidebarSessionId: string | undefined
   sidebarOpen: boolean
   sessionHistoryRevision: number
@@ -325,6 +336,7 @@ export const useDataStudioStore = defineStore('dataStudio', {
     attachedSources: [],
     sessions: [],
     activeSessionId: undefined,
+    navHistory: createSessionNavHistory(),
     sidebarSessionId: undefined,
     sidebarOpen: true,
     sessionHistoryRevision: 0,
@@ -346,6 +358,10 @@ export const useDataStudioStore = defineStore('dataStudio', {
 
     activeSidebarSession: (state): AgentSession | undefined =>
       state.sessions.find(s => s.id === state.sidebarSessionId),
+
+    canNavigateBack: (state): boolean => canGoBack(state.navHistory),
+
+    canNavigateForward: (state): boolean => canGoForward(state.navHistory),
 
     getSessionProgress: state => (sessionId: string): SessionProgress | undefined =>
       state.sessionProgress[sessionId],
@@ -584,18 +600,38 @@ export const useDataStudioStore = defineStore('dataStudio', {
       this.sessionHistoryRevision += 1
       this.sessions = [...this.sessions, session]
       this.activeSessionId = session.id
+      this.navHistory = pushSessionNav(this.navHistory, session.id, { replaceEmpty: true })
       return session
     },
 
     setActiveSession(sessionId: string) {
       this.activeSessionId = sessionId
+      this.navHistory = pushSessionNav(this.navHistory, sessionId)
+    },
+
+    navigateBack(): string | undefined {
+      const stepped = stepSessionNav(this.navHistory, -1)
+      if (stepped.targetId === undefined)
+        return undefined
+      this.navHistory = stepped.history
+      this.activeSessionId = stepped.targetId
+      return stepped.targetId
+    },
+
+    navigateForward(): string | undefined {
+      const stepped = stepSessionNav(this.navHistory, 1)
+      if (stepped.targetId === undefined)
+        return undefined
+      this.navHistory = stepped.history
+      this.activeSessionId = stepped.targetId
+      return stepped.targetId
     },
 
     async getOrCreateSession(sessionId?: string): Promise<AgentSession> {
       if (sessionId) {
         const existing = this.sessions.find(s => s.id === sessionId)
         if (existing) {
-          this.activeSessionId = sessionId
+          this.setActiveSession(sessionId)
           return existing
         }
       }
@@ -1189,8 +1225,11 @@ export const useDataStudioStore = defineStore('dataStudio', {
       )
       this.clearSessionProgress(sessionId)
       this.removePreparingPlaceholder(sessionId)
-      if (this.activeSessionId === sessionId)
+      if (this.activeSessionId === sessionId) {
         this.activeSessionId = pickNextActiveSessionId(this.sessions)
+        if (this.activeSessionId !== undefined)
+          this.navHistory = pushSessionNav(this.navHistory, this.activeSessionId)
+      }
       if (this.sidebarSessionId === sessionId)
         this.sidebarSessionId = undefined
     },
@@ -1226,6 +1265,11 @@ export const useDataStudioStore = defineStore('dataStudio', {
       })
       if (this.activeSessionId && removed.has(this.activeSessionId))
         this.activeSessionId = pickNextActiveSessionId(this.sessions)
+      this.navHistory = pruneSessionNav(
+        this.navHistory,
+        new Set(this.sessions.map(s => s.id)),
+        this.activeSessionId,
+      )
       if (this.sidebarSessionId && removed.has(this.sidebarSessionId))
         this.sidebarSessionId = undefined
     },
@@ -1279,6 +1323,11 @@ export const useDataStudioStore = defineStore('dataStudio', {
         )
         if (!stillValid)
           this.activeSessionId = pickNextActiveSessionId(this.sessions)
+        this.navHistory = pruneSessionNav(
+          this.navHistory,
+          new Set(this.sessions.map(s => s.id)),
+          this.activeSessionId,
+        )
         if (this.sidebarSessionId && !this.sessions.some(s => s.id === this.sidebarSessionId))
           this.sidebarSessionId = undefined
       }

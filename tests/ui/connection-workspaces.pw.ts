@@ -1,5 +1,12 @@
+import type { Locator } from '@playwright/test'
 import type { ServerConfig } from '../../src/datasources'
 import { expect, test } from './fixtures/app'
+
+const expectSeamlessTitleBar = async (bar: Locator) => {
+  await expect(bar).toHaveCSS('border-bottom-width', '0px')
+  const pseudoContent = await bar.evaluate(element => getComputedStyle(element, '::after').content)
+  expect(pseudoContent).toBe('none')
+}
 
 const demoConnection = (id: string, name: string, db_type: string, database: string, port: number): ServerConfig => ({
   id,
@@ -133,7 +140,9 @@ test('keeps the workspace frame and page titles consistent across navigation', a
     expect(titleBounds!.y + titleBounds!.height).toBeLessThanOrEqual(40)
     await expect(navRail).toHaveCSS('border-right-style', 'solid')
     await expect(navRail).toHaveCSS('border-right-width', /^(?:0\.5|1)px$/)
-    await expect(titlebar).toHaveCSS('border-bottom-width', '0px')
+    await expect(navRail.locator('> div').nth(1)).toHaveCSS('border-bottom-width', '0px')
+    await expect(navRail.locator('> div').last()).toHaveCSS('border-top-width', '0px')
+    await expectSeamlessTitleBar(titlebar)
     await expect(pane).toHaveCSS('border-top-left-radius', '8px')
   }
 
@@ -440,7 +449,7 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
   await expect(ledgerTab).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Saved Queries', exact: true })).toBeVisible()
   await expect(page.getByRole('banner').getByRole('heading', { name: 'Queries', exact: true })).toBeVisible()
-  await expect(page.getByRole('banner')).toHaveCSS('border-bottom-width', '0px')
+  await expectSeamlessTitleBar(page.getByRole('banner'))
   await expect(page.locator('.query-tabs').getByRole('button', { name: 'New query', exact: true })).toHaveCount(0)
   expect(saves).toHaveLength(1)
 })
@@ -466,6 +475,7 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
   const offlineTab = page.getByRole('tab', { name: ledger.name }).locator('..')
   const workspacePanel = page.getByRole('tabpanel')
   const queryTabs = page.locator('.query-tabs')
+  const leadingCap = page.locator('.workspace-leading-cap')
 
   const macControls = await page.evaluate(() => navigator.platform.startsWith('Mac'))
   const expectWorkspaceAlignment = async () => {
@@ -481,7 +491,7 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
       ? 52 + 36
       : navBounds!.x + navBounds!.width + 8)
     expect(tabBounds!.y + tabBounds!.height).toBeCloseTo(panelBounds!.y)
-    await expect(page.getByRole('banner')).toHaveCSS('border-bottom-width', '0px')
+    await expectSeamlessTitleBar(page.getByRole('banner'))
     await expect(workspaceTab).toHaveCSS('border-bottom-width', '0px')
     const dividerColor = await navRail.evaluate(rail => getComputedStyle(rail).borderRightColor)
     await expect(navRail).toHaveCSS('border-right-style', 'solid')
@@ -495,6 +505,15 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
     await expect(offlineTab).not.toHaveCSS('color', selectedTextColor)
     const workspaceColor = await queryTabs.evaluate(tabs => getComputedStyle(tabs).backgroundColor)
     await expect(workspaceTab).toHaveCSS('background-color', workspaceColor)
+    // The selected first tab extends across the title bar's leading clearance.
+    const capBounds = (await leadingCap.boundingBox())!
+    await expect(leadingCap).toHaveCSS('opacity', '1')
+    expect(capBounds.x).toBeCloseTo(mainBounds!.x)
+    expect(capBounds.x + capBounds.width).toBeCloseTo(tabBounds!.x)
+    expect(capBounds.y).toBeCloseTo(tabBounds!.y)
+    expect(capBounds.y + capBounds.height).toBeCloseTo(tabBounds!.y + tabBounds!.height)
+    await expect(workspaceTab).toHaveCSS('border-left-width', '0px')
+    await expect(workspaceTab).toHaveCSS('border-top-left-radius', '0px')
   }
 
   await expect(navRail).toHaveCSS('width', '52px')
@@ -523,6 +542,10 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
   await page.getByRole('heading', { name: ledger.name }).dblclick()
   const selectedConnection = page.getByRole('tab', { name: ledger.name })
   await expect(selectedConnection).toHaveAttribute('aria-selected', 'true')
+  // Only the first tab extends across the leading clearance.
+  await expect(leadingCap).toHaveCSS('opacity', '0')
+  await expect(selectedConnection.locator('..')).toHaveCSS('border-left-width', '1px')
+  await expect(selectedConnection.locator('..')).toHaveCSS('border-top-left-radius', '8px')
   await expect(selectedConnection).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole('button', { name: `Close ${ledger.name}` })).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole('button', { name: 'AI Assistant' })).toBeInViewport({ ratio: 1 })
@@ -1015,4 +1038,41 @@ test('places history clear icon buttons in the search row with hover tooltips', 
   await expect(page.getByRole('tooltip', { name: 'Clear Non-Favorites' })).toBeVisible()
   await clearNonFavorites.click({ force: true })
   await expect(dialog).toHaveCount(0)
+})
+
+test('keeps the database tree and its content on one flush hairline', async ({ page }, testInfo) => {
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  const sidebar = page.locator('#query-workspace > div > div').first()
+  const content = page.locator('#query-workspace > div > div').last()
+  const handle = page.getByRole('separator', { name: 'Resize database sidebar' })
+  const expectFlushSeam = async () => {
+    const [sidebarBounds, handleBounds, contentBounds] = await Promise.all([
+      sidebar.boundingBox(),
+      handle.boundingBox(),
+      content.boundingBox(),
+    ])
+    const seamX = sidebarBounds!.x + sidebarBounds!.width
+    expect(contentBounds!.x).toBe(seamX)
+    expect(Math.abs(handleBounds!.x + handleBounds!.width / 2 - seamX)).toBeLessThanOrEqual(1)
+    await expect(sidebar).toHaveCSS('border-right-style', 'solid')
+    await expect(content).toHaveCSS('border-left-width', '0px')
+    return seamX
+  }
+  await expect(handle).toBeVisible()
+  const seamX = await expectFlushSeam()
+  await page.screenshot({
+    path: testInfo.outputPath('tree-seam.png'),
+    clip: {
+      x: seamX - 60,
+      y: 40,
+      width: 120,
+      height: 360,
+    },
+  })
+
+  await handle.focus()
+  await handle.press('ArrowRight')
+  await expect(handle).toHaveAttribute('aria-valuenow', '266')
+  await expectFlushSeam()
 })
