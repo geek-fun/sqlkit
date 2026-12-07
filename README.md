@@ -2,7 +2,7 @@
 
 <img src="docs/images/sqlkit-brand.webp" width="760" alt="SqlKit desktop client with its SQL editor and AI Assistant"/>
 
-**Open-source desktop SQL client for [70+ databases](#multi-database-support).**<br/>Run queries, browse schemas, and get SQL help from the built-in agent.
+**An open-source, agentic desktop client for [70+ databases](#multi-database-support).**<br/>Ask in plain language. The built-in agent can inspect schemas, write or optimize SQL, and return query results.
 
 **[Download](https://www.geekfun.club/download)** · [Docs](docs/DISTRIBUTION.md) · [Website](https://www.geekfun.club) · [Releases](https://github.com/geek-fun/sqlkit/releases)
 
