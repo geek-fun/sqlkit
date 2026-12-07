@@ -188,6 +188,17 @@ impl AiPolicy {
     }
 }
 
+/// Worst-case confirmation requirement for a tool, independent of its payload.
+///
+/// External MCP clients approve a tool once, so the advertised risk covers every
+/// action the tool can perform (for example `sqlkit__execute_write` supports `MERGE`).
+pub fn may_require_confirmation(cap: &Capability) -> bool {
+    let op = cap.name.rsplit("__").next().unwrap_or(cap.name);
+    matches!(cap.risk_level, RiskLevel::Destructive)
+        || matches!(cap.required_permission, "delete" | "manage")
+        || matches!(op, "execute_write" | "execute_ddl")
+}
+
 /// Payload-dependent tools require every action they can perform, rather than using risk as permission.
 pub fn required_permissions(cap: &Capability, args: &Value) -> Result<Vec<Permission>, String> {
     let name = cap.name;
