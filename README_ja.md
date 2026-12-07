@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app-icon.png" width="120" alt="SqlKit Logo"/>
+<img src="docs/images/sqlkit-brand.webp" alt="SqlKit"/>
 
 # SqlKit
 
@@ -32,10 +32,6 @@
 ---
 
 SqlKit は **Agentic なデータベースクライアント** です — 単に SQL を実行するだけではなく、あなたのデータベースを理解し、あなたに代わって操作します。必要なことを自然言語で伝えれば、エージェントがクエリを書き、スキーマを調査し、SQL を最適化して結果を返します。Electron ではなく Tauri（Rust）で構築されており、DBeaver、Navicat、DataGrip といった重厚なクライアントを 1 つのネイティブデスクトップアプリに置き換えます。
-
-<p align="center">
-  <img src="docs/images/sqlkit-client-ui.png" width="800" alt="SqlKit クライアント UI"/>
-</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL-4169E1" />

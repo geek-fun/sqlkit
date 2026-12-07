@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app-icon.png" width="120" alt="SqlKit Logo"/>
+<img src="docs/images/sqlkit-brand.webp" alt="SqlKit"/>
 
 # SqlKit
 
@@ -32,10 +32,6 @@
 ---
 
 SqlKit é um **cliente de banco de dados agêntico** — ele não apenas executa SQL, ele entende seus bancos de dados e age em seu nome. Descreva o que você precisa em linguagem natural e o agente escreve consultas, inspeciona esquemas, otimiza SQL e retorna resultados. Construído com Tauri (Rust), e não com Electron, ele substitui clientes pesados como DBeaver, Navicat e DataGrip por um único aplicativo desktop nativo.
-
-<p align="center">
-  <img src="docs/images/sqlkit-client-ui.png" width="800" alt="Interface do cliente SqlKit"/>
-</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL-4169E1" />
