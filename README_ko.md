@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app-icon.png" width="120" alt="SqlKit Logo"/>
+<img src="docs/images/sqlkit-brand.webp" alt="SqlKit"/>
 
 # SqlKit
 
@@ -32,10 +32,6 @@
 ---
 
 SqlKit은 **Agentic 데이터베이스 클라이언트**입니다 — 단순히 SQL을 실행하는 데 그치지 않고, 여러분의 데이터베이스를 이해하고 대신 작업을 수행합니다. 필요한 것을 자연어로 설명하면 에이전트가 쿼리를 작성하고, 스키마를 검사하고, SQL을 최적화하여 결과를 반환합니다. Electron이 아닌 Tauri(Rust) 기반으로 구축되어 DBeaver, Navicat, DataGrip 같은 무거운 클라이언트를 하나의 네이티브 데스크톱 앱으로 대체합니다.
-
-<p align="center">
-  <img src="docs/images/sqlkit-client-ui.png" width="800" alt="SqlKit 클라이언트 UI"/>
-</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL-4169E1" />

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app-icon.png" width="120" alt="SqlKit Logo"/>
+<img src="docs/images/sqlkit-brand-zh.webp" alt="SqlKit"/>
 
 # SqlKit
 
@@ -32,10 +32,6 @@
 ---
 
 SqlKit 是一个 **Agentic 数据库客户端** —— 它不仅执行 SQL，还能理解你的数据库并替你操作。用自然语言描述你的需求，Agent 就会帮你写查询、检查 Schema、优化 SQL 并返回结果。基于 Tauri（Rust）构建，非 Electron，取代 DBeaver、Navicat、DataGrip 等臃肿客户端。
-
-<p align="center">
-  <img src="docs/images/sqlkit-client-ui.png" width="800" alt="SqlKit 客户端界面"/>
-</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL" />
