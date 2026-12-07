@@ -276,6 +276,30 @@ function resolveDatabase(type: DatabaseType, database?: string): string | null {
 
 export { databasePlaceholderFor, isDatabaseRequired, resolveDatabase }
 
+export const formatConnectionUrl = (
+  connection: Pick<ServerConnection, 'host' | 'port' | 'database' | 'type' | 'oracleOptions'>,
+): string => {
+  const { host, port, database, type, oracleOptions } = connection
+  if (type === DatabaseType.SQLITE || type === DatabaseType.DUCKDB) {
+    return host || database || ''
+  }
+  if (type === DatabaseType.ORACLE && oracleOptions) {
+    if (oracleOptions.connectionMethod === 'tns' && oracleOptions.tnsAlias) {
+      return oracleOptions.tnsAlias
+    }
+    if (oracleOptions.connectionMethod === 'cloud_wallet') {
+      return 'Cloud Wallet'
+    }
+  }
+  const portStr = port
+    ? `:${port}`
+    : ''
+  const dbStr = database
+    ? `/${database}`
+    : ''
+  return `${host}${portStr}${dbStr}`
+}
+
 export function formatServerVersion(version: string): string {
   const kingbaseMatch = version.match(/V(\d+)R(\d+)/i)
   if (kingbaseMatch) {

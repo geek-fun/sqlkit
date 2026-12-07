@@ -14,7 +14,7 @@ import ListingTab from '@/components/database-browser/ListingTab.vue'
 import ErDiagramView from '@/components/er-diagram/ErDiagramView.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import ConnectionWorkspaceTabs from '@/components/layout/ConnectionWorkspaceTabs.vue'
-import { CreateDatabaseDialog, CreateObjectDialog, CreateTableDialog, DatabaseTreeToolbar, DropDatabaseDialog, SavedQueriesPanel, SchemaTree, SidebarSplitView } from '@/components/sidebar'
+import { CreateDatabaseDialog, CreateObjectDialog, CreateTableDialog, DatabaseTreeToolbar, DisconnectedWorkspaceCard, DropDatabaseDialog, SavedQueriesPanel, SchemaTree, SidebarSplitView } from '@/components/sidebar'
 import SQLEditor from '@/components/SQLEditor.vue'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -49,7 +49,8 @@ const { modifierKey } = usePlatform()
 const resultPanels = ref<Record<string, boolean>>({})
 const workspaceTreeEpochs = ref<Record<string, number>>({})
 const workspaceTreeKey = (id: string) => `${id}:${workspaceTreeEpochs.value[id] ?? 0}`
-const sidebarWidth = ref(250)
+const DEFAULT_SIDEBAR_WIDTH = 250
+const sidebarWidth = ref(DEFAULT_SIDEBAR_WIDTH)
 const workspaceTabsRef = ref<InstanceType<typeof ConnectionWorkspaceTabs>>()
 const workspacePanel = ref<HTMLElement>()
 const workspaceToClose = ref<string | null>(null)
@@ -1332,6 +1333,7 @@ function closeResultPanel() {
         ref="workspaceTabsRef"
         :ids="tabStore.workspaceIds"
         :active-id="workspaceId"
+        :default-lead-width="DEFAULT_SIDEBAR_WIDTH"
         @select="focusWorkspace"
         @close="requestWorkspaceClose"
       />
@@ -1352,7 +1354,7 @@ function closeResultPanel() {
           :style="{ width: `${sidebarWidth}px` }"
         >
           <DatabaseTreeToolbar
-            v-if="workspaceId"
+            v-if="workspaceId && workspaceConnected"
             :connection-id="workspaceId"
             :connected="workspaceConnected"
             :database="selectedDatabase"
@@ -1365,31 +1367,14 @@ function closeResultPanel() {
             @action="handleDatabaseAction"
           />
 
-          <div v-if="workspaceId && !workspaceConnected" class="m-3 p-3 border rounded-lg bg-card shrink-0">
-            <div role="status">
-              <div class="flex gap-2.5 items-center">
-                <span class="rounded-md bg-accent flex shrink-0 h-7 w-7 items-center justify-center" aria-hidden="true">
-                  <span v-if="workspaceConnectionFailed" class="i-lucide-circle-alert text-destructive-text h-4 w-4" />
-                  <span v-else class="i-lucide-unplug text-muted-foreground h-4 w-4" />
-                </span>
-                <h2 class="text-body text-foreground font-semibold">
-                  {{ workspaceStatusLabel }}
-                </h2>
-              </div>
-              <p class="text-xs text-muted-foreground leading-relaxed mt-2">
-                {{ t('pages.queries.workspace.offlineHelp') }}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              class="text-xs mt-3 gap-1.5 aria-disabled:opacity-65 aria-disabled:cursor-wait"
-              :aria-disabled="workspaceConnecting"
-              @click="reconnectWorkspace"
-            >
-              <span class="i-lucide-rotate-cw shrink-0 h-3.5 w-3.5" :class="{ 'motion-safe:animate-spin': workspaceConnecting }" aria-hidden="true" />
-              {{ t('pages.queries.workspace.reconnect') }}
-            </Button>
-          </div>
+          <DisconnectedWorkspaceCard
+            v-if="workspaceId && !workspaceConnected"
+            :connection="activeConnection"
+            :status-label="workspaceStatusLabel"
+            :connecting="workspaceConnecting"
+            :failed="workspaceConnectionFailed"
+            @reconnect="reconnectWorkspace"
+          />
 
           <!-- Tree + Saved Queries split -->
           <SidebarSplitView
@@ -1436,7 +1421,7 @@ function closeResultPanel() {
               grow="right"
               :min="200"
               :max="400"
-              :initial="250"
+              :initial="DEFAULT_SIDEBAR_WIDTH"
               class="h-full w-full"
             />
           </div>
