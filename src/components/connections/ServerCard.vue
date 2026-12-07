@@ -15,7 +15,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ProBadge } from '@/components/upgrade'
 import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
-import { ConnectionStatus, DatabaseType, formatServerVersion, getConnectionStrategy, useEntitlementStore } from '@/store'
+import { ConnectionStatus, formatConnectionUrl, formatServerVersion, getConnectionStrategy, useEntitlementStore } from '@/store'
 
 const props = defineProps<{
   connection: ServerConnection
@@ -61,27 +61,7 @@ const statusText = computed(() => {
   }
 })
 
-const connectionUrl = computed(() => {
-  const { host, port, database, type, oracleOptions } = props.connection
-  if (type === DatabaseType.SQLITE) {
-    return host
-  }
-  if (type === DatabaseType.ORACLE && oracleOptions) {
-    if (oracleOptions.connectionMethod === 'tns' && oracleOptions.tnsAlias) {
-      return oracleOptions.tnsAlias
-    }
-    if (oracleOptions.connectionMethod === 'cloud_wallet') {
-      return 'Cloud Wallet'
-    }
-  }
-  const portStr = port
-    ? `:${port}`
-    : ''
-  const dbStr = database
-    ? `/${database}`
-    : ''
-  return `${host}${portStr}${dbStr}`
-})
+const connectionUrl = computed(() => formatConnectionUrl(props.connection))
 
 const strategy = computed(() => getConnectionStrategy(props.connection.type))
 const strategyTooltip = computed(() => {

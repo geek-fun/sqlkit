@@ -357,12 +357,22 @@ test('prioritizes attached scripts, keeps execution scoped, and protects unsaved
   await expect(ledgerTab.locator('img')).toHaveCSS('filter', 'grayscale(1)')
   await expect(editor.locator('.view-line')).toHaveText('SELECT 10 AS balance;')
   const reconnect = page.getByRole('button', { name: 'Reconnect', exact: true })
-  await expect(page.getByText('Databases', { exact: true })).toBeVisible()
+  const offlineCard = page.locator('.disconnected-workspace-card')
+  await expect(page.getByText('Databases', { exact: true })).toHaveCount(0)
+  await expect(offlineCard.getByText(ledger.name, { exact: true })).toBeVisible()
+  await expect(offlineCard.getByText('database.invalid:5432/accounting', { exact: true })).toBeVisible()
+  await expect(offlineCard.getByText('POSTGRESQL', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Disconnected' })).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole('combobox', { name: 'Select database' })).toHaveCount(0)
   await expect(page.getByText('Reconnect to browse databases and run queries.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Reload database list' })).toHaveCount(0)
   await expect(reconnect).toBeInViewport({ ratio: 1 })
+  const [cardBounds, reconnectBounds] = await Promise.all([
+    offlineCard.boundingBox(),
+    reconnect.boundingBox(),
+  ])
+  expect(cardBounds!.x + cardBounds!.width - (reconnectBounds!.x + reconnectBounds!.width)).toBeLessThanOrEqual(16)
+  expect(reconnectBounds!.x - cardBounds!.x).toBeGreaterThan(24)
   await expect(page.getByRole('button', { name: 'Execute', exact: true })).toBeDisabled()
 
   const desktop = page.viewportSize()!
@@ -492,10 +502,12 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
 
   const macControls = await page.evaluate(() => navigator.platform.startsWith('Mac'))
   const expectWorkspaceAlignment = async () => {
-    const [navBounds, mainBounds, tabBounds, panelBounds] = await Promise.all([
+    const [navBounds, mainBounds, tabBounds, offlineBounds, sidebarBounds, panelBounds] = await Promise.all([
       navRail.boundingBox(),
       page.getByRole('main').boundingBox(),
       workspaceTab.boundingBox(),
+      offlineTab.boundingBox(),
+      page.locator('.query-sidebar').boundingBox(),
       workspacePanel.boundingBox(),
     ])
     expect(mainBounds!.x).toBe(52)
@@ -503,6 +515,8 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
     expect(tabBounds!.x).toBeCloseTo(macControls
       ? 52 + 36
       : navBounds!.x + navBounds!.width + 8)
+    expect(tabBounds!.x + tabBounds!.width).toBeCloseTo(sidebarBounds!.x + sidebarBounds!.width, 1)
+    expect(offlineBounds!.x).toBeCloseTo(tabBounds!.x + tabBounds!.width, 1)
     expect(tabBounds!.y + tabBounds!.height).toBeCloseTo(panelBounds!.y)
     await expect(workspaceTab).toHaveCSS('border-bottom-width', '0px')
     const dividerColor = await navRail.evaluate(rail => getComputedStyle(rail).borderRightColor)
@@ -545,6 +559,10 @@ test('joins the connection tab to the workspace and adapts the table toolbar', a
   await expect.poll(verticalGap).toBeGreaterThan(20)
   await expect(filters).toBeInViewport()
   await expectWorkspaceAlignment()
+  await page.getByRole('tab', { name: ledger.name }).hover()
+  const hoveredLedgerBounds = (await offlineTab.boundingBox())!
+  const panelBoundsAfterHover = (await workspacePanel.boundingBox())!
+  expect(panelBoundsAfterHover.y - (hoveredLedgerBounds.y + hoveredLedgerBounds.height)).toBeLessThanOrEqual(1)
   await page.screenshot({
     animations: 'disabled',
     path: testInfo.outputPath('narrow-light.png'),
