@@ -22,10 +22,12 @@ const endpoint = computed(() => ({
 const valid = computed(() => Boolean(endpoint.value.host) && Number.isInteger(endpoint.value.port)
   && endpoint.value.port > 0 && endpoint.value.port <= 65535)
 const fingerprint = ref<string | null>()
-const error = ref('')
+const readError = ref('')
+const clearError = ref('')
 const pending = ref(false)
 const confirming = ref(false)
 const trigger = ref<InstanceType<typeof Button>>()
+const statusRef = ref<HTMLElement>()
 const confirmedEndpoint = ref<{ host: string, port: number }>()
 let request = 0
 
@@ -37,12 +39,12 @@ const refresh = async () => {
     const value = await invoke<string | null>('ssh_host_fingerprint', endpoint.value)
     if (revision === request) {
       fingerprint.value = value ?? null
-      error.value = ''
+      readError.value = ''
     }
   }
   catch {
     if (revision === request)
-      error.value = t('sshTrust.readFailed')
+      readError.value = t('sshTrust.readFailed')
   }
 }
 
@@ -51,30 +53,35 @@ watch([
   () => props.refreshKey,
 ], () => {
   fingerprint.value = undefined
-  error.value = ''
+  readError.value = ''
   void refresh()
 }, { immediate: true })
 
 const open = () => {
   confirmedEndpoint.value = endpoint.value
+  clearError.value = ''
   confirming.value = true
 }
 const setOpen = (value: boolean) => {
-  if (!pending.value)
+  if (!pending.value) {
     confirming.value = value
+    if (!value)
+      clearError.value = ''
+  }
 }
 const clear = async () => {
   if (pending.value || !confirmedEndpoint.value)
     return
   pending.value = true
-  error.value = ''
+  clearError.value = ''
   try {
     await invoke('unpin_ssh_host', confirmedEndpoint.value)
-    confirming.value = false
+    fingerprint.value = null
     await refresh()
+    confirming.value = false
   }
   catch {
-    error.value = t('sshTrust.clearFailed')
+    clearError.value = t('sshTrust.clearFailed')
   }
   finally {
     pending.value = false
@@ -82,7 +89,7 @@ const clear = async () => {
 }
 const restoreFocus = (event: Event) => {
   event.preventDefault()
-  const control = trigger.value?.$el ?? document.getElementById('ssh-host-fingerprint')
+  const control = trigger.value?.$el ?? statusRef.value
   control?.focus()
 }
 </script>
@@ -90,8 +97,8 @@ const restoreFocus = (event: Event) => {
 <template>
   <div v-if="valid" class="pt-3 border-t border-border gap-1.5 grid">
     <span class="text-sm font-medium">{{ t('sshTrust.title') }}</span>
-    <p id="ssh-host-fingerprint" tabindex="-1" class="text-xs text-muted-foreground break-all" role="status">
-      {{ error || (fingerprint === undefined ? t('sshTrust.loading') : fingerprint ?? t('sshTrust.firstUse')) }}
+    <p ref="statusRef" tabindex="-1" class="text-xs text-muted-foreground break-all" role="status">
+      {{ readError || (fingerprint === undefined ? t('sshTrust.loading') : fingerprint ?? t('sshTrust.firstUse')) }}
     </p>
     <Button v-if="fingerprint" ref="trigger" type="button" variant="outline" size="sm" class="justify-self-start" @click="open">
       {{ t('sshTrust.clear') }}
@@ -105,8 +112,8 @@ const restoreFocus = (event: Event) => {
           {{ t('sshTrust.confirm', { host: confirmedEndpoint?.host, port: confirmedEndpoint?.port }) }}
         </AlertDialogDescription>
       </AlertDialogHeader>
-      <p v-if="error" role="alert" class="text-sm text-destructive-text">
-        {{ error }}
+      <p v-if="clearError" role="alert" class="text-sm text-destructive-text">
+        {{ clearError }}
       </p>
       <AlertDialogFooter>
         <AlertDialogCancel :disabled="pending">

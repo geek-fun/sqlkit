@@ -6,18 +6,12 @@ use std::{
     time::Duration,
 };
 
-use async_trait::async_trait;
 use data_studio_agent::net::{
-    auth::{AuthProvider, Credentials, StoredAuth},
+    auth::{Credentials, StoredAuth},
     forward::{DynamicProtocol, ForwardSpec},
     known_hosts::KnownHosts,
     route::{AuthScope, Endpoint, HostPort, ProxyHop, Route},
-    russh::{
-        client::Handle,
-        keys::agent::{client::AgentClient, AgentIdentity},
-    },
-    ssh::{SshChain, SshHandler},
-    NetError,
+    ssh::SshChain,
 };
 
 use super::config::{
@@ -83,214 +77,14 @@ fn credentials(config: &SshTunnelConfig) -> Credentials {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum WindowsAgentOrder {
-    ExplicitPipe,
-    PageantThenOpenSsh,
-    OpenSshThenPageant,
-}
-
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
-fn windows_agent_order(socket: &str, ssh_auth_sock: Option<&std::ffi::OsStr>) -> WindowsAgentOrder {
-    if !socket.is_empty() {
-        WindowsAgentOrder::ExplicitPipe
-    } else if ssh_auth_sock.is_some_and(|value| !value.is_empty()) {
-        WindowsAgentOrder::OpenSshThenPageant
-    } else {
-        WindowsAgentOrder::PageantThenOpenSsh
-    }
-}
-
-#[cfg_attr(not(windows), allow(dead_code))]
-async fn authenticate_with_agent_client(
-    mut agent: AgentClient<
-        impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
-    >,
-    session: &mut Handle<SshHandler>,
-    username: &str,
-) -> Result<(), String> {
-    let identities = agent
-        .request_identities()
-        .await
-        .map_err(|e| format!("SSH agent request failed: {e}"))?;
-    if identities.is_empty() {
-        return Err("SSH agent has no identities".to_string());
-    }
-    let hash_alg = session
-        .best_supported_rsa_hash()
-        .await
-        .ok()
-        .flatten()
-        .flatten();
-    for identity in &identities {
-        let result = match identity {
-            AgentIdentity::PublicKey { key, .. } => {
-                session
-                    .authenticate_publickey_with(username, key.clone(), hash_alg, &mut agent)
-                    .await
-            }
-            AgentIdentity::Certificate { certificate, .. } => {
-                session
-                    .authenticate_certificate_with(
-                        username,
-                        certificate.clone(),
-                        hash_alg,
-                        &mut agent,
-                    )
-                    .await
-            }
-        };
-        match result {
-            Ok(auth_res) if auth_res.success() => return Ok(()),
-            Ok(_) => continue,
-            Err(e) => {
-                log::debug!("SSH agent (Pageant) identity auth failed: {e}");
-                continue;
-            }
-        }
-    }
-    Err("No SSH agent identity was accepted".to_string())
-}
-
-#[cfg(windows)]
-async fn authenticate_with_pageant(
-    session: &mut Handle<SshHandler>,
-    username: &str,
-    limit: Duration,
-) -> Result<(), String> {
-    tokio::time::timeout(limit, async {
-        let agent = AgentClient::connect_pageant()
-            .await
-            .map_err(|e| format!("unavailable: {e}"))?;
-        authenticate_with_agent_client(agent, session, username).await
-    })
-    .await
-    .map_err(|_| "SSH agent auth timed out".to_string())?
-}
-
-#[cfg(windows)]
-async fn authenticate_with_named_pipe(
-    pipe: &std::ffi::OsStr,
-    session: &mut Handle<SshHandler>,
-    username: &str,
-    limit: Duration,
-) -> Result<(), String> {
-    tokio::time::timeout(limit, async {
-        let agent = AgentClient::connect_named_pipe(pipe)
-            .await
-            .map_err(|e| format!("unavailable: {e}"))?;
-        authenticate_with_agent_client(agent, session, username).await
-    })
-    .await
-    .map_err(|_| "SSH agent auth timed out".to_string())?
-}
-
-struct TransportAuth {
-    stored: StoredAuth,
-    #[cfg(windows)]
-    agent_sockets: Vec<Option<String>>,
-}
-
-#[async_trait]
-impl AuthProvider for TransportAuth {
-    async fn authenticate(
-        &self,
-        index: usize,
-        endpoint: &Endpoint,
-        session: &mut Handle<SshHandler>,
-    ) -> Result<(), NetError> {
-        #[cfg(windows)]
-        if let Some(Some(socket)) = self.agent_sockets.get(index) {
-            let env_sock = std::env::var_os("SSH_AUTH_SOCK");
-            let order = windows_agent_order(socket, env_sock.as_deref());
-            if order != WindowsAgentOrder::ExplicitPipe {
-                let none_ok = tokio::time::timeout(
-                    endpoint.timeout,
-                    session.authenticate_none(&endpoint.username),
-                )
-                .await
-                .map_err(|_| NetError::Authentication("SSH authentication timed out".into()))?
-                .map_err(|e| NetError::Authentication(format!("SSH auth probe failed: {e}")))?
-                .success();
-                if none_ok {
-                    return Ok(());
-                }
-                let default_pipe = std::ffi::OsStr::new(r"\\.\pipe\openssh-ssh-agent");
-                let pipe = env_sock
-                    .as_deref()
-                    .filter(|value| !value.is_empty())
-                    .unwrap_or(default_pipe);
-                return match order {
-                    WindowsAgentOrder::PageantThenOpenSsh => {
-                        match authenticate_with_pageant(
-                            session,
-                            &endpoint.username,
-                            endpoint.timeout,
-                        )
-                        .await
-                        {
-                            Ok(()) => Ok(()),
-                            Err(pageant_err) => authenticate_with_named_pipe(
-                                pipe,
-                                session,
-                                &endpoint.username,
-                                endpoint.timeout,
-                            )
-                            .await
-                            .map_err(|pipe_err| {
-                                NetError::Authentication(format!(
-                                    "SSH agent failed (Pageant: {pageant_err}; OpenSSH pipe: {pipe_err})"
-                                ))
-                            }),
-                        }
-                    }
-                    WindowsAgentOrder::OpenSshThenPageant => {
-                        match authenticate_with_named_pipe(
-                            pipe,
-                            session,
-                            &endpoint.username,
-                            endpoint.timeout,
-                        )
-                        .await
-                        {
-                            Ok(()) => Ok(()),
-                            Err(pipe_err) => authenticate_with_pageant(
-                                session,
-                                &endpoint.username,
-                                endpoint.timeout,
-                            )
-                            .await
-                            .map_err(|pageant_err| {
-                                NetError::Authentication(format!(
-                                    "SSH agent failed (OpenSSH pipe: {pipe_err}; Pageant: {pageant_err})"
-                                ))
-                            }),
-                        }
-                    }
-                    WindowsAgentOrder::ExplicitPipe => unreachable!(),
-                };
-            }
-        }
-        self.stored.authenticate(index, endpoint, session).await
-    }
-}
-
-fn route(configs: &[SshTunnelConfig]) -> (Route, TransportAuth) {
+fn route(configs: &[SshTunnelConfig]) -> (Route, StoredAuth) {
     let route = Route {
         proxy: configs
             .first()
             .and_then(|c| c.use_system_proxy.then_some(ProxyHop::System)),
         hops: configs.iter().map(endpoint).collect(),
     };
-    let auth = TransportAuth {
-        stored: StoredAuth(configs.iter().map(credentials).collect()),
-        #[cfg(windows)]
-        agent_sockets: configs
-            .iter()
-            .map(|c| (c.auth_method == "agent").then(|| c.ssh_agent_sock_path.clone()))
-            .collect(),
-    };
-    (route, auth)
+    (route, StoredAuth(configs.iter().map(credentials).collect()))
 }
 
 pub fn dynamic_forward(layers: &[TransportLayerConfig], supports_proxy: bool) -> bool {
@@ -419,29 +213,324 @@ pub fn saved_layers<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsStr;
+    use crate::ssh::commands::{ssh_host_fingerprint, unpin_ssh_host};
+    use data_studio_agent::net::{
+        known_hosts::HostKeyVerifier,
+        russh::{
+            keys::{key::safe_rng, Algorithm, HashAlg, PrivateKey},
+            server::{self, Auth, Server},
+            Channel, ChannelOpenFailure,
+        },
+    };
+    use serde_json::json;
+    use std::net::SocketAddr;
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::{TcpListener, TcpStream},
+        task::JoinHandle,
+        time::timeout,
+    };
+
+    const LOOPBACK: &str = "127.0.0.1";
+    const DB_HOST: &str = "db.example.test";
+
+    fn config(host: &str) -> SshTunnelConfig {
+        serde_json::from_value(json!({"host": host, "username": "test-user"})).unwrap()
+    }
+
+    fn init_test_trust_dir() -> &'static Path {
+        use std::sync::LazyLock;
+        static TRUST_DIR: LazyLock<tempfile::TempDir> = LazyLock::new(|| {
+            let dir = tempfile::tempdir().unwrap();
+            init_store_dir(dir.path());
+            dir
+        });
+        TRUST_DIR.path()
+    }
+
+    #[derive(Clone)]
+    struct ForwardingServer {
+        password: &'static str,
+        target_host: &'static str,
+        target_addr: SocketAddr,
+    }
+
+    impl Server for ForwardingServer {
+        type Handler = Self;
+
+        fn new_client(&mut self, _: Option<SocketAddr>) -> Self {
+            self.clone()
+        }
+    }
+
+    impl server::Handler for ForwardingServer {
+        type Error = data_studio_agent::net::russh::Error;
+
+        async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
+            Ok(if user == "test-user" && password == self.password {
+                Auth::Accept
+            } else {
+                Auth::reject()
+            })
+        }
+
+        async fn channel_open_direct_tcpip(
+            &mut self,
+            channel: Channel<server::Msg>,
+            host: &str,
+            port: u32,
+            _: &str,
+            _: u32,
+            reply: server::ChannelOpenHandle,
+            _: &mut server::Session,
+        ) -> Result<(), Self::Error> {
+            if host != self.target_host || port != u32::from(self.target_addr.port()) {
+                reply
+                    .reject(ChannelOpenFailure::AdministrativelyProhibited)
+                    .await;
+                return Ok(());
+            }
+            let mut stream = TcpStream::connect(self.target_addr).await?;
+            reply.accept().await;
+            tokio::spawn(async move {
+                let _ =
+                    tokio::io::copy_bidirectional(&mut stream, &mut channel.into_stream()).await;
+            });
+            Ok(())
+        }
+    }
+
+    struct SshServer {
+        address: SocketAddr,
+        fingerprint: String,
+        task: JoinHandle<()>,
+    }
+
+    impl SshServer {
+        async fn start(
+            password: &'static str,
+            target_host: &'static str,
+            target_addr: SocketAddr,
+        ) -> Self {
+            let listener = TcpListener::bind((LOOPBACK, 0)).await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let key = PrivateKey::random(&mut safe_rng(), Algorithm::Ed25519).unwrap();
+            let fingerprint = key.public_key().fingerprint(HashAlg::Sha256).to_string();
+            let config = Arc::new(server::Config {
+                keys: vec![key],
+                auth_rejection_time: Duration::ZERO,
+                ..Default::default()
+            });
+            let task = tokio::spawn(async move {
+                ForwardingServer {
+                    password,
+                    target_host,
+                    target_addr,
+                }
+                .run_on_socket(config, &listener)
+                .await
+                .unwrap();
+            });
+            Self {
+                address,
+                fingerprint,
+                task,
+            }
+        }
+
+        fn profile(&self, id: &str, password: &str) -> serde_json::Value {
+            json!({
+                "id": id,
+                "host": LOOPBACK,
+                "port": self.address.port(),
+                "username": "test-user",
+                "authMethod": "password",
+                "password": password,
+                "connectTimeoutSecs": 3,
+                "exposeLan": false,
+            })
+        }
+
+        fn fingerprint(&self) -> Option<String> {
+            ssh_host_fingerprint(LOOPBACK.into(), self.address.port()).unwrap()
+        }
+    }
+
+    impl Drop for SshServer {
+        fn drop(&mut self) {
+            self.task.abort();
+        }
+    }
 
     #[test]
-    fn windows_agent_order_preserves_pageant_default_and_respects_overrides() {
+    fn route_keeps_hop_order_and_credentials_and_only_uses_the_first_hops_proxy() {
+        let first = SshTunnelConfig {
+            auth_method: "privateKey".into(),
+            key_path: "test-key".into(),
+            key_passphrase: "fixture-passphrase".into(),
+            connect_timeout_secs: 0,
+            verify_host_key: false,
+            ..config("first.example.test")
+        };
+        let second = SshTunnelConfig {
+            auth_method: "agent".into(),
+            ssh_agent_sock_path: "test-agent".into(),
+            use_system_proxy: true,
+            keepalive_interval_secs: 42,
+            ..config("second.example.test")
+        };
+        let (mapped, auth) = route(&[first.clone(), second.clone()]);
+        assert!(mapped.proxy.is_none());
+        assert_eq!(mapped.hops[0].address.host, first.host);
+        assert_eq!(mapped.hops[1].address.host, second.host);
         assert_eq!(
-            windows_agent_order("", None),
-            WindowsAgentOrder::PageantThenOpenSsh
+            mapped.hops[0].timeout,
+            Duration::from_secs(default_connect_timeout_secs())
         );
-        assert_eq!(
-            windows_agent_order("", Some(OsStr::new(""))),
-            WindowsAgentOrder::PageantThenOpenSsh
-        );
-        assert_eq!(
-            windows_agent_order("", Some(OsStr::new(r"\\.\pipe\custom-agent"))),
-            WindowsAgentOrder::OpenSshThenPageant
-        );
-        assert_eq!(
-            windows_agent_order(r"\\.\pipe\1password", None),
-            WindowsAgentOrder::ExplicitPipe
-        );
-        assert_eq!(
-            windows_agent_order(r"\\.\pipe\1password", Some(OsStr::new(r"\\.\pipe\other"))),
-            WindowsAgentOrder::ExplicitPipe
-        );
+        assert!(mapped.hops.iter().all(|hop| hop.verify_host_key));
+        assert_eq!(mapped.hops[1].keepalive, Duration::from_secs(42));
+        assert!(matches!(
+            &auth.0[..],
+            [
+                Credentials::KeyFile { path, passphrase: Some(passphrase) },
+                Credentials::Agent { socket }
+            ] if path == Path::new("test-key")
+                && passphrase.as_str() == "fixture-passphrase"
+                && socket == "test-agent"
+        ));
+        let first = SshTunnelConfig {
+            use_system_proxy: true,
+            ..first
+        };
+        assert!(matches!(
+            route(&[first, second]).0.proxy,
+            Some(ProxyHop::System)
+        ));
+    }
+
+    #[tokio::test]
+    async fn two_hop_saved_route_enforces_tofu_forwards_tcp_and_transfers_ownership() {
+        timeout(Duration::from_secs(20), async {
+            let _ = init_test_trust_dir();
+
+            let echo_listener = TcpListener::bind((LOOPBACK, 0)).await.unwrap();
+            let echo_addr = echo_listener.local_addr().unwrap();
+            let echo_task = tokio::spawn(async move {
+                while let Ok((mut socket, _)) = echo_listener.accept().await {
+                    tokio::spawn(async move {
+                        let mut buf = [0u8; 64];
+                        if let Ok(n) = socket.read(&mut buf).await {
+                            let _ = socket.write_all(&buf[..n]).await;
+                        }
+                    });
+                }
+            });
+
+            let second = SshServer::start("second secret", DB_HOST, echo_addr).await;
+            let first = SshServer::start("first secret", LOOPBACK, second.address).await;
+            let mut context = mock_context(noop_assets());
+            context.config_mut().identifier = format!("com.sqlkit.test.{}", uuid::Uuid::new_v4());
+            let app = mock_builder()
+                .plugin(tauri_plugin_store::Builder::default().build())
+                .build(context)
+                .unwrap();
+            let store = app
+                .store_builder(".store.dat")
+                .disable_auto_save()
+                .build()
+                .unwrap();
+            // Store order differs from route order; only hop 1 can dial hop 2.
+            store.set(
+                "sshProfiles",
+                json!([
+                    second.profile("target", "second secret"),
+                    first.profile("jump", "first secret"),
+                ]),
+            );
+
+            let route_cfg = SshConnectionConfig::decode(json!({
+                "enabled": true,
+                "profileIds": ["jump", "target"],
+            }))
+            .unwrap();
+            let layers = saved_layers(app.handle(), route_cfg).unwrap();
+            let configs: Vec<SshTunnelConfig> = layers
+                .iter()
+                .map(|TransportLayerConfig::Ssh(cfg)| cfg.clone())
+                .collect();
+
+            assert_eq!(first.fingerprint(), None);
+            assert_eq!(second.fingerprint(), None);
+            test_route(configs.clone()).await.unwrap();
+            assert_eq!(
+                first.fingerprint().as_deref(),
+                Some(first.fingerprint.as_str())
+            );
+            assert_eq!(
+                second.fingerprint().as_deref(),
+                Some(second.fingerprint.as_str())
+            );
+
+            // Replace hop 2 pin with a mismatched key and verify TOFU rejects it.
+            unpin_ssh_host(LOOPBACK.into(), second.address.port()).unwrap();
+            assert_eq!(second.fingerprint(), None);
+            let wrong_key = PrivateKey::random(&mut safe_rng(), Algorithm::Ed25519).unwrap();
+            known_hosts()
+                .unwrap()
+                .verify(
+                    &HostPort::new(LOOPBACK, second.address.port()),
+                    wrong_key.public_key(),
+                )
+                .unwrap();
+            let err = test_route(configs.clone())
+                .await
+                .expect_err("mismatched host key must fail");
+            assert!(err.contains("HOST_KEY_CHANGED"), "{err}");
+
+            // Unpin and relearn on next connect.
+            unpin_ssh_host(LOOPBACK.into(), second.address.port()).unwrap();
+            test_route(configs).await.unwrap();
+            assert_eq!(
+                second.fingerprint().as_deref(),
+                Some(second.fingerprint.as_str())
+            );
+
+            // Managed local forward + provisional owner transfer + release cleanup.
+            let tunnels = TunnelManager::new();
+            let local_port = start_transport_layers(
+                "pending-1",
+                &layers,
+                DB_HOST,
+                echo_addr.port(),
+                &tunnels,
+                true,
+            )
+            .await
+            .unwrap()
+            .expect("local forward port");
+            let mut stream = TcpStream::connect((LOOPBACK, local_port)).await.unwrap();
+            stream.write_all(b"sqlkit-ssh-ok").await.unwrap();
+            let mut reply = [0u8; 13];
+            stream.read_exact(&mut reply).await.unwrap();
+            assert_eq!(&reply, b"sqlkit-ssh-ok");
+
+            tunnels.transfer_owner("pending-1", "conn-1");
+            tunnels.release("pending-1");
+            assert_eq!(tunnels.local_port("conn-1"), Some(local_port));
+
+            tunnels.release("conn-1");
+            for _ in 0..20 {
+                if TcpStream::connect((LOOPBACK, local_port)).await.is_err() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert!(TcpStream::connect((LOOPBACK, local_port)).await.is_err());
+
+            echo_task.abort();
+        })
+        .await
+        .expect("two-hop SQLKit SSH test timed out");
     }
 }

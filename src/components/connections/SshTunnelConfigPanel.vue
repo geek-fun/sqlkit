@@ -342,6 +342,9 @@ onMounted(detectProxy)
           type="button"
           class="shrink-0 h-6 w-6"
           :disabled="testing"
+          :aria-label="hopProfiles.length > 1
+            ? t('components.serverForm.ssh.testSshRoute')
+            : t('components.serverForm.ssh.testChain')"
           :title="hopProfiles.length > 1
             ? t('components.serverForm.ssh.testSshRoute')
             : t('components.serverForm.ssh.testChain')"

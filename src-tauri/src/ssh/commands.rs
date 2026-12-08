@@ -7,8 +7,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_store::StoreExt;
 use uuid::Uuid;
 
-/// Remove the pinned host key for a host — the recovery path when a server's
-/// key legitimately changed and TOFU verification started rejecting it.
+/// List all saved SSH profiles.
 #[tauri::command]
 pub async fn list_ssh_profiles(app: AppHandle) -> Result<Vec<SshProfile>, String> {
     let store = app
@@ -32,9 +31,8 @@ pub async fn list_ssh_profiles(app: AppHandle) -> Result<Vec<SshProfile>, String
 /// Returns the profile ID.
 #[tauri::command]
 pub async fn save_ssh_profile(app: AppHandle, profile: SshProfile) -> Result<SshProfile, String> {
-    crate::entitlement::ensure_local_ultimate(
+    crate::entitlement::gate_ssh_tunnel_state(
         &app.state::<crate::entitlement::EntitlementState>(),
-        "SSH tunnel",
     )?;
     let store = app
         .store(".store.dat")
@@ -115,9 +113,8 @@ fn connections_using_profile(
 /// silently broken.
 #[tauri::command]
 pub async fn delete_ssh_profile(app: AppHandle, profile_id: String) -> Result<(), String> {
-    crate::entitlement::ensure_local_ultimate(
+    crate::entitlement::gate_ssh_tunnel_state(
         &app.state::<crate::entitlement::EntitlementState>(),
-        "SSH tunnel",
     )?;
     let store = app
         .store(".store.dat")
@@ -214,6 +211,24 @@ pub async fn list_ssh_config_hosts() -> Result<Vec<crate::ssh::config::SshConfig
     read_ssh_config()
 }
 
+/// Remove the pinned host key for a host — the recovery path when a server's
+/// key legitimately changed and TOFU verification started rejecting it.
+#[tauri::command]
+pub fn unpin_ssh_host(host: String, port: u16) -> Result<(), String> {
+    let target = super::ssh_config::resolve_host_address(host, port);
+    super::transport::known_hosts()?
+        .unpin(&target)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn ssh_host_fingerprint(host: String, port: u16) -> Result<Option<String>, String> {
+    let target = super::ssh_config::resolve_host_address(host, port);
+    super::transport::known_hosts()?
+        .fingerprint(&target)
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -235,20 +250,4 @@ mod tests {
         );
         assert!(profile_users(&connections, "unused").is_empty());
     }
-}
-
-#[tauri::command]
-pub fn unpin_ssh_host(host: String, port: u16) -> Result<(), String> {
-    let target = super::ssh_config::resolve_host_address(host, port);
-    super::transport::known_hosts()?
-        .unpin(&target)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn ssh_host_fingerprint(host: String, port: u16) -> Result<Option<String>, String> {
-    let target = super::ssh_config::resolve_host_address(host, port);
-    super::transport::known_hosts()?
-        .fingerprint(&target)
-        .map_err(|e| e.to_string())
 }
