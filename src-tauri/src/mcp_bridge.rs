@@ -15,10 +15,13 @@ use axum::routing::{get, post};
 use axum::Json;
 use data_studio_agent::capabilities::registry;
 use data_studio_agent::capabilities::types::{Capability, RiskLevel, SourceKind};
+use data_studio_agent::mcp_bridge_auth::{
+    self, clear_discovery_file, constant_time_eq, generate_token, is_valid_loopback_host,
+    read_discovery_file, write_discovery_file, UNAUTHORIZED_MESSAGE,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::fs::{File, OpenOptions};
-use std::io::{self, Write};
+use std::io;
 use std::net::Ipv4Addr;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_store::StoreExt;
@@ -29,145 +32,15 @@ use tokio::sync::oneshot;
 // Managed state (Tauri)
 // ---------------------------------------------------------------------------
 
-// Mirrors `data_studio_agent::mcp_bridge_auth`; swap to direct re-use once the crate tag ships.
-const DISCOVERY_FILE_NAME: &str = "mcp-discovery.json";
 const LEGACY_TOKEN_FILE_NAME: &str = "mcp-token";
 const LEGACY_PORT_FILE_NAME: &str = "mcp-port";
-const UNAUTHORIZED_MESSAGE: &str =
-    "Unauthorized: missing or invalid MCP bridge token. Update @geek-fun/data-studio-mcp and restart your MCP client.";
-
-#[derive(Deserialize, Serialize)]
-struct BridgeDiscovery {
-    port: u16,
-    token: String,
-}
-
-fn generate_token() -> String {
-    format!(
-        "{}{}",
-        uuid::Uuid::new_v4().simple(),
-        uuid::Uuid::new_v4().simple()
-    )
-}
-
-fn is_valid_token_format(token: &str) -> bool {
-    token.len() == 64
-        && token
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-fn constant_time_eq(expected: &str, candidate: &str) -> bool {
-    let expected = expected.as_bytes();
-    let candidate = candidate.as_bytes();
-    let mut diff = expected.len() ^ candidate.len();
-    for (idx, &byte) in expected.iter().enumerate() {
-        let other = candidate.get(idx).copied().unwrap_or(0);
-        diff |= usize::from(byte ^ other);
-    }
-    diff == 0
-}
-
-fn is_valid_loopback_host(hosts: &[&str], bound_port: u16) -> bool {
-    let [host] = hosts else {
-        return false;
-    };
-    let ipv4 = format!("127.0.0.1:{bound_port}");
-    let localhost = format!("localhost:{bound_port}");
-    *host == ipv4 || host.eq_ignore_ascii_case(&localhost)
-}
 
 fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-}
-
-fn ensure_private_dir(dir: &Path) -> io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
-}
-
-fn lock_discovery(dir: &Path) -> io::Result<File> {
-    // Keep the lock file in place so all writers lock the same file across replacements.
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true).truncate(false);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let lock = options.open(dir.join(".mcp-discovery.lock"))?;
-    lock.lock()?;
-    Ok(lock)
-}
-
-fn write_discovery_file(app_data_dir: &Path, port: u16, token: &str) -> Result<(), String> {
-    if port == 0 || !is_valid_token_format(token) {
-        return Err("Failed to write discovery file: invalid port or token".into());
-    }
-    let contents = serde_json::to_vec(&BridgeDiscovery {
-        port,
-        token: token.to_owned(),
-    })
-    .map_err(|e| format!("Failed to serialize discovery record: {e}"))?;
-    ensure_private_dir(app_data_dir).map_err(|e| format!("Failed to create app data dir: {e}"))?;
-    let _lock =
-        lock_discovery(app_data_dir).map_err(|e| format!("Failed to lock discovery file: {e}"))?;
-    let temp = app_data_dir.join(format!(".{DISCOVERY_FILE_NAME}-{}", uuid::Uuid::new_v4()));
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let result = (|| {
-        let mut file = options.open(&temp)?;
-        file.write_all(&contents)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&temp, app_data_dir.join(DISCOVERY_FILE_NAME))
-    })();
-    if let Err(e) = result {
-        let _ = std::fs::remove_file(&temp);
-        return Err(format!("Failed to write discovery file: {e}"));
-    }
-    // Remove pre-upgrade split files under the lock so shutdown never exposes stale leftovers.
-    let _ = std::fs::remove_file(app_data_dir.join(LEGACY_PORT_FILE_NAME));
-    let _ = std::fs::remove_file(app_data_dir.join(LEGACY_TOKEN_FILE_NAME));
-    Ok(())
-}
-
-fn read_discovery_file(app_data_dir: &Path) -> io::Result<BridgeDiscovery> {
-    let contents = std::fs::read(app_data_dir.join(DISCOVERY_FILE_NAME))?;
-    let discovery: BridgeDiscovery = serde_json::from_slice(&contents)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    if discovery.port == 0 || !is_valid_token_format(&discovery.token) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "invalid MCP bridge port or token format",
-        ));
-    }
-    Ok(discovery)
-}
-
-fn clear_discovery_file(app_data_dir: &Path, port: u16, token: &str) {
-    let Ok(_lock) = lock_discovery(app_data_dir) else {
-        return;
-    };
-    let Ok(saved) = read_discovery_file(app_data_dir) else {
-        return;
-    };
-    if saved.port == port && constant_time_eq(token, &saved.token) {
-        let _ = std::fs::remove_file(app_data_dir.join(DISCOVERY_FILE_NAME));
-    }
+    mcp_bridge_auth::extract_bearer_token(
+        headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok()),
+    )
 }
 
 fn remove_legacy_discovery_files(app_data_dir: &Path) {
@@ -197,7 +70,7 @@ pub(crate) fn cleanup_on_exit(handle: &AppHandle) {
             let _ = sender.send(());
         }
         if let Some((dir, port, token)) = server_handle.active_discovery.lock().unwrap().take() {
-            clear_discovery_file(&dir, port, &token);
+            let _ = clear_discovery_file(&dir, port, &token);
         }
     }
 }
@@ -839,7 +712,7 @@ pub(crate) fn get_actual_port(app_data_dir: &Path) -> Option<u16> {
             if is_port_alive(saved.port) {
                 Some(saved.port)
             } else {
-                clear_discovery_file(app_data_dir, saved.port, &saved.token);
+                let _ = clear_discovery_file(app_data_dir, saved.port, &saved.token);
                 None
             }
         }
@@ -966,7 +839,8 @@ pub async fn start(
         .port();
     let token = generate_token();
 
-    write_discovery_file(&app_data_dir, port, &token)?;
+    write_discovery_file(&app_data_dir, port, &token)
+        .map_err(|e| format!("Failed to write discovery file: {e}"))?;
 
     let state = Arc::new(BridgeState {
         handle: handle.clone(),
@@ -990,7 +864,7 @@ pub async fn start(
             })
             .await
             .ok();
-        clear_discovery_file(&data_dir, port, &cleanup_token);
+        let _ = clear_discovery_file(&data_dir, port, &cleanup_token);
         if let Some(mcp_handle) = cleanup_handle.try_state::<McpServerHandle>() {
             let mut active = mcp_handle.active_discovery.lock().unwrap();
             if active
@@ -1719,6 +1593,8 @@ mod tests {
 
     #[test]
     fn discovery_files_have_private_permissions_and_owner_checked_cleanup() {
+        use data_studio_agent::mcp_bridge_auth::{is_valid_token_format, DISCOVERY_FILE_NAME};
+
         let dir = std::env::temp_dir().join(format!("sqlkit-mcp-auth-{}", uuid::Uuid::new_v4()));
         let token_one = generate_token();
         let token_two = generate_token();
@@ -1748,7 +1624,7 @@ mod tests {
         std::thread::scope(|scope| {
             scope.spawn(|| {
                 ready.wait();
-                clear_discovery_file(&dir, 9121, &token_one);
+                clear_discovery_file(&dir, 9121, &token_one).unwrap();
             });
             ready.wait();
             write_discovery_file(&dir, 9129, &token_two).unwrap();
@@ -1757,7 +1633,7 @@ mod tests {
         assert_eq!(saved.port, 9129);
         assert_eq!(saved.token, token_two);
 
-        clear_discovery_file(&dir, 9129, &token_two);
+        clear_discovery_file(&dir, 9129, &token_two).unwrap();
         assert!(!dir.join(DISCOVERY_FILE_NAME).exists());
 
         // Stale discovery record and legacy split files are cleaned up by get_actual_port.
