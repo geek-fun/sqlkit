@@ -64,7 +64,7 @@ impl McpServerHandle {
     }
 }
 
-pub(crate) fn cleanup_on_exit(handle: &AppHandle) {
+pub(crate) fn cleanup_on_exit<R: tauri::Runtime>(handle: &AppHandle<R>) {
     if let Some(server_handle) = handle.try_state::<McpServerHandle>() {
         if let Some(sender) = server_handle.shutdown_tx.lock().unwrap().take() {
             let _ = sender.send(());
@@ -1588,6 +1588,33 @@ mod tests {
         assert_eq!(
             health_payload("sqlkit"),
             json!({"status": "ok", "app": "sqlkit"})
+        );
+    }
+
+    #[test]
+    fn app_exit_clears_discovery_and_signals_shutdown() {
+        let app = tauri::test::mock_builder()
+            .manage(McpServerHandle::new())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let port = get_default_port();
+        let token = generate_token();
+        write_discovery_file(dir.path(), port, &token).unwrap();
+
+        let bridge = app.state::<McpServerHandle>();
+        let (sender, mut receiver) = oneshot::channel();
+        *bridge.shutdown_tx.lock().unwrap() = Some(sender);
+        *bridge.active_discovery.lock().unwrap() = Some((dir.path().to_path_buf(), port, token));
+
+        crate::handle_run_event(app.handle(), tauri::RunEvent::Ready);
+        assert!(read_discovery_file(dir.path()).is_ok());
+
+        crate::handle_run_event(app.handle(), tauri::RunEvent::Exit);
+        receiver.try_recv().expect("bridge shutdown signal");
+        assert_eq!(
+            read_discovery_file(dir.path()).err().unwrap().kind(),
+            io::ErrorKind::NotFound
         );
     }
 
