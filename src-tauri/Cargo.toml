@@ -117,6 +117,7 @@ pageant = "0.2"
 
 [dev-dependencies]
 mockall = "0.15"
+tauri = { version = "2", features = [ "test" ] }
 tempfile = "3"
 wiremock = "0.6"
 
