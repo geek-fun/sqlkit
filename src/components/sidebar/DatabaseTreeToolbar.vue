@@ -81,7 +81,7 @@ function handleAction(kind: ActionKind) {
 </script>
 
 <template>
-  <div class="px-2 border-b flex shrink-0 gap-1 h-[35px] items-center">
+  <div class="tree-toolbar px-2 flex shrink-0 gap-1 h-[35px] items-center">
     <SearchableSelect
       v-if="connected"
       :model-value="databaseFilter"
@@ -174,3 +174,15 @@ function handleAction(kind: ActionKind) {
     </DropdownMenu>
   </div>
 </template>
+
+<style scoped>
+.tree-toolbar {
+  border-bottom: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+@supports not (border-width: 0.5px) {
+  .tree-toolbar {
+    border-bottom-width: 1px;
+  }
+}
+</style>

@@ -14,6 +14,7 @@ export * from './entitlement'
 export * from './sessionExpiry'
 export * from './sessionLifecycle'
 export * from './sessionList'
+export * from './sessionNavigation'
 export * from './sessionPhase'
 export * from './sessionTime'
 

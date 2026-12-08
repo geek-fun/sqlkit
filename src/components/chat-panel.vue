@@ -363,7 +363,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="chat-panel" :class="{ 'chat-panel--has-minimap': showHistoryMinimap }">
+  <div
+    class="chat-panel"
+    :class="{
+      'chat-panel--data-studio': feature === 'dataStudio',
+      'chat-panel--has-minimap': showHistoryMinimap,
+    }"
+  >
     <!-- Header slot -->
     <div v-if="$slots.header" class="shrink-0">
       <slot name="header" />
@@ -613,6 +619,26 @@ onBeforeUnmount(() => {
 @container chat-panel (min-width: 880px) {
   .chat-panel--has-minimap .chat-thread-column {
     padding-inline: 24px;
+  }
+}
+
+@supports (width: 1cqw) {
+  .chat-panel--data-studio .chat-thread-column {
+    --thread-gutter: clamp(12px, calc(12px + (100cqw - 576px) * 0.1875), 24px);
+    padding-inline: var(--thread-gutter);
+  }
+
+  .chat-panel--data-studio.chat-panel--has-minimap .chat-thread-column {
+    --minimap-gutter: clamp(
+      0px,
+      min(calc((100cqw - 576px) * 0.375), calc((880px - 100cqw) * 0.375)),
+      24px
+    );
+    padding-inline-start: calc(var(--thread-gutter) + var(--minimap-gutter));
+  }
+
+  .chat-panel--data-studio .chat-input-area {
+    padding-bottom: clamp(12px, calc(12px + (100cqw - 576px) * 0.0625), 16px);
   }
 }
 

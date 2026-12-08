@@ -132,6 +132,18 @@ fn dev_injected_auth() -> Option<AuthPayload> {
     payload
 }
 
+fn handle_run_event<R: tauri::Runtime>(app: &AppHandle<R>, event: tauri::RunEvent) {
+    match event {
+        tauri::RunEvent::Exit => mcp_bridge::cleanup_on_exit(app),
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => desktop::show_main_window(app),
+        _ => {}
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use crate::connection::guardian::ConnectionGuardian;
@@ -434,16 +446,7 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|_app, _event| {
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen {
-                has_visible_windows: false,
-                ..
-            } = _event
-            {
-                desktop::show_main_window(_app);
-            }
-        });
+        .run(handle_run_event);
 }
 
 fn recover_stuck_sessions_inner(conn: &rusqlite::Connection) -> Result<(), String> {

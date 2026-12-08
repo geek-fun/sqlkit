@@ -1,118 +1,16 @@
 <div align="center">
 
-<img src="app-icon.png" width="120" alt="SqlKit Logo"/>
+<img src="docs/images/sqlkit-brand.webp" width="760" alt="SqlKit"/>
 
-# SqlKit
+Agentic 크로스플랫폼 SQL 데이터베이스 GUI 클라이언트 — [70개 이상의 데이터베이스](#multi-database-support)를 지원하는 여러분의 데이터베이스 에이전트.
 
-**Agentic 크로스플랫폼 SQL 데이터베이스 GUI 클라이언트 — 70개 이상의 데이터베이스를 지원하는 여러분의 데이터베이스 에이전트.**
+**[다운로드](https://www.geekfun.club/download)** · [문서](docs/DISTRIBUTION.md) · [웹사이트](https://www.geekfun.club) · [릴리스](https://github.com/geek-fun/sqlkit/releases)
 
-**프라이버시 최우선. 여러분의 데이터, 여러분의 키. 오픈 소스.**
-
-[![Release](https://img.shields.io/github/v/release/geek-fun/sqlkit?color=orange&label=release&logo=github)](https://github.com/geek-fun/sqlkit/releases)
-[![Downloads](https://img.shields.io/github/downloads/geek-fun/sqlkit/total?color=orange&logo=docusign)](https://github.com/geek-fun/sqlkit/releases)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg?logo=apache)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/geek-fun/sqlkit?logo=github)](https://github.com/geek-fun/sqlkit/stargazers)
-[![CI](https://github.com/geek-fun/sqlkit/actions/workflows/node.yml/badge.svg)](https://github.com/geek-fun/sqlkit/actions/workflows/node.yml)
-[![MCP Toplist](https://mcptoplist.com/badge/io.github.geek-fun%2Fdata-studio.svg)](https://mcptoplist.com/server/io.github.geek-fun%2Fdata-studio)
-
-<p>
-  <img src="https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white" alt="macOS-000000"/>
-  <img src="https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white" alt="Windows-0078D6"/>
-  <img src="https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black" alt="Linux-FCC624"/>
-  <img src="https://img.shields.io/badge/Tauri-FFC131?logo=tauri&logoColor=black" alt="Tauri-FFC131"/>
-  <img src="https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white" alt="Rust-000000"/>
-</p>
-
-[다운로드](https://www.geekfun.club/download) · [문서](docs/DISTRIBUTION.md) · [웹사이트](https://www.geekfun.club) · [릴리스](https://github.com/geek-fun/sqlkit/releases)
+[![Release](https://img.shields.io/github/v/release/geek-fun/sqlkit?color=orange&label=release&logo=github)](https://github.com/geek-fun/sqlkit/releases) [![Downloads](https://img.shields.io/github/downloads/geek-fun/sqlkit/total?color=orange&logo=docusign)](https://github.com/geek-fun/sqlkit/releases) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg?logo=apache)](LICENSE) [![Stars](https://img.shields.io/github/stars/geek-fun/sqlkit?logo=github)](https://github.com/geek-fun/sqlkit/stargazers) [![CI](https://github.com/geek-fun/sqlkit/actions/workflows/node.yml/badge.svg)](https://github.com/geek-fun/sqlkit/actions/workflows/node.yml) [![MCP Toplist](https://mcptoplist.com/badge/io.github.geek-fun%2Fdata-studio.svg)](https://mcptoplist.com/server/io.github.geek-fun%2Fdata-studio)
 
 [English](README.md) · [简体中文](README_zh.md) · [Português (BR)](README_pt-BR.md) · [日本語](README_ja.md) · 한국어 · [Español](README_es.md)
 
 </div>
-
----
-
-SqlKit은 **Agentic 데이터베이스 클라이언트**입니다 — 단순히 SQL을 실행하는 데 그치지 않고, 여러분의 데이터베이스를 이해하고 대신 작업을 수행합니다. 필요한 것을 자연어로 설명하면 에이전트가 쿼리를 작성하고, 스키마를 검사하고, SQL을 최적화하여 결과를 반환합니다. Electron이 아닌 Tauri(Rust) 기반으로 구축되어 DBeaver, Navicat, DataGrip 같은 무거운 클라이언트를 하나의 네이티브 데스크톱 앱으로 대체합니다.
-
-<p align="center">
-  <img src="docs/images/sqlkit-client-ui.png" width="800" alt="SqlKit 클라이언트 UI"/>
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL-4169E1" />
-  <img src="https://img.shields.io/badge/MySQL-4479A1?logo=mysql&logoColor=white" alt="MySQL-4479A1" />
-  <img src="https://img.shields.io/badge/Oracle-F80000?logo=oracle&logoColor=white" alt="Oracle-F80000" />
-  <img src="https://img.shields.io/badge/SQL%20Server-CC2927?logo=microsoftsqlserver&logoColor=white" alt="SQL Server-CC2927" />
-  <img src="https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white" alt="SQLite-003B57" />
-  <img src="https://img.shields.io/badge/DuckDB-FFF000?logo=duckdb&logoColor=black" alt="DuckDB-FFF000" />
-  <img src="https://img.shields.io/badge/ClickHouse-FFCC01?logo=clickhouse&logoColor=black" alt="ClickHouse-FFCC01" />
-  <img src="https://img.shields.io/badge/Firebird-E5402B?logo=firebird&logoColor=white" alt="Firebird-E5402B" />
-  <br/>
-  <img src="https://img.shields.io/badge/MariaDB-003545?logo=mariadb&logoColor=white" alt="MariaDB-003545" />
-  <img src="https://img.shields.io/badge/CockroachDB-6933FF?logo=cockroachlabs&logoColor=white" alt="CockroachDB-6933FF" />
-  <img src="https://img.shields.io/badge/Snowflake-29B5E8?logo=snowflake&logoColor=white" alt="Snowflake-29B5E8" />
-  <img src="https://img.shields.io/badge/DB2-052FAD?logo=ibm&logoColor=white" alt="DB2-052FAD" />
-  <img src="https://img.shields.io/badge/H2-004080?logoColor=white" alt="H2-004080" />
-  <img src="https://img.shields.io/badge/Trino-DD00A1?logo=trino&logoColor=white" alt="Trino-DD00A1" />
-  <img src="https://img.shields.io/badge/Redshift-8C4FFF?logo=amazonredshift&logoColor=white" alt="Redshift-8C4FFF" />
-  <img src="https://img.shields.io/badge/Teradata-F37440?logo=teradata&logoColor=white" alt="Teradata-F37440" />
-  <br/>
-  <img src="https://img.shields.io/badge/TiDB-DC150B?logo=tidb&logoColor=white" alt="TiDB-DC150B" />
-  <img src="https://img.shields.io/badge/OceanBase-006AFF?logoColor=white" alt="OceanBase-006AFF" />
-  <img src="https://img.shields.io/badge/OpenGauss-0052CC?logoColor=white" alt="OpenGauss-0052CC" />
-  <img src="https://img.shields.io/badge/Doris-0052CC?logoColor=white" alt="Doris-0052CC" />
-  <img src="https://img.shields.io/badge/StarRocks-5C2D91?logoColor=white" alt="StarRocks-5C2D91" />
-  <img src="https://img.shields.io/badge/TimescaleDB-F2F2F2?logo=timescale&logoColor=black" alt="TimescaleDB-F2F2F2" />
-  <img src="https://img.shields.io/badge/Hive-FDEE21?logo=apachehive&logoColor=black" alt="Hive-FDEE21" />
-  <img src="https://img.shields.io/badge/Databricks-FF3621?logo=databricks&logoColor=white" alt="Databricks-FF3621" />
-  <img src="https://img.shields.io/badge/BigQuery-669DF6?logo=googlebigquery&logoColor=white" alt="BigQuery-669DF6" />
-  <br/>
-  <img src="https://img.shields.io/badge/SQLCipher-003B57?logoColor=white" alt="SQLCipher" />
-  <img src="https://img.shields.io/badge/YugabyteDB-FF6E42?logoColor=white" alt="YugabyteDB" />
-  <img src="https://img.shields.io/badge/QuestDB-FF4B64?logoColor=white" alt="QuestDB" />
-  <img src="https://img.shields.io/badge/Greenplum-43B02A?logoColor=white" alt="Greenplum" />
-  <img src="https://img.shields.io/badge/EnterpriseDB-003B71?logoColor=white" alt="EnterpriseDB" />
-  <img src="https://img.shields.io/badge/CrateDB-009DC7?logoColor=white" alt="CrateDB" />
-  <img src="https://img.shields.io/badge/Materialize-7B61FF?logoColor=white" alt="Materialize" />
-  <img src="https://img.shields.io/badge/AlloyDB-4285F4?logo=googlecloud&logoColor=white" alt="AlloyDB" />
-  <br/>
-  <img src="https://img.shields.io/badge/SelectDB-22C1C3?logoColor=white" alt="SelectDB" />
-  <img src="https://img.shields.io/badge/Databend-5B47F5?logoColor=white" alt="Databend" />
-  <img src="https://img.shields.io/badge/SingleStore-AA00FF?logo=singlestore&logoColor=white" alt="SingleStore" />
-  <img src="https://img.shields.io/badge/Manticore%20Search-E94B35?logoColor=white" alt="Manticore Search" />
-  <img src="https://img.shields.io/badge/TDSQL-0052D9?logoColor=white" alt="TDSQL" />
-  <img src="https://img.shields.io/badge/PolarDB-FF6A00?logoColor=white" alt="PolarDB" />
-  <img src="https://img.shields.io/badge/GoldenDB-C69214?logoColor=white" alt="GoldenDB" />
-  <img src="https://img.shields.io/badge/TDengine-2F6FFF?logoColor=white" alt="TDengine" />
-  <br/>
-  <img src="https://img.shields.io/badge/Dameng-3857FF?logoColor=white" alt="Dameng" />
-  <img src="https://img.shields.io/badge/GaussDB-E60012?logoColor=white" alt="GaussDB" />
-  <img src="https://img.shields.io/badge/KingbaseES-003B8E?logoColor=white" alt="KingbaseES" />
-  <img src="https://img.shields.io/badge/HighGo-005BAC?logoColor=white" alt="HighGo" />
-  <img src="https://img.shields.io/badge/UXDB-0052CC?logoColor=white" alt="UXDB" />
-  <img src="https://img.shields.io/badge/Vastbase-0052CC?logoColor=white" alt="Vastbase" />
-  <img src="https://img.shields.io/badge/YashanDB-0052CC?logoColor=white" alt="YashanDB" />
-  <img src="https://img.shields.io/badge/XuguDB-0052CC?logoColor=white" alt="XuguDB" />
-  <br/>
-  <img src="https://img.shields.io/badge/GBase%208a-0052CC?logoColor=white" alt="GBase 8a" />
-  <img src="https://img.shields.io/badge/GBase%208c-0052CC?logoColor=white" alt="GBase 8c" />
-  <img src="https://img.shields.io/badge/SAP%20HANA-0FAAFF?logo=sap&logoColor=white" alt="SAP HANA" />
-  <img src="https://img.shields.io/badge/Vertica-005A9C?logoColor=white" alt="Vertica" />
-  <img src="https://img.shields.io/badge/Exasol-005F71?logoColor=white" alt="Exasol" />
-  <img src="https://img.shields.io/badge/Informix-052FAD?logoColor=white" alt="Informix" />
-  <img src="https://img.shields.io/badge/InterSystems%20IRIS-00A5A8?logoColor=white" alt="InterSystems IRIS" />
-  <img src="https://img.shields.io/badge/Access-A4373A?logoColor=white" alt="Access" />
-  <br/>
-  <img src="https://img.shields.io/badge/Apache%20Derby-D22128?logoColor=white" alt="Apache Derby" />
-  <img src="https://img.shields.io/badge/Apache%20Kylin-F09D13?logoColor=white" alt="Apache Kylin" />
-  <img src="https://img.shields.io/badge/Cassandra-1287B1?logo=apachecassandra&logoColor=white" alt="Cassandra" />
-  <img src="https://img.shields.io/badge/Presto-5890FF?logo=presto&logoColor=white" alt="Presto" />
-  <img src="https://img.shields.io/badge/rqlite-007D9C?logoColor=white" alt="rqlite" />
-  <img src="https://img.shields.io/badge/Turso-4FF8D2?logo=turso&logoColor=black" alt="Turso" />
-  <img src="https://img.shields.io/badge/Cloud%20SQL%20for%20PostgreSQL-4285F4?logo=googlecloud&logoColor=white" alt="Cloud SQL for PostgreSQL" />
-  <img src="https://img.shields.io/badge/Cloud%20SQL%20for%20MySQL-4285F4?logo=googlecloud&logoColor=white" alt="Cloud SQL for MySQL" />
-  <img src="https://img.shields.io/badge/Fujitsu%20Enterprise%20Postgres-E60012?logoColor=white" alt="Fujitsu Enterprise Postgres" />
-  <img src="https://img.shields.io/badge/and%20more...-555555?logoColor=white" alt="and more...-555555" />
-</p>
 
 ## 설치
 
@@ -182,17 +80,89 @@ npx -y @geek-fun/data-studio-mcp
 
 Rust + Tauri v2로 구축 — Electron도, JRE도, 번들된 Chromium도 없습니다. 작은 네이티브 바이너리로 배포되며 macOS, Windows, Linux에서 네이티브 성능을 발휘합니다. 다른 앱이 Java 런타임이나 JetBrains 라이선스를 필요로 하는 작업도 SqlKit은 한 번의 다운로드로 처리합니다.
 
+<a name="multi-database-support"></a>
+
 ### 모든 데이터베이스를 하나의 앱으로
 
-SqlKit은 네 가지 어댑터 전략으로 **70개 이상의 데이터베이스**를 지원합니다:
+SqlKit은 **70개 이상의 데이터베이스**를 지원합니다.
+
+<p>
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL-4169E1" />
+  <img src="https://img.shields.io/badge/MySQL-4479A1?logo=mysql&logoColor=white" alt="MySQL-4479A1" />
+  <img src="https://img.shields.io/badge/Oracle-F80000?logo=oracle&logoColor=white" alt="Oracle-F80000" />
+  <img src="https://img.shields.io/badge/SQL%20Server-CC2927?logo=microsoftsqlserver&logoColor=white" alt="SQL Server-CC2927" />
+  <img src="https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white" alt="SQLite-003B57" />
+  <img src="https://img.shields.io/badge/DuckDB-FFF000?logo=duckdb&logoColor=black" alt="DuckDB-FFF000" />
+  <img src="https://img.shields.io/badge/ClickHouse-FFCC01?logo=clickhouse&logoColor=black" alt="ClickHouse-FFCC01" />
+  <img src="https://img.shields.io/badge/Firebird-E5402B?logo=firebird&logoColor=white" alt="Firebird-E5402B" />
+  <img src="https://img.shields.io/badge/MariaDB-003545?logo=mariadb&logoColor=white" alt="MariaDB-003545" />
+  <img src="https://img.shields.io/badge/CockroachDB-6933FF?logo=cockroachlabs&logoColor=white" alt="CockroachDB-6933FF" />
+  <img src="https://img.shields.io/badge/Snowflake-29B5E8?logo=snowflake&logoColor=white" alt="Snowflake-29B5E8" />
+  <img src="https://img.shields.io/badge/DB2-052FAD?logo=ibm&logoColor=white" alt="DB2-052FAD" />
+  <img src="https://img.shields.io/badge/H2-004080?logoColor=white" alt="H2-004080" />
+  <img src="https://img.shields.io/badge/Trino-DD00A1?logo=trino&logoColor=white" alt="Trino-DD00A1" />
+  <img src="https://img.shields.io/badge/Redshift-8C4FFF?logo=amazonredshift&logoColor=white" alt="Redshift-8C4FFF" />
+  <img src="https://img.shields.io/badge/Teradata-F37440?logo=teradata&logoColor=white" alt="Teradata-F37440" />
+  <img src="https://img.shields.io/badge/TiDB-DC150B?logo=tidb&logoColor=white" alt="TiDB-DC150B" />
+  <img src="https://img.shields.io/badge/OceanBase-006AFF?logoColor=white" alt="OceanBase-006AFF" />
+  <img src="https://img.shields.io/badge/OpenGauss-0052CC?logoColor=white" alt="OpenGauss-0052CC" />
+  <img src="https://img.shields.io/badge/Doris-0052CC?logoColor=white" alt="Doris-0052CC" />
+  <img src="https://img.shields.io/badge/StarRocks-5C2D91?logoColor=white" alt="StarRocks-5C2D91" />
+  <img src="https://img.shields.io/badge/TimescaleDB-F2F2F2?logo=timescale&logoColor=black" alt="TimescaleDB-F2F2F2" />
+  <img src="https://img.shields.io/badge/Hive-FDEE21?logo=apachehive&logoColor=black" alt="Hive-FDEE21" />
+  <img src="https://img.shields.io/badge/Databricks-FF3621?logo=databricks&logoColor=white" alt="Databricks-FF3621" />
+  <img src="https://img.shields.io/badge/BigQuery-669DF6?logo=googlebigquery&logoColor=white" alt="BigQuery-669DF6" />
+  <img src="https://img.shields.io/badge/SQLCipher-003B57?logoColor=white" alt="SQLCipher" />
+  <img src="https://img.shields.io/badge/YugabyteDB-FF6E42?logoColor=white" alt="YugabyteDB" />
+  <img src="https://img.shields.io/badge/QuestDB-FF4B64?logoColor=white" alt="QuestDB" />
+  <img src="https://img.shields.io/badge/Greenplum-43B02A?logoColor=white" alt="Greenplum" />
+  <img src="https://img.shields.io/badge/EnterpriseDB-003B71?logoColor=white" alt="EnterpriseDB" />
+  <img src="https://img.shields.io/badge/CrateDB-009DC7?logoColor=white" alt="CrateDB" />
+  <img src="https://img.shields.io/badge/Materialize-7B61FF?logoColor=white" alt="Materialize" />
+  <img src="https://img.shields.io/badge/AlloyDB-4285F4?logo=googlecloud&logoColor=white" alt="AlloyDB" />
+  <img src="https://img.shields.io/badge/SelectDB-22C1C3?logoColor=white" alt="SelectDB" />
+  <img src="https://img.shields.io/badge/Databend-5B47F5?logoColor=white" alt="Databend" />
+  <img src="https://img.shields.io/badge/SingleStore-AA00FF?logo=singlestore&logoColor=white" alt="SingleStore" />
+  <img src="https://img.shields.io/badge/Manticore%20Search-E94B35?logoColor=white" alt="Manticore Search" />
+  <img src="https://img.shields.io/badge/TDSQL-0052D9?logoColor=white" alt="TDSQL" />
+  <img src="https://img.shields.io/badge/PolarDB-FF6A00?logoColor=white" alt="PolarDB" />
+  <img src="https://img.shields.io/badge/GoldenDB-C69214?logoColor=white" alt="GoldenDB" />
+  <img src="https://img.shields.io/badge/TDengine-2F6FFF?logoColor=white" alt="TDengine" />
+  <img src="https://img.shields.io/badge/Dameng-3857FF?logoColor=white" alt="Dameng" />
+  <img src="https://img.shields.io/badge/GaussDB-E60012?logoColor=white" alt="GaussDB" />
+  <img src="https://img.shields.io/badge/KingbaseES-003B8E?logoColor=white" alt="KingbaseES" />
+  <img src="https://img.shields.io/badge/HighGo-005BAC?logoColor=white" alt="HighGo" />
+  <img src="https://img.shields.io/badge/UXDB-0052CC?logoColor=white" alt="UXDB" />
+  <img src="https://img.shields.io/badge/Vastbase-0052CC?logoColor=white" alt="Vastbase" />
+  <img src="https://img.shields.io/badge/YashanDB-0052CC?logoColor=white" alt="YashanDB" />
+  <img src="https://img.shields.io/badge/XuguDB-0052CC?logoColor=white" alt="XuguDB" />
+  <img src="https://img.shields.io/badge/GBase%208a-0052CC?logoColor=white" alt="GBase 8a" />
+  <img src="https://img.shields.io/badge/GBase%208c-0052CC?logoColor=white" alt="GBase 8c" />
+  <img src="https://img.shields.io/badge/SAP%20HANA-0FAAFF?logo=sap&logoColor=white" alt="SAP HANA" />
+  <img src="https://img.shields.io/badge/Vertica-005A9C?logoColor=white" alt="Vertica" />
+  <img src="https://img.shields.io/badge/Exasol-005F71?logoColor=white" alt="Exasol" />
+  <img src="https://img.shields.io/badge/Informix-052FAD?logoColor=white" alt="Informix" />
+  <img src="https://img.shields.io/badge/InterSystems%20IRIS-00A5A8?logoColor=white" alt="InterSystems IRIS" />
+  <img src="https://img.shields.io/badge/Access-A4373A?logoColor=white" alt="Access" />
+  <img src="https://img.shields.io/badge/Apache%20Derby-D22128?logoColor=white" alt="Apache Derby" />
+  <img src="https://img.shields.io/badge/Apache%20Kylin-F09D13?logoColor=white" alt="Apache Kylin" />
+  <img src="https://img.shields.io/badge/Cassandra-1287B1?logo=apachecassandra&logoColor=white" alt="Cassandra" />
+  <img src="https://img.shields.io/badge/Presto-5890FF?logo=presto&logoColor=white" alt="Presto" />
+  <img src="https://img.shields.io/badge/rqlite-007D9C?logoColor=white" alt="rqlite" />
+  <img src="https://img.shields.io/badge/Turso-4FF8D2?logo=turso&logoColor=black" alt="Turso" />
+  <img src="https://img.shields.io/badge/Cloud%20SQL%20for%20PostgreSQL-4285F4?logo=googlecloud&logoColor=white" alt="Cloud SQL for PostgreSQL" />
+  <img src="https://img.shields.io/badge/Cloud%20SQL%20for%20MySQL-4285F4?logo=googlecloud&logoColor=white" alt="Cloud SQL for MySQL" />
+  <img src="https://img.shields.io/badge/Fujitsu%20Enterprise%20Postgres-E60012?logoColor=white" alt="Fujitsu Enterprise Postgres" />
+  <img src="https://img.shields.io/badge/and%20more...-555555?logoColor=white" alt="and more...-555555" />
+</p>
 
 | 전략 | 데이터베이스 |
 |----------|-----------|
-| **네이티브** (Rust) | PostgreSQL, MySQL, SQL Server, SQLite |
-| **PG 프로토콜 호환** | CockroachDB, Redshift, YugabyteDB, TimescaleDB, QuestDB, Vastbase, YashanDB, KingbaseES, GaussDB, HighGo, UXDB, OpenGauss, GBase8c, Greenplum, EnterpriseDB, CrateDB, Materialize, AlloyDB, CloudSQLPG, FujitsuPG |
-| **MySQL 프로토콜 호환** | MariaDB, TiDB, OceanBase, TDSQL, PolarDB, Doris, SelectDB, StarRocks, Databend, GoldenDB, ManticoreSearch, SingleStore, CloudSQLMySQL |
-| **JDBC 브리지** | Oracle, DuckDB, Firebird, DB2, H2, Snowflake, TDengine, Derby, Hive, Databricks, Hana, Teradata, Vertica, Exasol, BigQuery, Informix, Kylin, Cassandra, Iris, Access, Dameng, XuguDB, GBase8a |
-| **HTTP 브리지** | ClickHouse, Trino, Presto, RQLite, Turso |
+| **네이티브** (Rust) | PostgreSQL, MySQL, SQL Server, SQLite, SQLCipher, ClickHouse |
+| **PG 프로토콜 호환** | CockroachDB, Redshift, YugabyteDB, TimescaleDB, QuestDB, Vastbase, YashanDB, KingbaseES, GaussDB, HighGo, UXDB, OpenGauss, GBase8c, Greenplum, EnterpriseDB, CrateDB, Materialize, AlloyDB, Cloud SQL for PostgreSQL, Fujitsu Enterprise Postgres |
+| **MySQL 프로토콜 호환** | MariaDB, TiDB, OceanBase, TDSQL, PolarDB, Doris, SelectDB, StarRocks, Databend, GoldenDB, ManticoreSearch, SingleStore, Cloud SQL for MySQL |
+| **JDBC 브리지** | Oracle, DuckDB, Firebird, DB2, H2, Snowflake, TDengine, Apache Derby, Hive, Databricks, SAP HANA, Teradata, Vertica, Exasol, BigQuery, Informix, Apache Kylin, Cassandra, InterSystems IRIS, Access, Dameng, XuguDB, GBase8a |
+| **HTTP 브리지** | Trino, Presto, RQLite, Turso |
 
 ### 프로덕트급 에디터
 

@@ -25,9 +25,10 @@ for actual state. CSS tokens remain the runtime source of truth.
 
 Located in `src/components/layout/`:
 
-- **AppLayout** - Main application layout wrapper
-- **AppHeader** - Top navigation header
-- **AppSidebar** - Left sidebar navigation
+- **AppLayout** - Three-column application shell (rail, main pane, and animated utility pane)
+- **AppMainBar** - Main pane 40px draggable title bar (`#leading`, `#title`, `#actions`, `#utilities`)
+- **AppUtilityPane** - Right-side utility pane with 40px title bar, resize handle, and teleported action mount
+- **AppSidebar** - Full-height left navigation rail
 
 ## Theme
 

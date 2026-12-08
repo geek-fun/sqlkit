@@ -9,6 +9,7 @@ export {
   DatabaseType,
   dbTypeFromBackend,
   dbTypeToBackend,
+  formatConnectionUrl,
   formatServerVersion,
   getConnectionStrategy,
   isDatabaseRequired,

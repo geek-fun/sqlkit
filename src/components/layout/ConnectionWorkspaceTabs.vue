@@ -6,10 +6,13 @@ import { DbTypeIcon } from '@/components/database-browser'
 import { Button } from '@/components/ui/button'
 import { ConnectionStatus, useConnectionStore } from '@/store'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   ids: string[]
   activeId: string | null
-}>()
+  defaultLeadWidth?: number
+}>(), {
+  defaultLeadWidth: 250,
+})
 
 const emit = defineEmits<{
   select: [id: string]
@@ -44,6 +47,7 @@ const connections = computed(() => props.ids.flatMap((id) => {
     },
   ]
 }))
+const isFirstActive = computed(() => props.ids[0] !== undefined && props.activeId === props.ids[0])
 
 const tabId = (id: string) => `connection-workspace-${id}`
 const activeButton = () => tabList.value?.querySelector<HTMLButtonElement>('[aria-selected="true"]')
@@ -152,7 +156,18 @@ defineExpose({ focusActive })
 </script>
 
 <template>
-  <div v-if="connections.length" ref="rail" class="workspace-rail flex flex-1 h-full min-w-0 items-center" data-tauri-drag-region>
+  <div
+    v-if="connections.length"
+    ref="rail"
+    class="workspace-rail flex flex-1 h-full min-w-0 items-center relative"
+    :style="{ '--workspace-sidebar-width': `${defaultLeadWidth}px` }"
+    data-tauri-drag-region
+  >
+    <div
+      class="workspace-leading-cap pointer-events-none absolute z-0"
+      :class="{ 'workspace-leading-cap--on': isFirstActive }"
+      aria-hidden="true"
+    />
     <div
       ref="viewport"
       class="workspace-strip h-full min-w-0 overflow-x-auto overflow-y-hidden"
@@ -163,16 +178,17 @@ defineExpose({ focusActive })
         ref="tabList"
         role="tablist"
         :aria-label="t('pages.queries.workspace.tabs')"
-        class="flex gap-1.5 h-full w-max items-center"
+        class="flex h-full w-max items-center"
       >
         <div
           v-for="({ id, connection, connected, statusLabel }, index) in connections"
           :key="id"
           role="presentation"
-          class="group workspace-tab flex shrink-0 transition-[background-color,color] duration-150 ease-out items-center self-end motion-reduce:transition-none"
+          class="group workspace-tab rounded-t-lg flex shrink-0 transition-[background-color,color,border-radius] duration-150 ease-out items-center self-end motion-reduce:transition-none"
           :class="{
-            'text-foreground pb-1 border-t border-x rounded-t-lg bg-chrome h-9': activeId === id,
-            'text-muted-foreground mb-1 px-px pt-px rounded-lg h-8 hover:bg-accent hover:text-foreground': activeId !== id,
+            'workspace-tab--active text-foreground pb-1 bg-chrome h-9': activeId === id,
+            'workspace-tab--lead': activeId === id && index === 0,
+            'workspace-tab--inactive text-muted-foreground hover:bg-accent hover:text-foreground': activeId !== id,
           }"
         >
           <button
@@ -184,7 +200,7 @@ defineExpose({ focusActive })
             :tabindex="activeId === id ? 0 : -1"
             :title="`${connection.name} · ${statusLabel}`"
             :aria-description="statusLabel"
-            class="text-body pl-2.5 pr-1 rounded-md flex gap-1.5 h-full min-w-0 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            class="text-body pl-2.5 pr-1 rounded-md flex flex-1 gap-1.5 h-full min-w-0 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             :class="{ 'font-medium': activeId === id }"
             @click="emit('select', id)"
             @keydown="handleKeys($event, index)"
@@ -236,19 +252,129 @@ defineExpose({ focusActive })
 </template>
 
 <style scoped>
+.workspace-tab--active {
+  border-top: 0.5px solid var(--workspace-divider);
+  border-left: 0.5px solid var(--workspace-divider);
+  border-right: 0.5px solid var(--workspace-divider);
+}
+
+/* Stops one hairline above the bottom so hover fills flush down to the title
+   hairline without painting over it, while matching padding keeps icon/label
+   geometry stationary on both 1x (1px snapped) and 2x+ (0.5px) displays. */
+.workspace-tab--inactive {
+  position: relative;
+  height: calc(2.25rem - var(--workspace-tab-inset));
+  margin-bottom: var(--workspace-tab-inset);
+  padding: var(--workspace-tab-inset) var(--workspace-tab-inset) calc(0.25rem - var(--workspace-tab-inset));
+}
+
+.workspace-tab--inactive + .workspace-tab--inactive::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 14px;
+  transform: translateY(calc(-50% - 2px));
+  border-left: 0.5px solid hsl(var(--border) / 0.7);
+  pointer-events: none;
+  transition: opacity 150ms ease-out;
+}
+
+.workspace-tab--inactive:hover::before,
+.workspace-tab--inactive:hover + .workspace-tab--inactive::before,
+.workspace-tab--inactive:focus-within::before,
+.workspace-tab--inactive:focus-within + .workspace-tab--inactive::before {
+  opacity: 0;
+}
+
+/* Extends the selected first tab across the title bar's leading clearance so the
+   traffic-light area and the tab read as one continuous block. The tab drops its
+   own left border and rounding there; matching left padding keeps the label offset
+   identical to the bordered state. Fades in step with the tab's own background
+   transition. */
+.workspace-tab--lead {
+  border-left-width: 0;
+  padding-left: var(--workspace-tab-inset);
+  border-top-left-radius: 0;
+}
+
+.workspace-leading-cap {
+  right: 100%;
+  bottom: 0;
+  z-index: 1;
+  width: max(8px, var(--app-traffic-light-clearance, 0px));
+  height: 2.25rem;
+  box-sizing: border-box;
+  background-color: hsl(var(--chrome));
+  border-top: 0.5px solid var(--workspace-divider);
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.workspace-leading-cap--on {
+  opacity: 1;
+}
+
 .workspace-rail {
   container-type: inline-size;
+  --workspace-tab-inset: 1px;
+  --workspace-leading-inset: max(8px, var(--app-traffic-light-clearance, 0px));
+  --workspace-lead-tab-width: calc(var(--workspace-sidebar-width, 250px) - var(--workspace-leading-inset));
   --workspace-scroll-controls-width: 3.375rem;
 }
 
+@media (min-resolution: 2dppx) {
+  .workspace-rail {
+    --workspace-tab-inset: 0.5px;
+  }
+}
+
+@supports not (border-width: 0.5px) {
+  .workspace-rail {
+    --workspace-tab-inset: 1px;
+  }
+
+  .workspace-tab--active {
+    border-top-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+  }
+
+  .workspace-tab--inactive + .workspace-tab--inactive::before {
+    border-left-width: 1px;
+  }
+
+  .workspace-tab--lead {
+    border-left-width: 0;
+  }
+
+  .workspace-leading-cap {
+    border-top-width: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-leading-cap,
+  .workspace-tab--inactive + .workspace-tab--inactive::before {
+    transition: none;
+  }
+}
+
 .workspace-tab {
+  box-sizing: border-box;
   max-width: 13rem;
   max-width: min(13rem, max(0px, calc(100cqw - var(--workspace-scroll-controls-width))));
 }
 
+.workspace-tab:first-child {
+  width: var(--workspace-lead-tab-width);
+  max-width: var(--workspace-lead-tab-width);
+  max-width: min(var(--workspace-lead-tab-width), max(0px, calc(100cqw - var(--workspace-scroll-controls-width))));
+}
+
 .workspace-tab:only-child {
-  max-width: 13rem;
-  max-width: min(13rem, 100cqw);
+  max-width: var(--workspace-lead-tab-width);
+  max-width: min(var(--workspace-lead-tab-width), 100cqw);
 }
 
 .workspace-tab-label {

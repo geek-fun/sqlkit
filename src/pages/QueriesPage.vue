@@ -14,7 +14,7 @@ import ListingTab from '@/components/database-browser/ListingTab.vue'
 import ErDiagramView from '@/components/er-diagram/ErDiagramView.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import ConnectionWorkspaceTabs from '@/components/layout/ConnectionWorkspaceTabs.vue'
-import { CreateDatabaseDialog, CreateObjectDialog, CreateTableDialog, DatabaseTreeToolbar, DropDatabaseDialog, SavedQueriesPanel, SchemaTree, SidebarSplitView } from '@/components/sidebar'
+import { CreateDatabaseDialog, CreateObjectDialog, CreateTableDialog, DatabaseTreeToolbar, DisconnectedWorkspaceCard, DropDatabaseDialog, SavedQueriesPanel, SchemaTree, SidebarSplitView } from '@/components/sidebar'
 import SQLEditor from '@/components/SQLEditor.vue'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -49,7 +49,8 @@ const { modifierKey } = usePlatform()
 const resultPanels = ref<Record<string, boolean>>({})
 const workspaceTreeEpochs = ref<Record<string, number>>({})
 const workspaceTreeKey = (id: string) => `${id}:${workspaceTreeEpochs.value[id] ?? 0}`
-const sidebarWidth = ref(250)
+const DEFAULT_SIDEBAR_WIDTH = 250
+const sidebarWidth = ref(DEFAULT_SIDEBAR_WIDTH)
 const workspaceTabsRef = ref<InstanceType<typeof ConnectionWorkspaceTabs>>()
 const workspacePanel = ref<HTMLElement>()
 const workspaceToClose = ref<string | null>(null)
@@ -1326,12 +1327,13 @@ function closeResultPanel() {
 </script>
 
 <template>
-  <AppLayout :workspace-header="Boolean(tabStore.workspaceIds?.length)">
-    <template v-if="tabStore.workspaceIds?.length" #header>
+  <AppLayout>
+    <template v-if="tabStore.workspaceIds?.length" #leading>
       <ConnectionWorkspaceTabs
         ref="workspaceTabsRef"
         :ids="tabStore.workspaceIds"
         :active-id="workspaceId"
+        :default-lead-width="DEFAULT_SIDEBAR_WIDTH"
         @select="focusWorkspace"
         @close="requestWorkspaceClose"
       />
@@ -1348,11 +1350,11 @@ function closeResultPanel() {
       <div class="flex flex-1 overflow-hidden">
         <!-- Sidebar -->
         <div
-          class="border-r bg-chrome flex shrink-0 flex-col"
+          class="query-sidebar bg-chrome flex shrink-0 flex-col relative"
           :style="{ width: `${sidebarWidth}px` }"
         >
           <DatabaseTreeToolbar
-            v-if="workspaceId"
+            v-if="workspaceId && workspaceConnected"
             :connection-id="workspaceId"
             :connected="workspaceConnected"
             :database="selectedDatabase"
@@ -1365,31 +1367,14 @@ function closeResultPanel() {
             @action="handleDatabaseAction"
           />
 
-          <div v-if="workspaceId && !workspaceConnected" class="m-3 p-3 border rounded-lg bg-card shrink-0">
-            <div role="status">
-              <div class="flex gap-2.5 items-center">
-                <span class="rounded-md bg-accent flex shrink-0 h-7 w-7 items-center justify-center" aria-hidden="true">
-                  <span v-if="workspaceConnectionFailed" class="i-lucide-circle-alert text-destructive-text h-4 w-4" />
-                  <span v-else class="i-lucide-unplug text-muted-foreground h-4 w-4" />
-                </span>
-                <h2 class="text-body text-foreground font-semibold">
-                  {{ workspaceStatusLabel }}
-                </h2>
-              </div>
-              <p class="text-xs text-muted-foreground leading-relaxed mt-2">
-                {{ t('pages.queries.workspace.offlineHelp') }}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              class="text-xs mt-3 gap-1.5 aria-disabled:opacity-65 aria-disabled:cursor-wait"
-              :aria-disabled="workspaceConnecting"
-              @click="reconnectWorkspace"
-            >
-              <span class="i-lucide-rotate-cw shrink-0 h-3.5 w-3.5" :class="{ 'motion-safe:animate-spin': workspaceConnecting }" aria-hidden="true" />
-              {{ t('pages.queries.workspace.reconnect') }}
-            </Button>
-          </div>
+          <DisconnectedWorkspaceCard
+            v-if="workspaceId && !workspaceConnected"
+            :connection="activeConnection"
+            :status-label="workspaceStatusLabel"
+            :connecting="workspaceConnecting"
+            :failed="workspaceConnectionFailed"
+            @reconnect="reconnectWorkspace"
+          />
 
           <!-- Tree + Saved Queries split -->
           <SidebarSplitView
@@ -1427,17 +1412,20 @@ function closeResultPanel() {
               />
             </template>
           </SidebarSplitView>
-        </div>
 
-        <!-- Resize handle -->
-        <ResizeHandle
-          v-model="sidebarWidth"
-          :label="t('common.resize.databaseSidebar')"
-          grow="right"
-          :min="200"
-          :max="400"
-          :initial="250"
-        />
+          <!-- Resize handle straddles the divider so the seam stays a single hairline -->
+          <div class="w-2 translate-x-1/2 inset-y-0 right-0 absolute z-30">
+            <ResizeHandle
+              v-model="sidebarWidth"
+              :label="t('common.resize.databaseSidebar')"
+              grow="right"
+              :min="200"
+              :max="400"
+              :initial="DEFAULT_SIDEBAR_WIDTH"
+              class="h-full w-full"
+            />
+          </div>
+        </div>
 
         <!-- Editor area -->
         <div class="flex flex-1 flex-col overflow-hidden">
@@ -1509,7 +1497,7 @@ function closeResultPanel() {
           <!-- Query editor area (kept mounted via v-show so SQLEditor's KeepAlive cache survives tab/workspace switches) -->
           <div v-show="activeViewKind === 'editor'" class="flex flex-1 flex-col min-h-0 overflow-hidden">
             <!-- Query actions -->
-            <div v-if="activeViewKind === 'editor' && activeTab" class="text-xs text-muted-foreground px-2 border-b border-border bg-chrome flex shrink-0 gap-0.5 min-h-9 items-center">
+            <div v-if="activeViewKind === 'editor' && activeTab" class="query-editor-toolbar text-xs text-muted-foreground px-2 bg-chrome flex shrink-0 gap-0.5 min-h-9 items-center">
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger as-child>
@@ -1749,3 +1737,23 @@ function closeResultPanel() {
     />
   </AppLayout>
 </template>
+
+<style scoped>
+.query-sidebar {
+  border-right: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+.query-editor-toolbar {
+  border-bottom: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+@supports not (border-width: 0.5px) {
+  .query-sidebar {
+    border-right-width: 1px;
+  }
+
+  .query-editor-toolbar {
+    border-bottom-width: 1px;
+  }
+}
+</style>

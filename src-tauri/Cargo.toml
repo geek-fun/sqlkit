@@ -90,7 +90,7 @@ reqwest = { version = "0.13", default-features = false, features = [
 log = "0.4"
 futures = "0.3"
 # data-studio-agent: pinned to latest release tag.
-data-studio-agent = { git = "https://github.com/geek-fun/data-studio-agent.git", tag = "v0.3.0", features = [ "net" ] }
+data-studio-agent = { git = "https://github.com/geek-fun/data-studio-agent.git", tag = "v0.3.2", features = [ "net" ] }
 
 # Archive extraction (JRE downloads)
 flate2 = "1.0"
@@ -107,6 +107,7 @@ portpicker = "0.1.1"
 
 [dev-dependencies]
 mockall = "0.15"
+tauri = { version = "2", features = [ "test" ] }
 tempfile = "3"
 wiremock = "0.6"
 

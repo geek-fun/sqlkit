@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { ServerConnection } from '@/store/connectionStore'
-import { onClickOutside } from '@vueuse/core'
+import { onClickOutside, useEventListener } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolveSessionDisplayTitle } from '@/common'
 import ChatPanel from '@/components/chat-panel.vue'
@@ -15,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { PaidGate } from '@/components/upgrade'
 import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
 import { useDataStudioChatAgent } from '@/composables/useDataStudioChatAgent'
-import { toast } from '@/composables/useNotifications'
+import { usePlatform } from '@/composables/usePlatform'
 import { useAppStore } from '@/store'
 import { DatabaseType, useConnectionStore } from '@/store/connectionStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -28,8 +28,16 @@ import SessionHistoryPanel from '@/views/data-studio/components/session-history-
 const { t } = useI18n()
 const connectionStore = useConnectionStore()
 const { connections } = storeToRefs(connectionStore)
+const entitlementStore = useEntitlementStore()
 const dataStudioStore = useDataStudioStore()
-const { attachedSources, activeSession, sidebarOpen } = storeToRefs(dataStudioStore)
+const { attachedSources, activeSession, sidebarOpen, canNavigateBack, canNavigateForward } = storeToRefs(dataStudioStore)
+const { isMac, altKey } = usePlatform()
+const backShortcut = computed(() => isMac.value
+  ? '⌘['
+  : `${altKey.value}←`)
+const forwardShortcut = computed(() => isMac.value
+  ? '⌘]'
+  : `${altKey.value}→`)
 
 const { getDatabaseIcon } = useDatabaseIcon()
 
@@ -90,7 +98,6 @@ const {
   sendMessage,
   handleConfirmation: rawHandleConfirmation,
   cancelSession,
-  clearChat,
   dismissError,
   activeSessionSources,
   lastSettings,
@@ -112,6 +119,31 @@ const sessionTitle = computed(() => activeSession.value
 const sidebarLabel = computed(() => t(sidebarOpen.value
   ? 'dataStudio.history.collapseSidebar'
   : 'dataStudio.history.expandSidebar'))
+const searchInputId = 'data-studio-conversation-search'
+const searchOpen = ref(false)
+const searchToggle = useTemplateRef<{ $el: HTMLButtonElement }>('searchToggle')
+const historyPanel = useTemplateRef<InstanceType<typeof SessionHistoryPanel>>('historyPanel')
+
+const toggleConversationSearch = () => {
+  if (!sidebarOpen.value) {
+    dataStudioStore.toggleSidebar()
+    searchOpen.value = true
+    void nextTick(() => historyPanel.value?.focusSearch())
+    return
+  }
+  searchOpen.value = !searchOpen.value
+  if (searchOpen.value)
+    void nextTick(() => historyPanel.value?.focusSearch())
+}
+
+const focusSearchToggle = () => {
+  void nextTick(() => searchToggle.value?.$el.focus())
+}
+
+watch(sidebarOpen, (open) => {
+  if (!open && searchOpen.value)
+    searchOpen.value = false
+})
 const permissionMenuOpen = ref(false)
 const showModifyModal = ref(false)
 const selectedSourceIdx = ref<number>(-1)
@@ -129,8 +161,6 @@ function resetAddSourceState() {
 }
 
 onClickOutside(addSourcePickerRef, resetAddSourceState)
-
-const hasMessages = computed(() => messages.value.length > 0)
 
 const emptyHint = computed(() =>
   activeSessionSources.value.length > 0
@@ -230,25 +260,61 @@ async function setAutoMode(auto: boolean) {
   await dataStudioStore.setSessionPermissionsMode(auto ? 'Auto' : 'Ask')
 }
 
-const switchSession = (sessionId: string) => {
-  dataStudioStore.setActiveSession(sessionId)
+const reloadIfIdle = (sessionId: string) => {
+  if (!sessionId)
+    return
   const session = dataStudioStore.sessions.find(item => item.id === sessionId)
   if (session && session.status !== 'running' && session.status !== 'waiting_confirmation')
     void dataStudioStore.reloadSessionMessages(sessionId)
 }
 
+const switchSession = (sessionId: string) => {
+  dataStudioStore.setActiveSession(sessionId)
+  reloadIfIdle(sessionId)
+}
+
 const startNewSession = () => dataStudioStore.setActiveSession('')
 
-const handleClearChat = async () => {
-  try {
-    await clearChat()
+const goBack = () => {
+  if (!canNavigateBack.value)
+    return
+  const targetId = dataStudioStore.navigateBack()
+  if (targetId !== undefined)
+    reloadIfIdle(targetId)
+}
+
+const goForward = () => {
+  if (!canNavigateForward.value)
+    return
+  const targetId = dataStudioStore.navigateForward()
+  if (targetId !== undefined)
+    reloadIfIdle(targetId)
+}
+
+const handleNavigationShortcut = (event: KeyboardEvent) => {
+  if (!entitlementStore.isLocalUltimate || event.defaultPrevented || event.isComposing)
+    return
+  if (document.querySelector('[role="dialog"], [role="alertdialog"]'))
+    return
+
+  const isBack = isMac.value
+    ? event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key === '['
+    : event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === 'ArrowLeft'
+  const isForward = isMac.value
+    ? event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key === ']'
+    : event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.key === 'ArrowRight'
+
+  if (isBack && canNavigateBack.value) {
+    event.preventDefault()
+    goBack()
   }
-  catch (error) {
-    toast.error(t('dataStudio.history.updateFailed'), {
-      description: String(error),
-    })
+  else if (isForward && canNavigateForward.value) {
+    event.preventDefault()
+    goForward()
   }
 }
+
+useEventListener(window, 'keydown', handleNavigationShortcut)
 
 watch(() => activeSession.value?.id, (id) => {
   showModifyModal.value = false
@@ -285,8 +351,6 @@ async function initDataStudio() {
   await initContextSettings()
 }
 
-const entitlementStore = useEntitlementStore()
-
 onMounted(async () => {
   if (entitlementStore.isLocalUltimate) {
     await initDataStudio()
@@ -317,74 +381,134 @@ function syncAllProviderModels() {
   <AppLayout
     disable-ai-button
     :ai-button-disabled-reason="t('aside.aiAssistantInDataStudio')"
-    workspace-header
+    :leading-track="entitlementStore.isLocalUltimate ? (sidebarOpen ? 'open' : 'collapsed') : undefined"
+    class="data-studio-layout"
+    :class="{ 'data-studio-layout--collapsed': !sidebarOpen }"
   >
-    <template #header>
-      <div v-if="entitlementStore.isLocalUltimate" class="ps-2 flex flex-1 gap-2 h-full min-w-0 items-center">
-        <TooltipProvider>
+    <template v-if="entitlementStore.isLocalUltimate" #leading>
+      <TooltipProvider disable-hoverable-content>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
+              :aria-label="sidebarLabel"
+              :aria-expanded="sidebarOpen"
+              aria-controls="data-studio-conversations"
+              @click="dataStudioStore.toggleSidebar()"
+            >
+              <span aria-hidden="true" class="h-4 w-4" :class="sidebarOpen ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{{ sidebarLabel }}</TooltipContent>
+        </Tooltip>
+        <div class="flex-1 h-full min-w-1" data-tauri-drag-region />
+        <div class="flex shrink-0 gap-0.5 items-center">
           <Tooltip>
             <TooltipTrigger as-child>
               <Button
+                ref="searchToggle"
+                type="button"
                 variant="ghost"
                 size="icon"
-                class="shrink-0 h-8 w-8"
-                :aria-label="sidebarLabel"
-                :aria-expanded="sidebarOpen"
-                aria-controls="data-studio-conversations"
-                @click="dataStudioStore.toggleSidebar()"
+                class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
+                :class="{ 'bg-accent text-foreground': searchOpen }"
+                :aria-label="t('dataStudio.history.search')"
+                :aria-expanded="searchOpen"
+                :aria-controls="searchOpen ? searchInputId : undefined"
+                @click="toggleConversationSearch"
               >
-                <span aria-hidden="true" class="h-4 w-4" :class="sidebarOpen ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'" />
+                <span aria-hidden="true" class="i-lucide-search h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{{ sidebarLabel }}</TooltipContent>
+            <TooltipContent>{{ t('dataStudio.history.search') }}</TooltipContent>
           </Tooltip>
-          <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
-          <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle">
-            {{ sessionTitle }}
-          </h1>
-          <div class="flex-1 h-full min-w-2" data-tauri-drag-region />
-          <Tooltip v-if="isLoading && !isArchived">
+          <Tooltip>
             <TooltipTrigger as-child>
-              <Button variant="ghost" size="icon" class="text-destructive-text shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.stop')" @click="cancelSession">
-                <span aria-hidden="true" class="i-carbon-stop-filled h-4 w-4" />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
+                :class="!canNavigateBack && 'opacity-40 cursor-not-allowed hover:bg-transparent hover:text-muted-foreground'"
+                :aria-label="t('dataStudio.history.back')"
+                :aria-disabled="!canNavigateBack || undefined"
+                @click="goBack"
+              >
+                <span aria-hidden="true" class="i-lucide-chevron-left h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
+            <TooltipContent>{{ t('dataStudio.history.back') }} ({{ backShortcut }})</TooltipContent>
           </Tooltip>
-          <Tooltip v-else-if="hasMessages && !isArchived">
+          <Tooltip>
             <TooltipTrigger as-child>
-              <Button variant="ghost" size="icon" class="shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.clearChat')" @click="handleClearChat">
-                <span aria-hidden="true" class="i-carbon-trash-can h-4 w-4" />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
+                :class="!canNavigateForward && 'opacity-40 cursor-not-allowed hover:bg-transparent hover:text-muted-foreground'"
+                :aria-label="t('dataStudio.history.forward')"
+                :aria-disabled="!canNavigateForward || undefined"
+                @click="goForward"
+              >
+                <span aria-hidden="true" class="i-lucide-chevron-right h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{{ t('dataStudio.agent.clearChat') }}</TooltipContent>
+            <TooltipContent>{{ t('dataStudio.history.forward') }} ({{ forwardShortcut }})</TooltipContent>
           </Tooltip>
-        </TooltipProvider>
-      </div>
-      <div v-else class="flex-1 h-full" data-tauri-drag-region />
+        </div>
+      </TooltipProvider>
+    </template>
+
+    <template v-if="entitlementStore.isLocalUltimate" #title>
+      <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
+      <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle" data-tauri-drag-region>
+        {{ sessionTitle }}
+      </h1>
+    </template>
+
+    <template v-if="entitlementStore.isLocalUltimate && isLoading && !isArchived" #actions>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button variant="ghost" size="icon" class="text-destructive-text shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.stop')" @click="cancelSession">
+              <span aria-hidden="true" class="i-carbon-stop-filled h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </template>
 
     <PaidGate feature="ai" class="h-full w-full">
-      <div class="bg-background flex h-full min-h-0">
+      <div class="data-studio-workspace bg-chrome h-full min-h-0">
         <aside
           id="data-studio-conversations"
-          class="bg-chrome shrink-0 overflow-hidden motion-safe:transition-[width]"
-          :class="sidebarOpen ? 'border-r w-[260px]' : 'w-0'"
+          class="bg-chrome min-w-0 overflow-hidden"
           :inert="!sidebarOpen"
           :aria-hidden="!sidebarOpen"
           :aria-label="t('dataStudio.history.sidebarLabel')"
         >
-          <div class="h-full w-[259px]">
+          <div class="conversation-history h-full w-[var(--conversation-sidebar-width)]">
             <SessionHistoryPanel
+              ref="historyPanel"
+              v-model:search-open="searchOpen"
+              :search-input-id="searchInputId"
               :active-session-id="dataStudioStore.activeSessionId"
               @select="switchSession"
               @delete="pendingDeleteId = $event"
               @new-session="startNewSession"
+              @focus-search-toggle="focusSearchToggle"
             />
           </div>
         </aside>
 
-        <div class="flex flex-1 flex-col min-w-0">
+        <section
+          class="conversation-pane bg-background flex flex-col min-h-0 min-w-0 overflow-hidden"
+        >
           <ArchivedSessionBanner
             v-if="activeSession?.archived_at != null"
             :session-id="activeSession.id"
@@ -582,7 +706,7 @@ function syncAllProviderModels() {
               </template>
             </ChatPanel>
           </div>
-        </div>
+        </section>
 
         <!-- Modals -->
         <DeleteSessionDialog v-model="pendingDeleteId" />
@@ -593,6 +717,59 @@ function syncAllProviderModels() {
 </template>
 
 <style scoped>
+.data-studio-layout {
+  --conversation-sidebar-width: 232px;
+  --workspace-sidebar-width: var(--conversation-sidebar-width);
+  --workspace-sidebar-motion: 320ms cubic-bezier(0.32, 0, 0.24, 1);
+  --app-leading-min-width: calc(max(8px, var(--app-traffic-light-clearance, 0px)) + 146px);
+  --app-leading-track: max(var(--workspace-sidebar-width), var(--app-leading-min-width));
+  --app-leading-motion: var(--workspace-sidebar-motion);
+}
+
+.data-studio-layout--collapsed {
+  --workspace-sidebar-width: 0px;
+  --workspace-sidebar-motion: 280ms cubic-bezier(0.32, 0, 0.24, 1);
+}
+
+.data-studio-workspace {
+  display: grid;
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  transition: grid-template-columns var(--workspace-sidebar-motion);
+}
+
+.conversation-history {
+  transition: opacity var(--workspace-sidebar-motion);
+}
+
+.conversation-pane {
+  border-left: 0.5px solid var(--workspace-divider);
+  border-bottom-left-radius: var(--radius);
+  transition: border-bottom-left-radius var(--workspace-sidebar-motion);
+}
+
+.data-studio-layout--collapsed .conversation-pane {
+  border-left-width: 0;
+  border-bottom-left-radius: 0;
+}
+
+@supports not (border-width: 0.5px) {
+  .conversation-pane {
+    border-left-width: 1px;
+  }
+}
+
+.data-studio-layout--collapsed .conversation-history {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .data-studio-layout,
+  .data-studio-layout--collapsed {
+    --workspace-sidebar-motion: 0ms;
+  }
+}
+
 .data-studio-conversation {
   flex: 1;
   min-height: 0;

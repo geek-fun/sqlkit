@@ -54,20 +54,25 @@ onMounted(() => {
          When bottomOpen is false, height is auto (just header).
          When bottomOpen is true, height is fixed and resize handle appears. -->
     <template v-if="bottomOpen">
-      <ResizeHandle
-        :model-value="clampedBottomHeight"
-        :label="t('common.resize.savedQueries')"
-        grow="up"
-        :min="MIN_HEIGHT"
-        :max="maxHeight"
-        :initial="280"
-        @update:model-value="updateHeight"
-      />
       <div
-        class="shrink-0 overflow-auto"
+        class="sidebar-split-bottom shrink-0 relative"
         :style="{ height: `${clampedBottomHeight}px` }"
       >
-        <slot name="bottom" />
+        <div class="h-2 inset-x-0 top-0 absolute z-20 -translate-y-1/2">
+          <ResizeHandle
+            :model-value="clampedBottomHeight"
+            :label="t('common.resize.savedQueries')"
+            grow="up"
+            :min="MIN_HEIGHT"
+            :max="maxHeight"
+            :initial="280"
+            class="h-full w-full"
+            @update:model-value="updateHeight"
+          />
+        </div>
+        <div class="h-full overflow-auto">
+          <slot name="bottom" />
+        </div>
       </div>
     </template>
     <template v-else>
@@ -77,3 +82,15 @@ onMounted(() => {
     </template>
   </div>
 </template>
+
+<style scoped>
+.sidebar-split-bottom {
+  border-top: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+@supports not (border-width: 0.5px) {
+  .sidebar-split-bottom {
+    border-top-width: 1px;
+  }
+}
+</style>

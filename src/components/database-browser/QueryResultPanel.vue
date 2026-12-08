@@ -344,22 +344,24 @@ const handleExport = (action: typeof exportActions[number]) => {
 
 <template>
   <div
-    class="query-result-panel border-t bg-background flex flex-col"
+    class="query-result-panel bg-background flex flex-col relative"
     :style="{ height: `${visiblePanelHeight}px` }"
   >
-    <!-- Resize handle -->
-    <ResizeHandle
-      v-if="resizable"
-      :model-value="visiblePanelHeight"
-      :label="t('common.resize.queryResults')"
-      grow="up"
-      :min="100"
-      :max="maxPanelHeight"
-      :initial="300"
-      @update:model-value="resizePanel"
-    />
+    <!-- Resize handle straddles the top divider so the seam stays a single hairline -->
+    <div v-if="resizable" class="h-2 inset-x-0 top-0 absolute z-20 -translate-y-1/2">
+      <ResizeHandle
+        :model-value="visiblePanelHeight"
+        :label="t('common.resize.queryResults')"
+        grow="up"
+        :min="100"
+        :max="maxPanelHeight"
+        :initial="300"
+        class="h-full w-full"
+        @update:model-value="resizePanel"
+      />
+    </div>
 
-    <div class="result-toolbar text-xs px-3 border-b bg-muted/20 flex shrink-0 gap-1 h-9 min-w-0 items-center">
+    <div class="result-toolbar text-xs px-3 bg-muted/20 flex shrink-0 gap-1 h-9 min-w-0 items-center">
       <Select
         v-if="resultSets.length > 1"
         v-model="selectedResult"
@@ -582,6 +584,21 @@ const handleExport = (action: typeof exportActions[number]) => {
 .query-result-panel {
   container-type: inline-size;
   container-name: query-result;
+  border-top: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+.result-toolbar {
+  border-bottom: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+@supports not (border-width: 0.5px) {
+  .query-result-panel {
+    border-top-width: 1px;
+  }
+
+  .result-toolbar {
+    border-bottom-width: 1px;
+  }
 }
 
 .result-export-menu {

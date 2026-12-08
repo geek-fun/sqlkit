@@ -2,7 +2,7 @@
 import type { ServerConnection } from '@/store'
 import type { SshProfile } from '@/store/sshProfileStore'
 import { invoke } from '@tauri-apps/api/core'
-import { Pencil, Trash2 } from 'lucide-vue-next'
+import { Pencil, Search, Trash2 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -37,8 +37,10 @@ function openProfileCreate() {
   sshProfileDialogRef.value?.show()
 }
 
-const searchQuery = ref('')
+const connectionSearch = ref('')
+const profileSearch = ref('')
 const viewMode = ref<'grid' | 'list'>('grid')
+const profileViewMode = ref<'grid' | 'list'>('grid')
 const isFormDialogOpen = ref(false)
 const editingConnection = ref<ServerConnection | null>(null)
 const deleteDialogOpen = ref(false)
@@ -101,16 +103,25 @@ async function confirmProfileDelete() {
 const connectingModal = ref<InstanceType<typeof ConnectingModal> | null>(null)
 
 const filteredConnections = computed(() => {
-  if (!searchQuery.value.trim()) {
-    return connectionStore.connections
-  }
-  const query = searchQuery.value.toLowerCase()
-  return connectionStore.connections.filter(
-    conn =>
-      conn.name.toLowerCase().includes(query)
-      || conn.host.toLowerCase().includes(query)
-      || conn.type.toLowerCase().includes(query),
-  )
+  const query = connectionSearch.value.trim().toLowerCase()
+  return query
+    ? connectionStore.connections.filter(connection =>
+        [connection.name, connection.host, connection.type].some(value =>
+          value.toLowerCase().includes(query),
+        ),
+      )
+    : connectionStore.connections
+})
+
+const filteredProfiles = computed(() => {
+  const query = profileSearch.value.trim().toLowerCase()
+  return query
+    ? sshProfileStore.profiles.filter(profile =>
+        [profile.name, `${profile.username}@${profile.host}:${profile.port}`].some(value =>
+          value.toLowerCase().includes(query),
+        ),
+      )
+    : sshProfileStore.profiles
 })
 
 const stats = computed(() => ({
@@ -338,27 +349,8 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
 
 <template>
   <AppLayout>
-    <div class="flex flex-col h-full relative">
+    <div class="connections-workspace flex flex-col h-full relative">
       <div class="p-6 pb-0 shrink-0 space-y-6">
-        <div class="flex items-center justify-between">
-          <div class="flex gap-3 items-center">
-            <h1 class="text-xl font-semibold">
-              {{ t('pages.connections.title') }}
-            </h1>
-          </div>
-          <div class="w-64 relative">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-muted-foreground h-4 w-4 left-3 top-1/2 absolute -translate-y-1/2">
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
-            <Input
-              v-model="searchQuery"
-              :placeholder="t('pages.connections.search')"
-              class="pl-9 bg-muted/50"
-            />
-          </div>
-        </div>
-
         <div class="gap-4 grid md:grid-cols-3">
           <Card class="p-4">
             <div class="flex items-center justify-between">
@@ -370,7 +362,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
                   {{ stats.total }}
                 </p>
               </div>
-              <div class="rounded-lg bg-primary/10 flex h-10 w-10 items-center justify-center">
+              <div class="connection-stat-icon rounded-lg bg-primary/10 flex h-10 w-10 items-center justify-center">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-primary-text h-5 w-5">
                   <ellipse cx="12" cy="5" rx="9" ry="3" />
                   <path d="M3 5v14a9 3 0 0 0 18 0V5" />
@@ -388,7 +380,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
                   {{ stats.sshProfiles }}
                 </p>
               </div>
-              <div class="rounded-lg bg-violet-100 flex h-10 w-10 items-center justify-center dark:bg-violet-900/30">
+              <div class="connection-stat-icon rounded-lg bg-violet-100 flex h-10 w-10 items-center justify-center dark:bg-violet-900/30">
                 <span class="i-carbon-key text-violet-600 h-5 w-5 dark:text-violet-400" />
               </div>
             </div>
@@ -403,7 +395,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
                   {{ stats.active }}
                 </p>
               </div>
-              <div class="rounded-lg bg-green-100 flex h-10 w-10 items-center justify-center dark:bg-green-900/30">
+              <div class="connection-stat-icon rounded-lg bg-green-100 flex h-10 w-10 items-center justify-center dark:bg-green-900/30">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-green-600 h-5 w-5 dark:text-green-400">
                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                 </svg>
@@ -438,16 +430,63 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
       </div>
 
       <div class="flex-1 min-h-0 overflow-y-auto">
-        <div class="mb-2 p-6 pb-3 flex items-center justify-between">
+        <div class="mb-2 p-6 pb-3 flex flex-wrap gap-x-4 gap-y-2 items-center justify-between">
           <h2 class="text-lg font-semibold">
             {{ t('connectionsPage.sshProfilesSection') }}
           </h2>
+          <div class="flex flex-wrap gap-2 max-w-full items-center">
+            <div class="max-w-full w-52 relative">
+              <Search class="text-muted-foreground h-4 w-4 pointer-events-none left-3 top-1/2 absolute -translate-y-1/2" aria-hidden="true" />
+              <Input
+                v-model="profileSearch"
+                type="search"
+                :placeholder="t('connectionsPage.searchSshProfiles')"
+                :aria-label="t('connectionsPage.searchSshProfiles')"
+                class="pl-9 bg-muted/50"
+              />
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              :aria-label="t('connectionsPage.gridView')"
+              :class="{ 'bg-accent': profileViewMode === 'grid' }"
+              @click="profileViewMode = 'grid'"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                <rect width="7" height="7" x="3" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="14" rx="1" />
+                <rect width="7" height="7" x="3" y="14" rx="1" />
+              </svg>
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              :aria-label="t('connectionsPage.listView')"
+              :class="{ 'bg-accent': profileViewMode === 'list' }"
+              @click="profileViewMode = 'list'"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                <line x1="8" x2="21" y1="6" y2="6" />
+                <line x1="8" x2="21" y1="12" y2="12" />
+                <line x1="8" x2="21" y1="18" y2="18" />
+                <line x1="3" x2="3.01" y1="6" y2="6" />
+                <line x1="3" x2="3.01" y1="12" y2="12" />
+                <line x1="3" x2="3.01" y1="18" y2="18" />
+              </svg>
+            </Button>
+          </div>
         </div>
+        <p v-if="profileSearch.trim() && !filteredProfiles.length" class="text-sm text-muted-foreground mx-6 mb-4" role="status">
+          {{ t('connectionsPage.noMatchingSshProfiles') }}
+        </p>
         <div
-          class="mx-6 mb-8 gap-4 grid lg:grid-cols-3 sm:grid-cols-2 xl:grid-cols-4"
+          class="mx-6 mb-8" :class="profileViewMode === 'grid'
+            ? 'grid gap-4 lg:grid-cols-3 sm:grid-cols-2 xl:grid-cols-4'
+            : 'flex flex-col gap-3'"
         >
           <div
-            v-for="profile in sshProfileStore.profiles"
+            v-for="profile in filteredProfiles"
             :key="profile.id"
             class="p-4 border rounded-lg cursor-pointer transition-colors hover:bg-accent/50"
             role="button"
@@ -469,7 +508,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
                 </span>
               </div>
             </div>
-            <div class="mt-2 flex gap-1.5 items-center">
+            <div class="mt-2 flex flex-wrap gap-1.5 items-center">
               <Badge variant="outline" class="text-xs shrink-0">
                 {{ t('connectionsPage.sshProfile') }}
               </Badge>
@@ -532,14 +571,25 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
           </div>
         </div>
 
-        <div class="mb-4 p-6 pt-0 flex items-center justify-between">
+        <div class="mb-4 p-6 pt-0 flex flex-wrap gap-x-4 gap-y-2 items-center justify-between">
           <h2 class="text-lg font-semibold">
             {{ t('pages.connections.saved') }}
           </h2>
-          <div class="flex gap-2 items-center">
+          <div class="flex flex-wrap gap-2 max-w-full items-center">
+            <div class="max-w-full w-52 relative">
+              <Search class="text-muted-foreground h-4 w-4 pointer-events-none left-3 top-1/2 absolute -translate-y-1/2" aria-hidden="true" />
+              <Input
+                v-model="connectionSearch"
+                type="search"
+                :placeholder="t('pages.connections.search')"
+                :aria-label="t('pages.connections.search')"
+                class="pl-9 bg-muted/50"
+              />
+            </div>
             <Button
               variant="ghost"
               size="icon"
+              :aria-label="t('connectionsPage.gridView')"
               :class="{ 'bg-accent': viewMode === 'grid' }"
               @click="viewMode = 'grid'"
             >
@@ -553,6 +603,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
             <Button
               variant="ghost"
               size="icon"
+              :aria-label="t('connectionsPage.listView')"
               :class="{ 'bg-accent': viewMode === 'list' }"
               @click="viewMode = 'list'"
             >
@@ -568,6 +619,9 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
           </div>
         </div>
 
+        <p v-if="connectionSearch.trim() && !filteredConnections.length" class="text-sm text-muted-foreground mx-6 mb-4" role="status">
+          {{ t('pages.connections.empty.message', { query: connectionSearch.trim() }) }}
+        </p>
         <div
           class="mx-6 pb-24" :class="viewMode === 'grid'
             ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
@@ -607,19 +661,6 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
               </div>
             </div>
           </Card>
-        </div>
-
-        <div v-if="filteredConnections.length === 0 && searchQuery" class="py-12 text-center">
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-muted-foreground mx-auto mb-4 h-12 w-12">
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.3-4.3" />
-          </svg>
-          <h3 class="text-lg font-semibold">
-            {{ t('pages.connections.empty.title') }}
-          </h3>
-          <p class="text-muted-foreground mt-1">
-            {{ t('pages.connections.empty.message', { query: searchQuery }) }}
-          </p>
         </div>
       </div>
 
@@ -663,3 +704,15 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
     <SshProfileDialog ref="sshProfileDialogRef" @save="sshProfileStore.fetch()" />
   </AppLayout>
 </template>
+
+<style scoped>
+.connections-workspace {
+  container: connections-workspace / inline-size;
+}
+
+@container connections-workspace (max-width: 560px) {
+  .connection-stat-icon {
+    display: none;
+  }
+}
+</style>

@@ -2,7 +2,6 @@
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ChatPanel from '@/components/chat-panel.vue'
-import { ResizeHandle } from '@/components/ui/resize-handle'
 // NOTE: without this import the <PaidGate> tag resolves to an unknown element
 import { PaidGate } from '@/components/upgrade'
 import { toast } from '@/composables/useNotifications'
@@ -12,16 +11,8 @@ import ArchivedSessionBanner from '@/views/data-studio/components/archived-sessi
 import DeleteSessionDialog from '@/views/data-studio/components/delete-session-dialog.vue'
 import SessionHistoryPanel from '@/views/data-studio/components/session-history-panel.vue'
 
-const emit = defineEmits<{
-  close: []
-}>()
-
 const { t } = useI18n()
 const dataStudioStore = useDataStudioStore()
-
-const MIN_WIDTH = 320
-const MAX_WIDTH = 600
-const DEFAULT_WIDTH = 420
 
 const {
   isLoading,
@@ -44,7 +35,6 @@ function handleConfirmation(msgId: string, event: { toolCallId: string, action: 
   rawHandleConfirmation(msgId, event.toolCallId, event.action)
 }
 
-const currentWidth = ref(DEFAULT_WIDTH)
 const historyPanelOpen = ref(false)
 const pendingDeleteId = ref<string>()
 
@@ -69,10 +59,6 @@ const handleClearChat = async () => {
   }
 }
 
-function handleClose() {
-  emit('close')
-}
-
 function onModelChange(modelId: string) {
   const sess = dataStudioStore.activeSidebarSession
   if (sess?.id) {
@@ -94,17 +80,33 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="ai-assistant-resizable" :style="{ width: `${currentWidth}px` }">
-    <ResizeHandle
-      v-model="currentWidth"
-      :label="t('common.resize.assistant')"
-      grow="left"
-      :min="MIN_WIDTH"
-      :max="MAX_WIDTH"
-      :initial="DEFAULT_WIDTH"
-      class="inset-y-0 left-0 absolute z-10"
-    />
-
+  <div class="ai-assistant-resizable">
+    <!-- Header actions render in the utility pane title bar -->
+    <Teleport to="#app-pane-header-actions" defer>
+      <button
+        class="header-icon-btn"
+        :title="t('dataStudio.history.newSession')"
+        @click="handleNewSession"
+      >
+        <span class="i-carbon-add h-3.5 w-3.5" />
+      </button>
+      <button
+        class="header-icon-btn"
+        :class="{ 'header-icon-btn--active': historyPanelOpen }"
+        :title="t('dataStudio.history.title')"
+        @click="historyPanelOpen = !historyPanelOpen"
+      >
+        <span class="i-carbon-time h-3.5 w-3.5" />
+      </button>
+      <button
+        v-if="messages.length && !isLoading && dataStudioStore.activeSidebarSession?.archived_at == null"
+        class="header-icon-btn"
+        :title="t('dataStudio.agent.clearChat')"
+        @click="handleClearChat"
+      >
+        <span class="i-carbon-trash-can h-3.5 w-3.5" />
+      </button>
+    </Teleport>
     <PaidGate feature="ai" compact class="h-full w-full">
       <!-- Session history slide-over -->
       <transition name="history-slide">
@@ -147,47 +149,7 @@ onMounted(async () => {
           @confirm-tool-call="handleConfirmation"
           @model-change="onModelChange"
           @dismiss-error="dismissError"
-        >
-          <template #header>
-            <div class="header-row">
-              <span class="header-title">
-                {{ $t('aside.aiAssistant') }}
-              </span>
-              <div class="header-actions">
-                <button
-                  class="header-icon-btn"
-                  :title="t('dataStudio.history.newSession')"
-                  @click="handleNewSession"
-                >
-                  <span class="i-carbon-add h-3.5 w-3.5" />
-                </button>
-                <button
-                  class="header-icon-btn"
-                  :class="{ 'header-icon-btn--active': historyPanelOpen }"
-                  :title="t('dataStudio.history.title')"
-                  @click="historyPanelOpen = !historyPanelOpen"
-                >
-                  <span class="i-carbon-time h-3.5 w-3.5" />
-                </button>
-                <button
-                  v-if="messages.length && !isLoading && dataStudioStore.activeSidebarSession?.archived_at == null"
-                  class="header-icon-btn"
-                  :title="t('dataStudio.agent.clearChat')"
-                  @click="handleClearChat"
-                >
-                  <span class="i-carbon-trash-can h-3.5 w-3.5" />
-                </button>
-                <button
-                  class="header-icon-btn header-icon-btn--close"
-                  :title="t('common.buttons.close')"
-                  @click="handleClose"
-                >
-                  <span class="i-carbon-close h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          </template>
-        </ChatPanel>
+        />
       </div>
       <DeleteSessionDialog v-model="pendingDeleteId" />
     </PaidGate>
@@ -199,7 +161,6 @@ onMounted(async () => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid hsl(var(--border));
   position: relative;
   background: hsl(var(--background));
 }
@@ -226,25 +187,6 @@ onMounted(async () => {
   opacity: 0;
 }
 
-.header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 12px 12px 16px;
-  border-bottom: 1px solid hsl(var(--border));
-}
-
-.header-title {
-  font-size: var(--font-size-title);
-  font-weight: 700;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
 .header-icon-btn {
   display: flex;
   align-items: center;
@@ -267,9 +209,5 @@ onMounted(async () => {
 .header-icon-btn--active {
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
-}
-
-.header-icon-btn--close {
-  margin-left: 4px;
 }
 </style>

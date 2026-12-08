@@ -77,7 +77,7 @@ const onEnter = (event: KeyboardEvent) => {
     <template v-else>
       <button
         type="button"
-        class="ps-2 text-left rounded-md flex flex-1 gap-1.5 h-8 min-w-0 items-center focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset--2"
+        class="ps-2 text-left rounded-md flex flex-1 gap-1.5 h-8 min-w-0 cursor-pointer items-center focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset--2"
         :aria-current="active ? 'true' : undefined"
         :title="title"
         @click="emit('select')"
