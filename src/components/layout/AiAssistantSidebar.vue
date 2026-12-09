@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import ChatPanel from '@/components/chat-panel.vue'
 // NOTE: without this import the <PaidGate> tag resolves to an unknown element
 import { PaidGate } from '@/components/upgrade'
@@ -12,6 +13,7 @@ import DeleteSessionDialog from '@/views/data-studio/components/delete-session-d
 import SessionHistoryPanel from '@/views/data-studio/components/session-history-panel.vue'
 
 const { t } = useI18n()
+const route = useRoute()
 const dataStudioStore = useDataStudioStore()
 
 const {
@@ -71,6 +73,10 @@ watch([
   () => dataStudioStore.activeSidebarSession?.model_id,
 ], () => {
   void initContextSettings(true)
+})
+
+watch(() => route.fullPath, () => {
+  historyPanelOpen.value = false
 })
 
 onMounted(async () => {

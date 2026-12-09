@@ -13,6 +13,7 @@ import {
   resolveAvatarExpiresSec,
 } from '@/common'
 import DeviceReplaceDialog from '@/components/DeviceReplaceDialog.vue'
+import AppLayout from '@/components/layout/AppLayout.vue'
 import AppNotifications from '@/components/ui/notification/AppNotifications.vue'
 import UpdateNotification from '@/components/UpdateNotification.vue'
 import UpgradeDialog from '@/components/upgrade/UpgradeDialog.vue'
@@ -128,11 +129,13 @@ watch(
 </script>
 
 <template>
-  <RouterView v-slot="{ Component }">
-    <KeepAlive include="QueriesPage">
-      <component :is="Component" />
-    </KeepAlive>
-  </RouterView>
+  <AppLayout>
+    <RouterView v-slot="{ Component }">
+      <KeepAlive include="QueriesPage">
+        <component :is="Component" />
+      </KeepAlive>
+    </RouterView>
+  </AppLayout>
   <AppNotifications />
   <UpdateNotification />
   <UpgradeDialog />

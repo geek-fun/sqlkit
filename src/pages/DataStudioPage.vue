@@ -6,7 +6,6 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolveSessionDisplayTitle } from '@/common'
 import ChatPanel from '@/components/chat-panel.vue'
-import AppLayout from '@/components/layout/AppLayout.vue'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 // NOTE: without this import the <PaidGate> tag resolves to an unknown element
@@ -378,14 +377,11 @@ function syncAllProviderModels() {
 </script>
 
 <template>
-  <AppLayout
-    disable-ai-button
-    :ai-button-disabled-reason="t('aside.aiAssistantInDataStudio')"
-    :leading-track="entitlementStore.isLocalUltimate ? (sidebarOpen ? 'open' : 'collapsed') : undefined"
-    class="data-studio-layout"
+  <div
+    class="data-studio-layout h-full w-full"
     :class="{ 'data-studio-layout--collapsed': !sidebarOpen }"
   >
-    <template v-if="entitlementStore.isLocalUltimate" #leading>
+    <Teleport v-if="entitlementStore.isLocalUltimate" to="#app-main-bar-leading" defer>
       <TooltipProvider disable-hoverable-content>
         <Tooltip>
           <TooltipTrigger as-child>
@@ -461,16 +457,16 @@ function syncAllProviderModels() {
           </Tooltip>
         </div>
       </TooltipProvider>
-    </template>
+    </Teleport>
 
-    <template v-if="entitlementStore.isLocalUltimate" #title>
+    <Teleport v-if="entitlementStore.isLocalUltimate" to="#app-main-bar-title" defer>
       <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
       <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle" data-tauri-drag-region>
         {{ sessionTitle }}
       </h1>
-    </template>
+    </Teleport>
 
-    <template v-if="entitlementStore.isLocalUltimate && isLoading && !isArchived" #actions>
+    <Teleport v-if="entitlementStore.isLocalUltimate && isLoading && !isArchived" to="#app-main-bar-actions" defer>
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger as-child>
@@ -481,7 +477,7 @@ function syncAllProviderModels() {
           <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
         </Tooltip>
       </TooltipProvider>
-    </template>
+    </Teleport>
 
     <PaidGate feature="ai" class="h-full w-full">
       <div class="data-studio-workspace bg-chrome h-full min-h-0">
@@ -713,24 +709,10 @@ function syncAllProviderModels() {
         <ModifySourceModal v-model:open="showModifyModal" :source-idx="selectedSourceIdx" />
       </div>
     </PaidGate>
-  </AppLayout>
+  </div>
 </template>
 
 <style scoped>
-.data-studio-layout {
-  --conversation-sidebar-width: 232px;
-  --workspace-sidebar-width: var(--conversation-sidebar-width);
-  --workspace-sidebar-motion: 320ms cubic-bezier(0.32, 0, 0.24, 1);
-  --app-leading-min-width: calc(max(8px, var(--app-traffic-light-clearance, 0px)) + 146px);
-  --app-leading-track: max(var(--workspace-sidebar-width), var(--app-leading-min-width));
-  --app-leading-motion: var(--workspace-sidebar-motion);
-}
-
-.data-studio-layout--collapsed {
-  --workspace-sidebar-width: 0px;
-  --workspace-sidebar-motion: 280ms cubic-bezier(0.32, 0, 0.24, 1);
-}
-
 .data-studio-workspace {
   display: grid;
   grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
@@ -764,9 +746,10 @@ function syncAllProviderModels() {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .data-studio-layout,
-  .data-studio-layout--collapsed {
-    --workspace-sidebar-motion: 0ms;
+  .data-studio-workspace,
+  .conversation-history,
+  .conversation-pane {
+    transition: none;
   }
 }
 
