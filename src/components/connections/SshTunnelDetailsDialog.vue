@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import SshHostTrust from './SshHostTrust.vue'
 
 const emit = defineEmits<{ save: [value: SSHTunnelConfig] }>()
 const { t } = useI18n()
@@ -139,6 +140,8 @@ defineExpose({ show })
             {{ t('components.serverForm.ssh.agentHelpText') }}
           </p>
         </template>
+
+        <SshHostTrust :host="draft.host" :port="draft.port" />
 
         <div class="flex flex-wrap gap-2 items-center">
           <Button variant="outline" type="button" size="sm" @click="loadConfigHosts">

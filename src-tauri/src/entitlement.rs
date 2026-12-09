@@ -344,6 +344,26 @@ pub fn ensure_local_ultimate_global(feature: &str) -> Result<(), String> {
     }
 }
 
+/// SSH tunnels require both a confirmed session in this run and an active
+/// local Ultimate plan so a stale persisted cache cannot silently authorize SSH.
+pub(crate) fn gate_ssh_tunnel_state(state: &EntitlementState) -> Result<(), String> {
+    if !state.session_confirmed() {
+        return Err(entitlement_required_error("SSH tunnel"));
+    }
+    ensure_local_ultimate(state, "SSH tunnel")
+}
+
+pub(crate) fn gate_ssh_tunnel() -> Result<(), String> {
+    use tauri::Manager;
+    match crate::APP_HANDLE
+        .get()
+        .and_then(|handle| handle.try_state::<EntitlementState>())
+    {
+        Some(state) => gate_ssh_tunnel_state(&state),
+        None => Err(entitlement_required_error("SSH tunnel")),
+    }
+}
+
 async fn fetch_subscriptions(token: &str) -> Result<SubscriptionCache, SubscriptionsError> {
     let url = format!("{}/api/v1/subscriptions", console::api_base_url());
     let response = console::client()
@@ -1060,5 +1080,29 @@ mod tests {
         let rotated = rotated.expect("a rotated session rides back");
         assert_eq!(rotated.access_token, rotated_token);
         assert_eq!(rotated.refresh_token, format!("{lease}-next"));
+    }
+
+    #[test]
+    fn ssh_tunnel_gate_requires_confirmed_session_and_active_plan() {
+        let dir = std::env::temp_dir().join(format!("sqlkit-ent-ssh-{}", uuid::Uuid::new_v4()));
+        let state = EntitlementState::load(Some(dir.join("cache.json")));
+
+        assert!(gate_ssh_tunnel_state(&state).is_err());
+
+        seed_cache(
+            &state,
+            Some("2999-01-01T00:00:00.000Z".to_string()),
+            None,
+            None,
+        );
+        assert!(state.local_entitled());
+        assert!(!state.session_confirmed());
+        let err = gate_ssh_tunnel_state(&state).expect_err("unconfirmed cache must not allow SSH");
+        assert!(err.contains(ENTITLEMENT_ERROR_TYPE));
+
+        state.confirm_session();
+        assert!(gate_ssh_tunnel_state(&state).is_ok());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

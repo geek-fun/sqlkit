@@ -11,10 +11,23 @@ pub async fn connect_server(
     let id = config.id.clone();
     let gate = state.cache.reconnect_gate(&id).await;
     let _guard = gate.lock().await;
-    let mut conn_config = config.to_connection_config()?;
+    let mut conn_config = config.to_routed_connection_config_or_direct()?;
+    let active_layers = conn_config.transport_layers.clone();
 
-    let (host, port) =
-        crate::commands::helpers::connection_host_port(&id, &conn_config, &state.tunnels).await?;
+    let pending = format!("connect-{}", uuid::Uuid::new_v4());
+    struct PendingTunnel<'a>(&'a crate::ssh::TunnelManager, &'a str);
+    impl Drop for PendingTunnel<'_> {
+        fn drop(&mut self) {
+            self.0.release(self.1);
+        }
+    }
+    let _pending_tunnel = PendingTunnel(&state.tunnels, &pending);
+    let ((host, port), used_ssh) = crate::commands::helpers::connection_host_port_or_direct(
+        &pending,
+        &conn_config,
+        &state.tunnels,
+    )
+    .await?;
     conn_config.host = host;
     conn_config.port = port;
 
@@ -43,7 +56,18 @@ pub async fn connect_server(
         .write()
         .await
         .insert(id.clone(), connection.clone());
-    state.configs.write().await.insert(id.clone(), config);
+    let mut session_config = config;
+    if used_ssh {
+        session_config.transport_layers = Some(active_layers);
+    } else {
+        session_config.transport_layers = None;
+        session_config.ssh_tunnel = None;
+    }
+    state
+        .configs
+        .write()
+        .await
+        .insert(id.clone(), session_config);
     if let Some(previous) = previous {
         let _ = tokio::time::timeout(
             std::time::Duration::from_secs(timeout_secs),
@@ -51,6 +75,7 @@ pub async fn connect_server(
         )
         .await;
     }
+    state.tunnels.transfer_owner(&pending, &id);
     state.cache.mark_validated(&id, &connection).await;
     if let Some(guardian) = crate::GUARDIAN.get() {
         guardian.mark_healthy(&id, None).await;
@@ -63,7 +88,7 @@ pub async fn connect_server(
 pub async fn disconnect_server(id: String, state: State<'_, AppState>) -> Result<(), String> {
     let gate = state.cache.reconnect_gate(&id).await;
     let _guard = gate.lock().await;
-    state.tunnels.stop_tunnel(&id).await;
+    state.tunnels.release(&id);
     if let Some(guardian) = crate::GUARDIAN.get() {
         guardian.forget(&id).await;
     }

@@ -818,6 +818,9 @@ async function handleTestConnection() {
       ssl_client_cert: formData.value.ssl.clientCertPath || null,
       ssl_client_key: formData.value.ssl.clientKeyPath || null,
       trust_server_certificate: formData.value.ssl.trustServerCertificate ?? null,
+      sshTunnel: testSshTunnelStripped.value
+        ? null
+        : (formData.value.sshTunnel ?? null),
       transport_layers: testSshTunnelStripped.value
         ? null
         : await buildTransportLayers(formData.value.sshTunnel),

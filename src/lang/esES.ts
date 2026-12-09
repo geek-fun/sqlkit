@@ -1,4 +1,15 @@
 export const esES = {
+  sshTrust: {
+    title: 'Clave de host SSH',
+    loading: 'Leyendo huella…',
+    firstUse: 'La huella se guarda en la primera conexión.',
+    clear: 'Borrar huella',
+    confirm: '¿Borrar la huella guardada de {host}:{port}? Verifica la clave nueva antes de reconectar.',
+    readFailed: 'No se pudo leer la huella.',
+    clearFailed: 'No se pudo borrar la huella.',
+    cancel: 'Cancelar',
+    clearing: 'Borrando…',
+  },
   aiPermissions: {
     ultimateOnly: 'La configuración de IA por conexión requiere Ultimate',
     accessLevel: 'Nivel de acceso',
@@ -1485,7 +1496,7 @@ export const esES = {
         addProfilePlaceholder: 'Agregar perfil…',
         searchProfilePlaceholder: 'Buscar perfiles…',
         testChain: 'Probar conectividad del túnel',
-        testFirstHop: 'Probar el primer salto (los saltos posteriores no se prueban)',
+        testSshRoute: 'Probar ruta SSH',
         testDisabledHint: 'Faltan campos obligatorios o la configuración no es válida',
         testReturnedNotConnected: 'La conexión devolvió no conectado',
         jreBroken: 'El JRE falta o está dañado',

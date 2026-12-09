@@ -1,4 +1,15 @@
 export const enUS = {
+  sshTrust: {
+    title: 'SSH host key',
+    loading: 'Reading fingerprint…',
+    firstUse: 'The fingerprint is saved on first connection.',
+    clear: 'Clear fingerprint',
+    confirm: 'Clear the saved fingerprint for {host}:{port}? Verify the new key before reconnecting.',
+    readFailed: 'Could not read the fingerprint.',
+    clearFailed: 'Could not clear the fingerprint.',
+    cancel: 'Cancel',
+    clearing: 'Clearing…',
+  },
   aiPermissions: {
     ultimateOnly: 'Per-connection AI settings require Ultimate',
     accessLevel: 'Access level',
@@ -1485,7 +1496,7 @@ export const enUS = {
         addProfilePlaceholder: 'Add profile…',
         searchProfilePlaceholder: 'Search profiles…',
         testChain: 'Test tunnel connectivity',
-        testFirstHop: 'Test first hop (later hops are not exercised)',
+        testSshRoute: 'Test SSH route',
         testDisabledHint: 'Required fields are missing or the config is invalid',
         testReturnedNotConnected: 'Connection returned not connected',
         jreBroken: 'JRE is missing or broken',

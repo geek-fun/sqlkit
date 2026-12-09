@@ -1481,15 +1481,27 @@ source = "git+https://github.com/geek-fun/data-studio-agent.git?tag=v0.3.2#27ac7
 dependencies = [
  "async-openai",
  "async-trait",
+ "base64 0.23.1",
+ "fast-socks5",
  "futures",
+ "http",
+ "httparse",
+ "hyper-util",
+ "log",
+ "percent-encoding",
  "rand 0.8.8",
  "reqwest 0.12.28",
  "rusqlite",
+ "russh",
  "serde",
  "serde_json",
+ "system-configuration 0.8.0",
+ "tempfile",
  "tiktoken-rs",
  "tokio",
+ "url",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -3040,7 +3052,7 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "socket2 0.6.5",
- "system-configuration",
+ "system-configuration 0.7.0",
  "tokio",
  "tower-service",
  "tracing",
@@ -6506,22 +6518,16 @@ dependencies = [
  "chrono",
  "data-studio-agent",
  "deadpool-postgres",
- "fast-socks5",
  "flate2",
  "futures",
  "hex",
  "hmac 0.13.0",
- "http",
- "hyper-util",
  "log",
  "mockall",
  "mysql_async",
- "pageant",
- "percent-encoding",
  "portpicker",
  "reqwest 0.13.5",
  "rusqlite",
- "russh",
  "rust_decimal",
  "rust_xlsxwriter",
  "rustls",
@@ -6531,7 +6537,6 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "sqlparser",
- "system-configuration",
  "tar",
  "tauri",
  "tauri-build",
@@ -6804,6 +6809,17 @@ checksum = "a13f3d0daba03132c0aa9767f98351b3488edc2c100cda2d2ec2b04f3d8d3c8b"
 dependencies = [
  "bitflags 2.13.2",
  "core-foundation 0.9.4",
+ "system-configuration-sys",
+]
+
+[[package]]
+name = "system-configuration"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "501336eb7ba9e417300a6a0fa985721065467aa83a6dcf0422a8e43e4c0328fa"
+dependencies = [
+ "bitflags 2.13.2",
+ "core-foundation 0.10.1",
  "system-configuration-sys",
 ]
 
