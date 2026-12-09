@@ -63,7 +63,11 @@ const onEnter = (event: KeyboardEvent) => {
 </script>
 
 <template>
-  <li class="group rounded-md flex min-h-8 min-w-0 transition-colors duration-150 items-center hover:bg-accent motion-reduce:transition-none" :class="{ 'bg-accent': active }">
+  <li
+    class="session-list-row group rounded-lg flex min-h-8 min-w-0 transition-colors duration-150 items-center relative z-10 motion-reduce:transition-none"
+    :class="{ 'session-list-row--active': active }"
+    :data-session-active="active ? 'true' : undefined"
+  >
     <Input
       v-if="renaming"
       ref="editingElement"
@@ -77,14 +81,23 @@ const onEnter = (event: KeyboardEvent) => {
     <template v-else>
       <button
         type="button"
-        class="ui-pressable ps-2 text-left rounded-md flex flex-1 gap-1.5 h-8 min-w-0 cursor-pointer items-center focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset--2"
+        class="ui-pressable ps-2 text-left rounded-lg flex flex-1 gap-1.5 h-8 min-w-0 cursor-pointer items-center focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset--2"
         :aria-current="active ? 'true' : undefined"
         :title="title"
         @click="emit('select')"
       >
         <span v-if="session.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3 w-3" />
-        <span class="text-body flex-1 min-w-0 truncate" :class="{ 'font-medium': active }">{{ title }}</span>
-        <time class="text-caption text-muted-foreground shrink-0 tabular-nums" :title="timeTooltip">{{ time }}</time>
+        <span
+          class="text-body flex-1 min-w-0 truncate transition-colors duration-150 motion-reduce:transition-none"
+          :class="active
+            ? 'text-foreground font-medium'
+            : 'text-foreground/72 group-hover:text-foreground'"
+        >{{ title }}</span>
+        <time
+          class="text-caption shrink-0 tabular-nums"
+          :class="active ? 'text-foreground/65' : 'text-muted-foreground'"
+          :title="timeTooltip"
+        >{{ time }}</time>
       </button>
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
@@ -125,3 +138,17 @@ const onEnter = (event: KeyboardEvent) => {
     </template>
   </li>
 </template>
+
+<style scoped>
+.session-list-row:hover {
+  background-color: var(--list-hover-bg);
+}
+
+.session-list-row--active {
+  background-color: var(--list-active-bg);
+}
+
+.session-list-row--active:hover {
+  background-color: var(--list-active-hover-bg);
+}
+</style>

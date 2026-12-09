@@ -17,7 +17,7 @@ const delegatedProps = computed(() => {
   <SelectTrigger
     v-bind="delegatedProps"
     :class="cn(
-      'group ui-pressable flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1.5 text-sm transition-[border-color,background-color,color,box-shadow] duration-150 motion-reduce:transition-none placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 [&>span]:flex-1 [&>span]:min-w-0 [&>span]:overflow-hidden cursor-pointer',
+      'group ui-pressable flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1.5 text-sm transition-[border-color,background-color,color,box-shadow] duration-150 motion-reduce:transition-none placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-inset focus:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 [&>span]:flex-1 [&>span]:min-w-0 [&>span]:overflow-hidden cursor-pointer',
       props.class,
     )"
   >
