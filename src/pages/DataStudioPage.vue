@@ -1217,17 +1217,12 @@ function syncAllProviderModels() {
 }
 
 .title-swap-enter-active {
-  transition:
-    opacity 130ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 130ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 130ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .title-swap-leave-active {
   transition: opacity 85ms ease-out;
 }
-.title-swap-enter-from {
-  opacity: 0;
-  transform: translateY(2px);
-}
+.title-swap-enter-from,
 .title-swap-leave-to {
   opacity: 0;
 }

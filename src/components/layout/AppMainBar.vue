@@ -215,20 +215,14 @@ defineProps<{
 }
 
 .bar-title-enter-active {
-  transition:
-    opacity 130ms var(--motion-ease-out),
-    transform 130ms var(--motion-ease-out);
+  transition: opacity 130ms var(--motion-ease-out);
 }
 
 .bar-title-leave-active {
   transition: opacity 85ms ease-in;
 }
 
-.bar-title-enter-from {
-  opacity: 0;
-  transform: translateY(2px);
-}
-
+.bar-title-enter-from,
 .bar-title-leave-to {
   opacity: 0;
 }
@@ -238,10 +232,6 @@ defineProps<{
   .bar-title-leave-active,
   .app-main-bar-leading {
     transition: none;
-  }
-
-  .bar-title-enter-from {
-    transform: none;
   }
 }
 </style>
