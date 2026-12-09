@@ -4,6 +4,7 @@ import { computed, nextTick, onActivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DbTypeIcon } from '@/components/database-browser'
 import { Button } from '@/components/ui/button'
+import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
 import { ConnectionStatus, useConnectionStore } from '@/store'
 
 const props = withDefaults(defineProps<{
@@ -49,6 +50,20 @@ const connections = computed(() => props.ids.flatMap((id) => {
 }))
 const isFirstActive = computed(() => props.ids[0] !== undefined && props.activeId === props.ids[0])
 
+const {
+  visible: tabIndicatorVisible,
+  isMoving: tabIndicatorMoving,
+  indicatorStyle: tabIndicatorStyle,
+  sync: syncTabIndicator,
+} = useLiquidIndicator({
+  containerRef: tabList,
+  getActiveElement: () => tabList.value?.querySelector<HTMLElement>('.workspace-tab--active') ?? null,
+  watchSources: [
+    () => props.activeId,
+    () => props.ids.join(','),
+  ],
+})
+
 const tabId = (id: string) => `connection-workspace-${id}`
 const activeButton = () => tabList.value?.querySelector<HTMLButtonElement>('[aria-selected="true"]')
 
@@ -79,6 +94,7 @@ const updateOverflow = () => {
   hasOverflow.value = tabList.value.scrollWidth > rail.value.clientWidth
   revealActive()
   measure()
+  syncTabIndicator({ immediate: !tabIndicatorMoving.value })
 }
 
 useResizeObserver([rail, viewport, tabList], updateOverflow)
@@ -178,17 +194,18 @@ defineExpose({ focusActive })
         ref="tabList"
         role="tablist"
         :aria-label="t('pages.queries.workspace.tabs')"
-        class="flex h-full w-max items-center"
+        class="flex h-full w-max items-center relative"
+        :class="{ 'workspace-tabs--gliding': tabIndicatorMoving }"
       >
         <div
           v-for="({ id, connection, connected, statusLabel }, index) in connections"
           :key="id"
           role="presentation"
-          class="group workspace-tab rounded-t-lg flex shrink-0 transition-[background-color,color,border-radius] duration-150 ease-out items-center self-end motion-reduce:transition-none"
+          class="group workspace-tab rounded-t-lg flex shrink-0 items-center self-end relative z-10"
           :class="{
             'workspace-tab--active text-foreground pb-1 bg-chrome h-9': activeId === id,
             'workspace-tab--lead': activeId === id && index === 0,
-            'workspace-tab--inactive text-muted-foreground hover:bg-accent hover:text-foreground': activeId !== id,
+            'workspace-tab--inactive text-muted-foreground transition-[background-color,color] duration-150 ease-out hover:bg-accent hover:text-foreground motion-reduce:transition-none': activeId !== id,
           }"
         >
           <button
@@ -222,6 +239,13 @@ defineExpose({ focusActive })
             <span class="i-lucide-x h-3.5 w-3.5" />
           </Button>
         </div>
+        <span
+          v-show="tabIndicatorMoving && tabIndicatorVisible"
+          aria-hidden="true"
+          class="workspace-liquid-tab pointer-events-none left-0 top-0 absolute z-0"
+          :class="{ 'workspace-liquid-tab--lead': isFirstActive }"
+          :style="tabIndicatorStyle"
+        />
       </div>
     </div>
     <div v-if="hasOverflow" class="workspace-scroll-controls pl-1.5 flex shrink-0 items-center">
@@ -256,6 +280,29 @@ defineExpose({ focusActive })
   border-top: 0.5px solid var(--workspace-divider);
   border-left: 0.5px solid var(--workspace-divider);
   border-right: 0.5px solid var(--workspace-divider);
+}
+
+.workspace-tabs--gliding .workspace-tab--active {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.workspace-liquid-tab {
+  box-sizing: border-box;
+  border-top: 0.5px solid var(--workspace-divider);
+  border-left: 0.5px solid var(--workspace-divider);
+  border-right: 0.5px solid var(--workspace-divider);
+  border-top-left-radius: var(--radius);
+  border-top-right-radius: var(--radius);
+  background-color: hsl(var(--chrome));
+  box-shadow: var(--liquid-sheen);
+  transform-origin: center center;
+  will-change: transform, width, height;
+}
+
+.workspace-liquid-tab--lead {
+  border-left-width: 0;
+  border-top-left-radius: 0;
 }
 
 /* Stops one hairline above the bottom so hover fills flush down to the title
@@ -334,7 +381,8 @@ defineExpose({ focusActive })
     --workspace-tab-inset: 1px;
   }
 
-  .workspace-tab--active {
+  .workspace-tab--active,
+  .workspace-liquid-tab {
     border-top-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
@@ -344,7 +392,8 @@ defineExpose({ focusActive })
     border-left-width: 1px;
   }
 
-  .workspace-tab--lead {
+  .workspace-tab--lead,
+  .workspace-liquid-tab--lead {
     border-left-width: 0;
   }
 
@@ -366,13 +415,13 @@ defineExpose({ focusActive })
   max-width: min(13rem, max(0px, calc(100cqw - var(--workspace-scroll-controls-width))));
 }
 
-.workspace-tab:first-child {
+.workspace-tab:first-of-type {
   width: var(--workspace-lead-tab-width);
   max-width: var(--workspace-lead-tab-width);
   max-width: min(var(--workspace-lead-tab-width), max(0px, calc(100cqw - var(--workspace-scroll-controls-width))));
 }
 
-.workspace-tab:only-child {
+.workspace-tab:only-of-type {
   max-width: var(--workspace-lead-tab-width);
   max-width: min(var(--workspace-lead-tab-width), 100cqw);
 }

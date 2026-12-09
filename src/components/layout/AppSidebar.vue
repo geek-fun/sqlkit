@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import UserMenu from '@/components/layout/UserMenu.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ProBadge } from '@/components/upgrade'
+import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
 import { useEntitlementStore } from '@/store/entitlementStore'
 
 const props = defineProps<{
@@ -53,23 +54,47 @@ const menuItems = [
 
 const isActive = (path: string) => route.path === path
 const { t } = useI18n()
+
+const railRef = ref<HTMLElement | null>(null)
+const navRef = ref<HTMLElement | null>(null)
+const {
+  visible: navIndicatorVisible,
+  isMoving: navIndicatorMoving,
+  indicatorStyle: navIndicatorStyle,
+} = useLiquidIndicator({
+  containerRef: railRef,
+  scrollRef: navRef,
+  getActiveElement: () => railRef.value?.querySelector<HTMLElement>('button[aria-current="page"]') ?? null,
+  watchSources: [
+    () => route.path,
+  ],
+})
 </script>
 
 <template>
   <aside
-    class="app-rail bg-chrome flex flex-shrink-0 flex-col h-full w-[var(--app-nav-rail-width)]"
+    ref="railRef"
+    class="app-rail bg-chrome flex flex-shrink-0 flex-col h-full w-[var(--app-nav-rail-width)] relative"
     :class="{ 'app-rail--seamless': props.hideDivider }"
   >
+    <span
+      v-show="navIndicatorVisible"
+      aria-hidden="true"
+      class="nav-liquid-pill border border-border rounded-md bg-secondary pointer-events-none shadow-sm left-0 top-0 absolute z-0"
+      :class="{ 'nav-liquid-pill--moving': navIndicatorMoving }"
+      :style="navIndicatorStyle"
+    />
+
     <!-- Top clearance for macOS traffic lights (0px on other platforms / fullscreen) -->
     <div class="shrink-0 h-[var(--app-rail-top-inset,0px)]" data-tauri-drag-region aria-hidden="true" />
 
     <!-- User identity (was the logo; the app mark moved to the title bar) -->
-    <div class="flex h-12 items-center justify-center">
+    <div class="flex h-12 items-center justify-center relative z-10">
       <UserMenu />
     </div>
 
     <!-- Navigation -->
-    <nav class="px-1.5 py-3 flex-1 overflow-y-auto space-y-1.5">
+    <nav ref="navRef" class="px-1.5 py-3 flex-1 relative z-10 overflow-y-auto space-y-1.5">
       <TooltipProvider disable-hoverable-content>
         <RouterLink
           v-for="item in menuItems"
@@ -83,10 +108,12 @@ const { t } = useI18n()
               <button
                 class="ui-pressable mx-auto border rounded-md flex h-9 w-9 cursor-pointer transition-[background-color,color,border-color,box-shadow] duration-150 items-center justify-center relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none" :class="[
                   item.id === 'github'
-                    ? 'border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground'
+                    ? 'border-transparent text-muted-foreground hover:bg-secondary/75 hover:text-foreground'
                     : isActive(item.path)
-                      ? 'bg-secondary text-primary-text border-border shadow-sm'
-                      : 'border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground',
+                      ? navIndicatorVisible
+                        ? 'border-transparent bg-transparent text-primary-text'
+                        : 'bg-secondary text-primary-text border-border shadow-sm'
+                      : 'border-transparent text-muted-foreground hover:bg-secondary/75 hover:text-foreground',
                 ]"
                 :aria-label="item.label"
                 :aria-current="item.id !== 'github' && isActive(item.path) ? 'page' : undefined"
@@ -200,7 +227,7 @@ const { t } = useI18n()
     </nav>
 
     <!-- Bottom actions -->
-    <div class="px-2 py-3 space-y-2">
+    <div class="px-2 py-3 relative z-10 space-y-2">
       <TooltipProvider>
         <RouterLink to="/settings" custom #="{ navigate }">
           <Tooltip>
@@ -208,8 +235,10 @@ const { t } = useI18n()
               <button
                 class="ui-pressable mx-auto border rounded-md flex h-9 w-9 cursor-pointer transition-[background-color,color,border-color,box-shadow] duration-150 items-center justify-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none" :class="[
                   isActive('/settings')
-                    ? 'bg-secondary text-primary-text border-border shadow-sm'
-                    : 'border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground',
+                    ? navIndicatorVisible
+                      ? 'border-transparent bg-transparent text-primary-text'
+                      : 'bg-secondary text-primary-text border-border shadow-sm'
+                    : 'border-transparent text-muted-foreground hover:bg-secondary/75 hover:text-foreground',
                 ]"
                 :aria-label="t('common.settings')"
                 :aria-current="isActive('/settings') ? 'page' : undefined"
@@ -259,8 +288,19 @@ const { t } = useI18n()
   }
 }
 
+.nav-liquid-pill {
+  transform-origin: center center;
+  transition: box-shadow 180ms ease-out;
+}
+
+.nav-liquid-pill--moving {
+  will-change: transform, width, height;
+  box-shadow: var(--liquid-sheen);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .app-rail {
+  .app-rail,
+  .nav-liquid-pill {
     transition: none;
   }
 }

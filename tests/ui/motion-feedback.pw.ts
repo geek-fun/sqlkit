@@ -52,6 +52,7 @@ test.beforeEach(async ({ page, tauri }) => {
   tauri.handle('load_confirmation_rules', () => [])
   tauri.handle('list_query_history', () => [])
   tauri.handle('get_agent_context_usage', () => null)
+  tauri.handle('plugin:app|version', () => '1.0.0')
 })
 
 test('shows pointer-down pressed feedback without geometry shift and preserves persistent shell across routes', async ({ page }) => {
@@ -142,4 +143,93 @@ test('honors prefers-reduced-motion across pressable scrims and route transition
   await expect(page).toHaveURL('/history')
   const runningAnimations = await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length)
   expect(runningAnimations).toBe(0)
+  await expect(page.locator('.nav-liquid-pill')).not.toHaveClass(/nav-liquid-pill--moving/)
+  const [pillBox, historyBox] = await Promise.all([
+    page.locator('.nav-liquid-pill').boundingBox(),
+    historyNavButton.boundingBox(),
+  ])
+  expect(Math.abs(pillBox!.y - historyBox!.y)).toBeLessThan(1)
+})
+
+test('glides nav rail and tab indicators smoothly with jelly spring physics', async ({ page }) => {
+  await page.goto('/connections')
+  const pill = page.locator('.nav-liquid-pill')
+  const connectionsBtn = page.locator('aside nav').getByRole('button', { name: 'Connections', exact: true })
+  const historyBtn = page.locator('aside nav').getByRole('button', { name: 'History', exact: true })
+
+  await expect(pill).toBeVisible()
+  const startPillBox = (await pill.boundingBox())!
+  const connectionsBox = (await connectionsBtn.boundingBox())!
+  const historyBox = (await historyBtn.boundingBox())!
+  expect(Math.abs(startPillBox.y - connectionsBox.y)).toBeLessThan(1)
+
+  // Sample pill positions over animation frames while switching Connections -> History
+  const samplePromise = page.evaluate(({ startY, endY }) => {
+    return new Promise<{ sawIntermediate: boolean, maxHeight: number }>((resolve) => {
+      const el = document.querySelector<HTMLElement>('.nav-liquid-pill')!
+      let sawIntermediate = false
+      let maxHeight = 0
+      const start = performance.now()
+      const step = () => {
+        const rect = el.getBoundingClientRect()
+        maxHeight = Math.max(maxHeight, rect.height)
+        if (rect.top > startY + 8 && rect.top < endY - 8)
+          sawIntermediate = true
+        if (performance.now() - start > 500 || (sawIntermediate && !el.classList.contains('nav-liquid-pill--moving'))) {
+          resolve({ sawIntermediate, maxHeight })
+          return
+        }
+        requestAnimationFrame(step)
+      }
+      requestAnimationFrame(step)
+    })
+  }, { startY: connectionsBox.y, endY: historyBox.y })
+
+  await historyBtn.click()
+  const navSample = await samplePromise
+  expect(navSample.sawIntermediate).toBe(true)
+  expect(navSample.maxHeight).toBeGreaterThan(connectionsBox.height + 2)
+
+  // Settles squarely on History button
+  await expect(pill).not.toHaveClass(/nav-liquid-pill--moving/)
+  const endPillBox = (await pill.boundingBox())!
+  expect(Math.abs(endPillBox.y - historyBox.y)).toBeLessThan(1)
+  expect(Math.abs(endPillBox.height - historyBox.height)).toBeLessThan(1)
+
+  // Settings segmented TabsList glides horizontally between General -> Query
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(page).toHaveURL('/settings')
+  const tabPill = page.locator('.tabs-liquid-pill').first()
+  const generalTab = page.getByRole('tab', { name: 'General', exact: true })
+  const queryTab = page.getByRole('tab', { name: 'Query', exact: true })
+  await expect(tabPill).toBeVisible()
+  const generalBox = (await generalTab.boundingBox())!
+  const queryBox = (await queryTab.boundingBox())!
+
+  const tabSamplePromise = page.evaluate(({ startX, endX }) => {
+    return new Promise<{ sawIntermediate: boolean }>((resolve) => {
+      const el = document.querySelector<HTMLElement>('.tabs-liquid-pill')!
+      let sawIntermediate = false
+      const start = performance.now()
+      const step = () => {
+        const rect = el.getBoundingClientRect()
+        if (rect.left > startX + 8 && rect.left < endX - 8)
+          sawIntermediate = true
+        if (performance.now() - start > 500 || (sawIntermediate && !el.classList.contains('tabs-liquid-pill--moving'))) {
+          resolve({ sawIntermediate })
+          return
+        }
+        requestAnimationFrame(step)
+      }
+      requestAnimationFrame(step)
+    })
+  }, { startX: generalBox.x, endX: queryBox.x })
+
+  await queryTab.click()
+  const tabSample = await tabSamplePromise
+  expect(tabSample.sawIntermediate).toBe(true)
+  await expect(tabPill).not.toHaveClass(/tabs-liquid-pill--moving/)
+  const settledTabPill = (await tabPill.boundingBox())!
+  expect(Math.abs(settledTabPill.x - queryBox.x)).toBeLessThan(1)
+  expect(Math.abs(settledTabPill.width - queryBox.width)).toBeLessThan(1)
 })

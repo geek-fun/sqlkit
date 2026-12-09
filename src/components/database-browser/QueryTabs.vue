@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
 
 type Props = {
   tabs: QueryTab[]
@@ -91,18 +92,42 @@ function handleNewTab() {
 }
 
 const isActiveTab = (tabId: string) => props.activeTabId === tabId
+
+const tabsStripRef = ref<HTMLElement | null>(null)
+const {
+  visible: tabIndicatorVisible,
+  isMoving: tabIndicatorMoving,
+  indicatorStyle: tabIndicatorStyle,
+} = useLiquidIndicator({
+  containerRef: tabsStripRef,
+  getActiveElement: () => tabsStripRef.value?.querySelector<HTMLElement>('.tab-item--active') ?? null,
+  watchSources: [
+    () => props.activeTabId,
+    () => props.tabs.map(t => t.id).join(','),
+  ],
+})
 </script>
 
 <template>
   <div class="query-tabs bg-chrome flex shrink-0 items-stretch">
     <!-- Tabs -->
-    <div class="flex flex-1 min-w-0 items-stretch overflow-x-auto">
+    <div
+      ref="tabsStripRef"
+      class="flex flex-1 min-w-0 items-stretch relative overflow-x-auto"
+      :class="{ 'query-tabs-strip--gliding': tabIndicatorMoving }"
+    >
+      <span
+        v-show="tabIndicatorMoving && tabIndicatorVisible"
+        aria-hidden="true"
+        class="query-liquid-tab bg-background pointer-events-none left-0 top-0 absolute z-0"
+        :style="tabIndicatorStyle"
+      />
       <div
         v-for="tab in tabs"
         :key="tab.id"
-        class="tab-item ui-pressable group text-body px-3 flex shrink-0 gap-1 cursor-pointer select-none items-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+        class="tab-item ui-pressable group text-body px-3 flex shrink-0 gap-1 cursor-pointer select-none items-center relative z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
         :class="{
-          'bg-background text-foreground font-medium': isActiveTab(tab.id),
+          'tab-item--active bg-background text-foreground font-medium': isActiveTab(tab.id),
           'bg-muted/30 text-muted-foreground transition-colors duration-150 hover:bg-background/50 hover:text-foreground motion-reduce:transition-none': !isActiveTab(tab.id),
           'opacity-60': isOrphanTab(tab),
         }"
@@ -270,6 +295,16 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
   min-width: 0;
   max-width: 200px;
   border-right: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+.query-tabs-strip--gliding .tab-item--active {
+  background-color: transparent;
+}
+
+.query-liquid-tab {
+  box-shadow: var(--liquid-sheen);
+  transform-origin: center center;
+  will-change: transform, width, height;
 }
 
 @supports not (border-width: 0.5px) {
