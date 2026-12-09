@@ -205,7 +205,7 @@ defineExpose({ focusActive })
           :class="{
             'workspace-tab--active text-foreground pb-1 bg-chrome h-9': activeId === id,
             'workspace-tab--lead': activeId === id && index === 0,
-            'workspace-tab--inactive text-muted-foreground transition-[background-color,color] duration-150 ease-out hover:bg-accent hover:text-foreground motion-reduce:transition-none': activeId !== id,
+            'workspace-tab--inactive text-muted-foreground transition-[background-color,color] duration-150 ease-out hover:bg-foreground/[0.055] hover:text-foreground motion-reduce:transition-none': activeId !== id,
           }"
         >
           <button

@@ -80,7 +80,7 @@ const {
     <span
       v-show="navIndicatorVisible"
       aria-hidden="true"
-      class="nav-liquid-pill border border-border rounded-md bg-background pointer-events-none shadow-sm left-0 top-0 absolute z-0 dark:bg-accent"
+      class="nav-liquid-pill border border-border rounded-md bg-background pointer-events-none shadow-sm left-0 top-0 absolute z-0 dark:bg-[hsl(var(--selection))]"
       :class="{ 'nav-liquid-pill--moving': navIndicatorMoving }"
       :style="navIndicatorStyle"
     />
@@ -112,7 +112,7 @@ const {
                     : isActive(item.path)
                       ? navIndicatorVisible
                         ? 'border-transparent bg-transparent text-primary-text'
-                        : 'bg-background dark:bg-accent text-primary-text border-border shadow-sm'
+                        : 'bg-background dark:bg-[hsl(var(--selection))] text-primary-text border-border shadow-sm'
                       : 'border-transparent text-muted-foreground hover:bg-secondary/75 hover:text-foreground',
                 ]"
                 :aria-label="item.label"
@@ -237,7 +237,7 @@ const {
                   isActive('/settings')
                     ? navIndicatorVisible
                       ? 'border-transparent bg-transparent text-primary-text'
-                      : 'bg-background dark:bg-accent text-primary-text border-border shadow-sm'
+                      : 'bg-background dark:bg-[hsl(var(--selection))] text-primary-text border-border shadow-sm'
                     : 'border-transparent text-muted-foreground hover:bg-secondary/75 hover:text-foreground',
                 ]"
                 :aria-label="t('common.settings')"
