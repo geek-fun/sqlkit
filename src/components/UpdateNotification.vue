@@ -87,7 +87,7 @@ const buttonsDisabled = computed(() =>
         </div>
 
         <button
-          class="text-muted-foreground rounded-lg border-none bg-transparent inline-flex shrink-0 h-7 w-7 transition-colors items-center justify-center hover:text-foreground hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
+          class="ui-pressable text-muted-foreground rounded-lg border-none bg-transparent inline-flex shrink-0 h-7 w-7 transition-colors duration-150 items-center justify-center hover:text-foreground focus-visible:outline-none hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
           :disabled="buttonsDisabled"
           @click="dismissUpdate"
         >
@@ -110,11 +110,13 @@ const buttonsDisabled = computed(() =>
         </div>
         <div class="rounded-full bg-secondary h-[5px] w-full overflow-hidden">
           <div
-            class="rounded-full bg-success h-full transition-all duration-300"
-            :class="{
-              'w-[40%] animate-progress-slide': isInstalling || isRestarting || (isDownloading && downloadProgress === null),
-            }"
-            :style="isDownloading && downloadProgress !== null ? { width: `${downloadProgress}%` } : {}"
+            class="rounded-full bg-success h-full origin-left transition-transform duration-300 motion-reduce:transition-none"
+            :class="isInstalling || isRestarting || (isDownloading && downloadProgress === null)
+              ? 'w-[40%] animate-progress-slide'
+              : 'w-full'"
+            :style="isDownloading && downloadProgress !== null
+              ? { transform: `scaleX(${downloadProgress / 100})` }
+              : {}"
           />
         </div>
       </div>
@@ -194,5 +196,11 @@ const buttonsDisabled = computed(() =>
 
 .animate-progress-slide {
   animation: progress-slide 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-progress-slide {
+    animation: none;
+  }
 }
 </style>

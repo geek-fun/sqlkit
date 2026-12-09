@@ -90,24 +90,28 @@ onMounted(async () => {
     <!-- Header actions render in the utility pane title bar -->
     <Teleport to="#app-pane-header-actions" defer>
       <button
-        class="header-icon-btn"
+        class="header-icon-btn ui-pressable"
         :title="t('dataStudio.history.newSession')"
+        :aria-label="t('dataStudio.history.newSession')"
         @click="handleNewSession"
       >
         <span class="i-carbon-add h-3.5 w-3.5" />
       </button>
       <button
-        class="header-icon-btn"
+        class="header-icon-btn ui-pressable"
         :class="{ 'header-icon-btn--active': historyPanelOpen }"
         :title="t('dataStudio.history.title')"
+        :aria-label="t('dataStudio.history.title')"
+        :aria-pressed="historyPanelOpen"
         @click="historyPanelOpen = !historyPanelOpen"
       >
         <span class="i-carbon-time h-3.5 w-3.5" />
       </button>
       <button
         v-if="messages.length && !isLoading && dataStudioStore.activeSidebarSession?.archived_at == null"
-        class="header-icon-btn"
+        class="header-icon-btn ui-pressable"
         :title="t('dataStudio.agent.clearChat')"
+        :aria-label="t('dataStudio.agent.clearChat')"
         @click="handleClearChat"
       >
         <span class="i-carbon-trash-can h-3.5 w-3.5" />
@@ -204,7 +208,14 @@ onMounted(async () => {
   background: transparent;
   color: hsl(var(--muted-foreground));
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out;
+}
+
+.header-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px hsl(var(--ring));
 }
 
 .header-icon-btn:hover {
@@ -215,5 +226,13 @@ onMounted(async () => {
 .header-icon-btn--active {
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .history-slide-enter-active,
+  .history-slide-leave-active,
+  .header-icon-btn {
+    transition: none;
+  }
 }
 </style>

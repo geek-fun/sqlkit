@@ -63,7 +63,7 @@ const onEnter = (event: KeyboardEvent) => {
 </script>
 
 <template>
-  <li class="group rounded-md flex min-h-8 min-w-0 items-center hover:bg-accent" :class="{ 'bg-accent': active }">
+  <li class="group rounded-md flex min-h-8 min-w-0 transition-colors duration-150 items-center hover:bg-accent motion-reduce:transition-none" :class="{ 'bg-accent': active }">
     <Input
       v-if="renaming"
       ref="editingElement"
@@ -77,7 +77,7 @@ const onEnter = (event: KeyboardEvent) => {
     <template v-else>
       <button
         type="button"
-        class="ps-2 text-left rounded-md flex flex-1 gap-1.5 h-8 min-w-0 cursor-pointer items-center focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset--2"
+        class="ui-pressable ps-2 text-left rounded-md flex flex-1 gap-1.5 h-8 min-w-0 cursor-pointer items-center focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset--2"
         :aria-current="active ? 'true' : undefined"
         :title="title"
         @click="emit('select')"
@@ -92,7 +92,7 @@ const onEnter = (event: KeyboardEvent) => {
             ref="actions"
             variant="ghost"
             size="icon"
-            class="opacity-0 shrink-0 h-7 w-7 data-[state=open]:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
+            class="opacity-0 shrink-0 h-7 w-7 transition-opacity duration-150 data-[state=open]:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
             :aria-label="t('dataStudio.history.moreActions', { title })"
           >
             <span aria-hidden="true" class="i-lucide-ellipsis h-4 w-4" />

@@ -32,12 +32,12 @@ function toggle() {
 <template>
   <div>
     <button
-      class="text-xs text-muted-foreground font-medium px-2 py-1 rounded-none flex gap-1.5 w-full cursor-pointer items-center hover:bg-accent/40"
+      class="ui-pressable text-xs text-muted-foreground font-medium px-2 py-1 rounded-none flex gap-1.5 w-full cursor-pointer transition-colors duration-150 items-center focus-visible:outline-none hover:bg-accent/40 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
       :aria-expanded="open"
       @click="toggle"
     >
       <span
-        class="i-carbon-chevron-right shrink-0 h-3 w-3 transition-transform"
+        class="i-carbon-chevron-right shrink-0 h-3 w-3 transition-transform duration-150 ease-out motion-reduce:transition-none"
         :class="{ 'rotate-90': open }"
       />
       <span class="shrink-0 h-3.5 w-3.5" :class="[icon, iconColor]" />

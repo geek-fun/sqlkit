@@ -81,12 +81,12 @@ const { t } = useI18n()
           <Tooltip>
             <TooltipTrigger as-child>
               <button
-                class="mx-auto rounded-md flex h-9 w-9 cursor-pointer transition-colors items-center justify-center relative" :class="[
+                class="ui-pressable mx-auto border rounded-md flex h-9 w-9 cursor-pointer transition-[background-color,color,border-color,box-shadow] duration-150 items-center justify-center relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none" :class="[
                   item.id === 'github'
-                    ? 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                    ? 'border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground'
                     : isActive(item.path)
-                      ? 'bg-secondary text-primary-text border border-border shadow-sm'
-                      : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+                      ? 'bg-secondary text-primary-text border-border shadow-sm'
+                      : 'border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground',
                 ]"
                 :aria-label="item.label"
                 :aria-current="item.id !== 'github' && isActive(item.path) ? 'page' : undefined"
@@ -206,10 +206,10 @@ const { t } = useI18n()
           <Tooltip>
             <TooltipTrigger as-child>
               <button
-                class="mx-auto rounded-md flex h-9 w-9 cursor-pointer transition-colors items-center justify-center" :class="[
+                class="ui-pressable mx-auto border rounded-md flex h-9 w-9 cursor-pointer transition-[background-color,color,border-color,box-shadow] duration-150 items-center justify-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none" :class="[
                   isActive('/settings')
-                    ? 'bg-secondary text-primary-text border border-border shadow-sm'
-                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+                    ? 'bg-secondary text-primary-text border-border shadow-sm'
+                    : 'border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground',
                 ]"
                 :aria-label="t('common.settings')"
                 :aria-current="isActive('/settings') ? 'page' : undefined"

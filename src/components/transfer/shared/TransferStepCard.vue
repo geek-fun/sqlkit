@@ -42,7 +42,7 @@ const stepLabel = computed(() =>
 
 <template>
   <Card
-    class="rounded-md flex flex-col h-full transition-all duration-200 overflow-hidden"
+    class="rounded-md flex flex-col h-full transition-[border-color,background-color,box-shadow] duration-150 overflow-hidden motion-reduce:transition-none"
     :class="cardClasses"
     :style="{ minHeight }"
   >

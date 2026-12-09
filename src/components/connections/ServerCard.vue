@@ -40,7 +40,7 @@ const statusColor = computed(() => {
     case ConnectionStatus.CONNECTED:
       return 'bg-green-600 dark:bg-green-500'
     case ConnectionStatus.CONNECTING:
-      return 'bg-yellow-600 dark:bg-yellow-500 animate-pulse'
+      return 'bg-yellow-600 dark:bg-yellow-500 motion-safe:animate-pulse'
     case ConnectionStatus.ERROR:
       return 'bg-red-600 dark:bg-red-500'
     default:
@@ -89,7 +89,7 @@ const connectTooltip = computed(() =>
 </script>
 
 <template>
-  <Card class="cursor-pointer transition-shadow relative overflow-hidden hover:shadow-md" @dblclick="handleDoubleClick">
+  <Card class="cursor-pointer transition-[box-shadow,border-color] duration-150 relative overflow-hidden hover:shadow-md motion-reduce:transition-none" @dblclick="handleDoubleClick">
     <!-- Status indicator dot -->
     <TooltipProvider>
       <Tooltip>

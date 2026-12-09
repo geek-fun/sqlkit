@@ -61,7 +61,7 @@ const timeAgo = computed(() => {
 </script>
 
 <template>
-  <Card class="p-3 border-border/40 shadow-sm transition-all hover:border-border/60">
+  <Card class="p-3 border-border/40 shadow-sm transition-colors duration-150 hover:border-border/60 motion-reduce:transition-none">
     <div class="flex flex-col space-y-2.5">
       <div class="flex items-center justify-between">
         <div class="flex gap-2 items-center">

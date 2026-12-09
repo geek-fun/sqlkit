@@ -54,7 +54,7 @@ watch([
         <label
           v-for="format in formats"
           :key="format.value"
-          class="p-2.5 border rounded-md flex cursor-pointer transition-all duration-200 items-start space-x-2.5 hover:bg-muted/40"
+          class="ui-pressable p-2.5 border rounded-md flex cursor-pointer transition-[border-color,background-color,box-shadow] duration-150 items-start space-x-2.5 hover:bg-muted/40 motion-reduce:transition-none"
           :class="selectedFormat === format.value ? 'border-primary/60 bg-primary/[0.04] shadow-sm' : 'border-border/40 bg-card'"
         >
           <RadioGroupItem :id="`format-${format.value}`" :value="format.value" class="mt-0.5" />

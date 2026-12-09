@@ -44,14 +44,17 @@ const { t } = useI18n()
         @dragging="emit('resizing', $event)"
       />
       <header class="app-utility-pane-header px-2 flex shrink-0 gap-1 h-10 items-center" data-tauri-drag-region>
-        <h2
-          v-if="title"
-          class="text-body font-semibold pl-2 min-w-0 select-none truncate"
-          :title="title"
-          data-tauri-drag-region
-        >
-          {{ title }}
-        </h2>
+        <Transition name="pane-title" mode="out-in">
+          <h2
+            v-if="title"
+            :key="title"
+            class="text-body font-semibold pl-2 min-w-0 select-none truncate"
+            :title="title"
+            data-tauri-drag-region
+          >
+            {{ title }}
+          </h2>
+        </Transition>
         <div class="flex-1 h-full min-w-2" data-tauri-drag-region />
         <div id="app-pane-header-actions" class="flex shrink-0 gap-0.5 items-center" />
         <slot name="utilities" />
@@ -103,6 +106,26 @@ const { t } = useI18n()
 
   .app-utility-pane-surface {
     border-width: 1px;
+  }
+}
+
+.pane-title-enter-active {
+  transition: opacity 130ms var(--motion-ease-out);
+}
+
+.pane-title-leave-active {
+  transition: opacity 85ms ease-in;
+}
+
+.pane-title-enter-from,
+.pane-title-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-title-enter-active,
+  .pane-title-leave-active {
+    transition: none;
   }
 }
 </style>

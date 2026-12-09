@@ -64,7 +64,7 @@ function handleFileInput(e: Event) {
 
 <template>
   <Card
-    class="rounded-md border-dashed cursor-pointer transition-all duration-200 focus-visible:outline-none hover:bg-muted/30 focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-1"
+    class="ui-pressable rounded-md border-dashed cursor-pointer transition-[border-color,background-color] duration-150 focus-visible:outline-none hover:bg-muted/30 focus-visible:ring-1 focus-visible:ring-primary focus-visible:ring-offset-1 motion-reduce:transition-none"
     :class="isDragging ? 'border-primary/60 bg-primary/[0.04]' : 'border-border/60'"
     role="button"
     tabindex="0"
