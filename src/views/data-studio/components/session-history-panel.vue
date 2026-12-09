@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
 import { toast } from '@/composables/useNotifications'
 import { useAppStore } from '@/store'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -56,6 +57,24 @@ const retentionCaption = computed(() => retentionDays.value > 0
 
 const titleOf = (session: AgentSession) =>
   resolveSessionDisplayTitle(session, t('dataStudio.history.newChat'))
+
+const listScrollRef = ref<HTMLElement | null>(null)
+const {
+  visible: activeRowVisible,
+  isMoving: activeRowMoving,
+  indicatorStyle: activeRowStyle,
+} = useLiquidIndicator({
+  containerRef: listScrollRef,
+  getActiveElement: () => {
+    const active = listScrollRef.value?.querySelector<HTMLElement>('li[data-session-active="true"]') ?? null
+    if (!active || active.closest('[aria-hidden="true"]'))
+      return null
+    return active
+  },
+  watchSources: [
+    () => props.activeSessionId,
+  ],
+})
 
 const overlaySearchOpen = ref(false)
 const isSearchOpen = computed({
@@ -259,7 +278,17 @@ const submitRename = (session: AgentSession, draft: string) => {
       </Button>
     </div>
 
-    <div class="px-2 pb-3 flex flex-1 flex-col gap-3 min-h-0 overflow-y-auto">
+    <div
+      ref="listScrollRef"
+      class="px-2 pb-3 flex flex-1 flex-col gap-3 min-h-0 relative overflow-y-auto"
+      :class="{ 'session-list--gliding': activeRowMoving }"
+    >
+      <span
+        v-show="activeRowMoving && activeRowVisible"
+        aria-hidden="true"
+        class="session-liquid-pill rounded-lg pointer-events-none left-0 top-0 absolute z-0"
+        :style="activeRowStyle"
+      />
       <p
         v-if="hasActiveSearch && sections.length === 0"
         role="status"
@@ -385,6 +414,18 @@ const submitRename = (session: AgentSession, draft: string) => {
 .session-search-input:focus-visible {
   border-color: hsl(var(--ring));
   box-shadow: 0 0 0 1.5px hsl(var(--ring) / 0.14);
+}
+
+.session-liquid-pill {
+  background-color: var(--list-active-bg);
+  box-shadow: var(--liquid-sheen);
+  transform-origin: center center;
+  will-change: transform, width, height;
+}
+
+.session-list--gliding :deep(.session-list-row--active) {
+  background-color: transparent;
+  transition: none;
 }
 
 .section-collapse {

@@ -912,7 +912,7 @@ function handleSave() {
 
           <!-- Fixed-height scroll region so Basic and Advanced render at the
                same height — tab switches don't reflow the dialog -->
-          <TabsContent value="basic" class="mt-2 overflow-y-auto space-y-4" :class="isFileBased ? '' : 'h-[32rem] max-h-[calc(90vh-20rem)] pr-1'">
+          <TabsContent value="basic" class="mt-2 px-1 py-0.5 overflow-y-auto space-y-4 -mx-1" :class="isFileBased ? '' : 'h-[32rem] max-h-[calc(90vh-20rem)] pr-1.5'">
             <!-- Connection Name -->
             <div class="space-y-2">
               <Label for="name">{{ t('components.serverForm.labels.connectionName') }}<span class="text-destructive-text ml-0.5">*</span></Label>
@@ -1472,7 +1472,7 @@ function handleSave() {
           </TabsContent>
 
           <!-- Advanced: SSL/TLS + SSH Tunnel -->
-          <TabsContent value="advanced" class="mt-2 pr-1 h-[32rem] max-h-[calc(90vh-20rem)] overflow-y-auto space-y-4">
+          <TabsContent value="advanced" class="mt-2 py-0.5 pl-1 pr-1.5 h-[32rem] max-h-[calc(90vh-20rem)] overflow-y-auto space-y-4 -mx-1">
             <SslConfigSection
               v-if="showsStandardHostFields"
               v-model="formData.ssl"
