@@ -149,6 +149,11 @@ pub fn run() {
     use crate::connection::guardian::ConnectionGuardian;
     use state::AppState;
 
+    // TLS clients such as mysql_async rely on this default when both providers are compiled in.
+    rustls::crypto::aws_lc_rs::default_provider()
+        .install_default()
+        .expect("Failed to install the Rustls AWS-LC crypto provider");
+
     let store = commands::store::Store::new();
 
     let builder = tauri::Builder::default();
