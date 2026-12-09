@@ -49,8 +49,8 @@ watch(open, (value) => {
 
 const triggerClasses = computed(() =>
   props.compact
-    ? 'h-7 rounded-full px-2 text-xs bg-muted/40 hover:bg-muted/60 min-w-0 flex-1 max-w-[140px] inline-flex items-center justify-center cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring model-picker-trigger'
-    : 'h-8 rounded-full px-3 bg-muted/50 hover:bg-muted min-w-[180px] inline-flex items-center justify-center cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring model-picker-trigger',
+    ? 'ui-pressable h-7 rounded-full px-2 text-xs bg-muted/40 hover:bg-muted/60 min-w-0 flex-1 max-w-[140px] inline-flex items-center justify-center cursor-pointer transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring model-picker-trigger'
+    : 'ui-pressable h-8 rounded-full px-3 bg-muted/50 hover:bg-muted min-w-[180px] inline-flex items-center justify-center cursor-pointer transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring model-picker-trigger',
 )
 
 const panelClasses = computed(() =>
@@ -92,7 +92,7 @@ function selectModel(value: string) {
     <PopoverTrigger as-child>
       <button :class="triggerClasses">
         <span class="text-left truncate">{{ selectedLabel }}</span>
-        <span class="i-carbon-chevron-down ml-1 opacity-70 shrink-0 h-3 w-3" />
+        <span class="i-carbon-chevron-down ml-1 opacity-70 shrink-0 h-3 w-3 transition-transform duration-150 motion-reduce:transition-none" :class="{ 'rotate-180': open }" />
       </button>
     </PopoverTrigger>
     <PopoverContent align="end" :class="panelClasses">
@@ -111,7 +111,7 @@ function selectModel(value: string) {
             <button
               v-for="model in recentModels"
               :key="`recent-${model.id}`"
-              class="model-picker-row"
+              class="model-picker-row ui-pressable"
               :class="{ selected: model.id === modelValue }"
               @click="selectModel(model.id)"
             >
@@ -136,7 +136,7 @@ function selectModel(value: string) {
             <button
               v-for="model in group.models"
               :key="model.id"
-              class="model-picker-row"
+              class="model-picker-row ui-pressable"
               :class="{ selected: model.id === modelValue }"
               @click="selectModel(model.id)"
             >
@@ -206,6 +206,14 @@ function selectModel(value: string) {
   padding: 6px 8px;
   text-align: left;
   color: hsl(var(--foreground));
+  cursor: pointer;
+  transition: background-color 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .model-picker-row {
+    transition: none;
+  }
 }
 
 .model-picker-row:hover {

@@ -301,7 +301,7 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
                   <label
                     v-for="langOpt in languageOptions"
                     :key="langOpt.value"
-                    class="px-3 py-2.5 border rounded-lg flex gap-2.5 min-w-0 cursor-pointer transition-all items-center focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1"
+                    class="ui-pressable px-3 py-2.5 border rounded-lg flex gap-2.5 min-w-0 cursor-pointer transition-[border-color,background-color,box-shadow] duration-150 items-center focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 motion-reduce:transition-none"
                     :class="currentLanguage === langOpt.value
                       ? 'border-primary bg-primary/5 shadow-sm ring-1 ring-primary/20'
                       : 'border-input hover:border-primary/50 hover:bg-accent/50'"
@@ -417,14 +417,14 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
               <div class="flex items-center justify-between">
                 <Label>{{ t('pages.settings.editor.wordWrap') }}</Label>
                 <button
-                  class="border-2 border-transparent rounded-full inline-flex flex-shrink-0 h-6 w-11 cursor-pointer transition-colors relative focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  class="ui-pressable border-2 border-transparent rounded-full inline-flex flex-shrink-0 h-6 w-11 cursor-pointer transition-colors duration-150 relative focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
                   :class="wordWrap ? 'bg-primary' : 'bg-muted'"
                   role="switch"
                   :aria-checked="wordWrap"
                   @click="toggleWordWrap"
                 >
                   <span
-                    class="rounded-full bg-background h-5 w-5 inline-block pointer-events-none shadow transition-transform"
+                    class="rounded-full bg-background h-5 w-5 inline-block pointer-events-none shadow transition-transform duration-150 ease-out motion-reduce:transition-none"
                     :class="wordWrap ? 'translate-x-5' : 'translate-x-0'"
                   />
                 </button>
@@ -434,14 +434,14 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
               <div class="flex items-center justify-between">
                 <Label>{{ t('pages.settings.editor.showLineNumbers') }}</Label>
                 <button
-                  class="border-2 border-transparent rounded-full inline-flex flex-shrink-0 h-6 w-11 cursor-pointer transition-colors relative focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  class="ui-pressable border-2 border-transparent rounded-full inline-flex flex-shrink-0 h-6 w-11 cursor-pointer transition-colors duration-150 relative focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
                   :class="showLineNumbers ? 'bg-primary' : 'bg-muted'"
                   role="switch"
                   :aria-checked="showLineNumbers"
                   @click="toggleLineNumbers"
                 >
                   <span
-                    class="rounded-full bg-background h-5 w-5 inline-block pointer-events-none shadow transition-transform"
+                    class="rounded-full bg-background h-5 w-5 inline-block pointer-events-none shadow transition-transform duration-150 ease-out motion-reduce:transition-none"
                     :class="showLineNumbers ? 'translate-x-5' : 'translate-x-0'"
                   />
                 </button>
@@ -451,14 +451,14 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
               <div class="flex items-center justify-between">
                 <Label>{{ t('pages.settings.editor.showMinimap') }}</Label>
                 <button
-                  class="border-2 border-transparent rounded-full inline-flex flex-shrink-0 h-6 w-11 cursor-pointer transition-colors relative focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  class="ui-pressable border-2 border-transparent rounded-full inline-flex flex-shrink-0 h-6 w-11 cursor-pointer transition-colors duration-150 relative focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
                   :class="showMinimap ? 'bg-primary' : 'bg-muted'"
                   role="switch"
                   :aria-checked="showMinimap"
                   @click="toggleMinimap"
                 >
                   <span
-                    class="rounded-full bg-background h-5 w-5 inline-block pointer-events-none shadow transition-transform"
+                    class="rounded-full bg-background h-5 w-5 inline-block pointer-events-none shadow transition-transform duration-150 ease-out motion-reduce:transition-none"
                     :class="showMinimap ? 'translate-x-5' : 'translate-x-0'"
                   />
                 </button>
@@ -511,14 +511,14 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
               <div class="flex items-center justify-between">
                 <Label>{{ t('pages.settings.query.autoSave') }}</Label>
                 <button
-                  class="border-2 border-transparent rounded-full inline-flex flex-shrink-0 h-6 w-11 cursor-pointer transition-colors relative focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  class="ui-pressable border-2 border-transparent rounded-full inline-flex flex-shrink-0 h-6 w-11 cursor-pointer transition-colors duration-150 relative focus:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
                   :class="autoSave ? 'bg-primary' : 'bg-muted'"
                   role="switch"
                   :aria-checked="autoSave"
                   @click="toggleAutoSave"
                 >
                   <span
-                    class="rounded-full bg-background h-5 w-5 inline-block pointer-events-none shadow transition-transform"
+                    class="rounded-full bg-background h-5 w-5 inline-block pointer-events-none shadow transition-transform duration-150 ease-out motion-reduce:transition-none"
                     :class="autoSave ? 'translate-x-5' : 'translate-x-0'"
                   />
                 </button>

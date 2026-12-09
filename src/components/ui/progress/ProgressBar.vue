@@ -31,7 +31,8 @@ withDefaults(defineProps<Props>(), {
 .progress-bar-inner {
   height: 100%;
   background-color: hsl(var(--primary));
-  transition: width 0.3s ease;
+  transform-origin: left;
+  transition: transform 300ms ease;
 }
 
 .progress-bar-inner.indeterminate {
@@ -45,6 +46,17 @@ withDefaults(defineProps<Props>(), {
   }
   100% {
     transform: translateX(400%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-bar-inner {
+    transition: none;
+  }
+  .progress-bar-inner.indeterminate {
+    width: 100%;
+    opacity: 0.45;
+    animation: none;
   }
 }
 </style>

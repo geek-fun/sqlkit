@@ -59,6 +59,7 @@ const activePanel = computed(() => selectedPanel.value === 'ai' && disableAiButt
 const renderedPanel = ref<SidePanel | null>(null)
 const isResizingUtilityPane = ref(false)
 const mainTrack = useTemplateRef<HTMLElement>('mainTrack')
+const routeContent = useTemplateRef<HTMLElement>('routeContent')
 const mainUtilityButtons = useTemplateRef<InstanceType<typeof AppUtilityButtons>>('mainUtilityButtons')
 const paneUtilityButtons = useTemplateRef<InstanceType<typeof AppUtilityButtons>>('paneUtilityButtons')
 const { width: windowWidth } = useWindowSize()
@@ -92,6 +93,12 @@ const paneResizeLabel = computed(() =>
 )
 
 let closeCleanupTimer: ReturnType<typeof setTimeout> | undefined
+let routeFadeAnimation: Animation | undefined
+
+const cancelRouteFade = () => {
+  routeFadeAnimation?.cancel()
+  routeFadeAnimation = undefined
+}
 
 const clearCloseTimer = () => {
   if (closeCleanupTimer !== undefined) {
@@ -102,6 +109,31 @@ const clearCloseTimer = () => {
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+watch(() => route.name, (next, prev) => {
+  if (!prev || next === prev)
+    return
+  cancelRouteFade()
+  if (prefersReducedMotion())
+    return
+  const el = routeContent.value
+  if (!el || typeof el.animate !== 'function')
+    return
+  const currentOpacity = Number.parseFloat(getComputedStyle(el).opacity)
+  const startOpacity = Number.isFinite(currentOpacity) && currentOpacity < 0.99
+    ? Math.max(0.84, currentOpacity)
+    : 0.84
+  routeFadeAnimation = el.animate(
+    [
+      { opacity: startOpacity },
+      { opacity: 1 },
+    ],
+    { duration: 150, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+  )
+  routeFadeAnimation.onfinish = () => {
+    routeFadeAnimation = undefined
+  }
+}, { flush: 'post' })
 
 watch(disableAiButton, (disabled) => {
   if (disabled && selectedPanel.value === 'ai')
@@ -170,6 +202,7 @@ onDeactivated(() => {
 
 onBeforeUnmount(() => {
   clearCloseTimer()
+  cancelRouteFade()
 })
 </script>
 
@@ -231,7 +264,7 @@ onBeforeUnmount(() => {
             />
           </template>
         </AppMainBar>
-        <div class="flex-1 min-h-0 overflow-auto">
+        <div ref="routeContent" class="flex-1 min-h-0 overflow-auto">
           <slot />
         </div>
       </main>
@@ -255,8 +288,10 @@ onBeforeUnmount(() => {
             @toggle="togglePanel"
           />
         </template>
-        <AiAssistantSidebar v-if="renderedPanel === 'ai'" />
-        <TaskSidebar v-else-if="renderedPanel === 'tasks'" @close="closePanel" />
+        <Transition name="pane-swap" mode="out-in">
+          <AiAssistantSidebar v-if="renderedPanel === 'ai'" key="ai" />
+          <TaskSidebar v-else-if="renderedPanel === 'tasks'" key="tasks" @close="closePanel" />
+        </Transition>
       </AppUtilityPane>
     </div>
   </div>
@@ -334,6 +369,19 @@ onBeforeUnmount(() => {
   }
 }
 
+.pane-swap-enter-active {
+  transition: opacity 130ms var(--motion-ease-out);
+}
+
+.pane-swap-leave-active {
+  transition: opacity 90ms ease-in;
+}
+
+.pane-swap-enter-from,
+.pane-swap-leave-to {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-shell,
   .app-shell--pane-open {
@@ -343,6 +391,11 @@ onBeforeUnmount(() => {
   .app-shell--leading-split,
   .app-shell--leading-collapsed {
     --workspace-sidebar-motion: 0ms;
+  }
+
+  .pane-swap-enter-active,
+  .pane-swap-leave-active {
+    transition: none;
   }
 }
 </style>

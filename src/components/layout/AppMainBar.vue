@@ -86,21 +86,25 @@ defineProps<{
         data-tauri-drag-region
       >
         <slot name="title">
-          <h1
-            v-if="pageTitle"
-            class="text-body font-medium min-w-0 select-none truncate"
-            :title="pageTitle"
-            data-tauri-drag-region
-          >
-            {{ pageTitle }}
-          </h1>
-          <span
-            v-else
-            class="text-xs text-muted-foreground font-semibold select-none"
-            data-tauri-drag-region
-          >
-            SqlKit
-          </span>
+          <Transition name="bar-title" mode="out-in">
+            <h1
+              v-if="pageTitle"
+              :key="pageTitle"
+              class="text-body font-medium min-w-0 select-none truncate"
+              :title="pageTitle"
+              data-tauri-drag-region
+            >
+              {{ pageTitle }}
+            </h1>
+            <span
+              v-else
+              key="brand"
+              class="text-xs text-muted-foreground font-semibold select-none"
+              data-tauri-drag-region
+            >
+              SqlKit
+            </span>
+          </Transition>
         </slot>
       </div>
 
@@ -170,6 +174,7 @@ defineProps<{
   padding-inline-start: max(8px, var(--app-traffic-light-clearance, 0px));
   padding-inline-end: 8px;
   border-bottom: 0.5px solid transparent;
+  transition: border-bottom-color var(--app-leading-motion, 0ms);
 }
 
 .app-main-bar-leading--collapsed {
@@ -207,5 +212,36 @@ defineProps<{
 
 .app-main-bar-actions:empty {
   display: none;
+}
+
+.bar-title-enter-active {
+  transition:
+    opacity 130ms var(--motion-ease-out),
+    transform 130ms var(--motion-ease-out);
+}
+
+.bar-title-leave-active {
+  transition: opacity 85ms ease-in;
+}
+
+.bar-title-enter-from {
+  opacity: 0;
+  transform: translateY(2px);
+}
+
+.bar-title-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-title-enter-active,
+  .bar-title-leave-active,
+  .app-main-bar-leading {
+    transition: none;
+  }
+
+  .bar-title-enter-from {
+    transform: none;
+  }
 }
 </style>

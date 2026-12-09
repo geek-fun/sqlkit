@@ -100,10 +100,10 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
       <div
         v-for="tab in tabs"
         :key="tab.id"
-        class="tab-item group text-body px-3 flex shrink-0 gap-1 cursor-pointer select-none items-center"
+        class="tab-item ui-pressable group text-body px-3 flex shrink-0 gap-1 cursor-pointer select-none items-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
         :class="{
           'bg-background text-foreground font-medium': isActiveTab(tab.id),
-          'bg-muted/30 text-muted-foreground hover:bg-background/50 hover:text-foreground': !isActiveTab(tab.id),
+          'bg-muted/30 text-muted-foreground transition-colors duration-150 hover:bg-background/50 hover:text-foreground motion-reduce:transition-none': !isActiveTab(tab.id),
           'opacity-60': isOrphanTab(tab),
         }"
         tabindex="0"
@@ -203,7 +203,7 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
         <!-- Executing indicator -->
         <svg
           v-if="tab.isExecuting"
-          class="text-primary-text flex-shrink-0 h-3 w-3 animate-spin"
+          class="text-primary-text flex-shrink-0 h-3 w-3 motion-safe:animate-spin"
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
           viewBox="0 0 24 24"
@@ -214,7 +214,7 @@ const isActiveTab = (tabId: string) => props.activeTabId === tabId
 
         <!-- Close button -->
         <button
-          class="rounded flex flex-shrink-0 h-4 w-4 transition-[opacity,background-color] duration-150 items-center justify-center hover:bg-muted-foreground/20 focus-visible:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
+          class="ui-pressable rounded flex flex-shrink-0 h-4 w-4 transition-[opacity,background-color] duration-150 items-center justify-center focus-visible:outline-none hover:bg-muted-foreground/20 focus-visible:opacity-100 group-hover:opacity-100 focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
           :class="{ 'opacity-0': !isActiveTab(tab.id) }"
           :aria-label="t('common.buttons.close')"
           @click="handleCloseClick($event, tab)"

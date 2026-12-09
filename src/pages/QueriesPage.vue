@@ -53,7 +53,27 @@ const DEFAULT_SIDEBAR_WIDTH = 250
 const sidebarWidth = ref(DEFAULT_SIDEBAR_WIDTH)
 const workspaceTabsRef = ref<InstanceType<typeof ConnectionWorkspaceTabs>>()
 const workspacePanel = ref<HTMLElement>()
+const tabStageRef = ref<HTMLElement>()
 const workspaceToClose = ref<string | null>(null)
+
+let workspaceFade: Animation | null = null
+let tabStageFade: Animation | null = null
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+const pulseSurfaceFade = (el: HTMLElement | undefined, prev: Animation | null, fromOpacity: number, duration: number) => {
+  prev?.cancel()
+  if (!el || prefersReducedMotion() || typeof el.animate !== 'function')
+    return null
+  return el.animate(
+    [
+      { opacity: fromOpacity },
+      { opacity: 1 },
+    ],
+    { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+  )
+}
 const savingWorkspace = ref(false)
 const queryTabsRef = ref<InstanceType<typeof QueryTabs>>()
 const schemaTreeRef = ref<InstanceType<typeof SchemaTree>>()
@@ -176,13 +196,28 @@ onMounted(() => {
     void connectionStore.fetchConnections()
 })
 
-watch(workspaceId, (id) => {
+watch(workspaceId, (id, prevId) => {
   connectionStore.setActiveConnection(id)
   createDatabaseDialogOpen.value = false
   createSchemaDialogOpen.value = false
   createTableDialogOpen.value = false
   dropDatabaseDialogOpen.value = false
+  if (id && prevId && id !== prevId)
+    workspaceFade = pulseSurfaceFade(workspacePanel.value, workspaceFade, 0.88, 140)
 }, { immediate: true, flush: 'sync' })
+
+watch(
+  () => [workspaceId.value, activeTab.value?.id] as const,
+  ([wsId, tabId], [prevWsId, prevTabId]) => {
+    if (wsId && wsId === prevWsId && tabId && prevTabId && tabId !== prevTabId)
+      tabStageFade = pulseSurfaceFade(tabStageRef.value, tabStageFade, 0.9, 120)
+  },
+)
+
+onUnmounted(() => {
+  workspaceFade?.cancel()
+  tabStageFade?.cancel()
+})
 
 const syncWorkspaceRoute = () => {
   const id = workspaceId.value
@@ -1443,217 +1478,221 @@ function closeResultPanel() {
             @new="handleNewTab"
           />
 
-          <!-- Kept-alive table, ER diagram, and listing views preserve state across tab & workspace switches -->
-          <KeepAlive :max="24">
-            <DataTableView
-              v-if="activeViewKind === 'table' && activeTab?.tableView"
-              :key="`${activeTab.connectionId}-${activeTab.id}-${activeTab.tableView.database}-${activeTab.tableView.tableName}`"
-              :connection-id="activeTab.connectionId || ''"
-              :database="activeTab.tableView.database"
-              :schema="activeTab.tableView.schema"
-              :table-name="activeTab.tableView.tableName"
-              :initial-sub-page="activeTab.tableView.subPage ?? 'data'"
-              class="flex-1"
-              @update:sub-page="(page) => activeTab && updateTableSubPage(activeTab.id, page)"
-            />
+          <div ref="tabStageRef" class="flex flex-1 flex-col min-h-0 overflow-hidden">
+            <!-- Kept-alive table, ER diagram, and listing views preserve state across tab & workspace switches -->
+            <KeepAlive :max="24">
+              <DataTableView
+                v-if="activeViewKind === 'table' && activeTab?.tableView"
+                :key="`${activeTab.connectionId}-${activeTab.id}-${activeTab.tableView.database}-${activeTab.tableView.tableName}`"
+                :connection-id="activeTab.connectionId || ''"
+                :database="activeTab.tableView.database"
+                :schema="activeTab.tableView.schema"
+                :table-name="activeTab.tableView.tableName"
+                :initial-sub-page="activeTab.tableView.subPage ?? 'data'"
+                class="flex-1"
+                @update:sub-page="(page) => activeTab && updateTableSubPage(activeTab.id, page)"
+              />
 
-            <ErDiagramView
-              v-else-if="activeViewKind === 'er' && activeTab?.erDiagram"
-              :key="activeTab.id"
-              :connection-id="activeTab.connectionId || ''"
-              :database="activeTab.erDiagram.database"
-              :schema="activeTab.erDiagram.schema"
-              class="flex-1"
-              @open-table="handleOpenTableFromErDiagram"
-            />
+              <ErDiagramView
+                v-else-if="activeViewKind === 'er' && activeTab?.erDiagram"
+                :key="activeTab.id"
+                :connection-id="activeTab.connectionId || ''"
+                :database="activeTab.erDiagram.database"
+                :schema="activeTab.erDiagram.schema"
+                class="flex-1"
+                @open-table="handleOpenTableFromErDiagram"
+              />
 
-            <ListingTab
-              v-else-if="activeViewKind === 'listing' && activeTab?.listingTab"
-              :key="`${activeTab.connectionId}-${activeTab.id}-${activeTab.listingTab.type}-${activeTab.listingTab.database}`"
-              :connection-id="activeTab.connectionId || ''"
-              :database="activeTab.listingTab.database"
-              :schema="activeTab.listingTab.schema ?? null"
-              :type="activeTab.listingTab.type"
-              :objects="listingTabObjects ?? []"
-              :loading="listingTabObjects === null"
-              :error="null"
-              class="flex-1"
-              @refresh="handleRefreshListingTab"
-              @open-object="(obj: any) => handleOpenFromListing({ name: obj.name, type: obj.object_type, schema: obj.schema }, activeTab?.listingTab?.database || '')"
-            />
-          </KeepAlive>
+              <ListingTab
+                v-else-if="activeViewKind === 'listing' && activeTab?.listingTab"
+                :key="`${activeTab.connectionId}-${activeTab.id}-${activeTab.listingTab.type}-${activeTab.listingTab.database}`"
+                :connection-id="activeTab.connectionId || ''"
+                :database="activeTab.listingTab.database"
+                :schema="activeTab.listingTab.schema ?? null"
+                :type="activeTab.listingTab.type"
+                :objects="listingTabObjects ?? []"
+                :loading="listingTabObjects === null"
+                :error="null"
+                class="flex-1"
+                @refresh="handleRefreshListingTab"
+                @open-object="(obj: any) => handleOpenFromListing({ name: obj.name, type: obj.object_type, schema: obj.schema }, activeTab?.listingTab?.database || '')"
+              />
+            </KeepAlive>
 
-          <!-- Offline / orphaned fallback for table, ER diagram, and listing tabs -->
-          <div
-            v-if="activeViewKind === 'table-offline' || activeViewKind === 'er-offline' || activeViewKind === 'listing-offline'"
-            class="flex flex-1 items-center justify-center"
-          >
-            <div class="text-muted-foreground text-center">
-              <span class="i-carbon-warning mx-auto mb-2 h-8 w-8 block" />
-              <p class="text-sm">
-                {{ t('pages.queries.status.connectionLost') }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Query editor area (kept mounted via v-show so SQLEditor's KeepAlive cache survives tab/workspace switches) -->
-          <div v-show="activeViewKind === 'editor'" class="flex flex-1 flex-col min-h-0 overflow-hidden">
-            <!-- Query actions -->
-            <div v-if="activeViewKind === 'editor' && activeTab" class="query-editor-toolbar text-xs text-muted-foreground px-2 bg-chrome flex shrink-0 gap-0.5 min-h-9 items-center">
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      class="text-emerald-600 h-7 w-7 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-40 dark:hover:bg-emerald-500/20"
-                      :disabled="!activeTab || !workspaceConnected || activeTab.isExecuting || !activeTab.content.trim()"
-                      :aria-label="t('pages.queries.editor.execute')"
-                      @click="executeQuery"
-                    >
-                      <span class="i-lucide-play shrink-0 h-3.5 w-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>{{ t('pages.queries.editor.execute') }} ({{ t('pages.queries.shortcuts.execute', { key: modifierKey }) }})</p>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      class="text-violet-600 h-7 w-7 dark:text-violet-400 hover:bg-violet-500/10 disabled:opacity-40 dark:hover:bg-violet-500/20"
-                      :disabled="!activeTab || !workspaceConnected || activeTab.orphanFromConnectionId || activeTab.isExplaining"
-                      :aria-label="t('pages.queries.editor.explain')"
-                      @click="handleExplainQuery"
-                    >
-                      <span class="i-lucide-line-chart shrink-0 h-3.5 w-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>{{ t('pages.queries.editor.explain') }} ({{ t('pages.queries.shortcuts.explain', { key: modifierKey }) }})</p>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-
-              <div class="mx-0.5 bg-border h-4 w-px" />
-
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      class="text-amber-600 h-7 w-7 dark:text-amber-400 hover:bg-amber-500/10 disabled:opacity-40 dark:hover:bg-amber-500/20"
-                      :disabled="!activeTab || activeTab.orphanFromConnectionId"
-                      :aria-label="t('pages.queries.editor.format')"
-                      @click="handleToolbarFormat"
-                    >
-                      <span class="i-lucide-align-left shrink-0 h-3.5 w-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>{{ t('pages.queries.editor.format') }} ({{ t('pages.queries.shortcuts.format') }})</p>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-
-              <div class="flex-1" />
-
-              <!-- Download / Save As -->
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      class="text-sky-600 h-7 w-7 dark:text-sky-400 hover:bg-sky-500/10 disabled:opacity-40 dark:hover:bg-sky-500/20"
-                      :disabled="!activeTab || !activeTab.content.trim()"
-                      :aria-label="t('pages.queries.shortcuts.saveAs')"
-                      @click="handleDownloadQuery"
-                    >
-                      <span class="i-lucide-download shrink-0 h-3.5 w-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>{{ t('pages.queries.shortcuts.saveAs', { key: modifierKey }) }}</p>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-
-              <!-- Status info -->
-              <div class="text-xs text-muted-foreground py-1 flex flex-wrap gap-x-2 min-w-0 items-center justify-end">
-                <span v-if="activeConnection" class="font-medium break-all">{{ activeConnection.name }}</span>
-                <span v-if="activeDatabase" class="break-all">/ {{ activeDatabase }}</span>
-                <span v-if="activeSchema" class="text-muted-foreground break-all" :title="t('pages.queries.workspace.completionSchema')">· {{ activeSchema }}</span>
+            <!-- Offline / orphaned fallback for table, ER diagram, and listing tabs -->
+            <div
+              v-if="activeViewKind === 'table-offline' || activeViewKind === 'er-offline' || activeViewKind === 'listing-offline'"
+              class="flex flex-1 items-center justify-center"
+            >
+              <div class="text-muted-foreground text-center">
+                <span class="i-carbon-warning mx-auto mb-2 h-8 w-8 block" />
+                <p class="text-sm">
+                  {{ t('pages.queries.status.connectionLost') }}
+                </p>
               </div>
             </div>
 
-            <!-- Editor -->
-            <div class="flex-1 overflow-hidden">
-              <KeepAlive :max="24">
-                <SQLEditor
-                  v-if="activeViewKind === 'editor' && activeTab"
-                  :key="activeTab.id"
-                  v-model="editorContent"
-                  height="100%"
-                  :dialect="activeMonacoDialect"
-                  :cql="isCqlEditor"
-                  :completion-context="completionContext"
-                  :is-executing="activeTab.isExecuting"
-                  :font-size="appStore.editorConfig.fontSize"
-                  :tab-size="appStore.editorConfig.tabSize"
-                  :word-wrap="appStore.editorConfig.wordWrap"
-                  :minimap="appStore.editorConfig.showMinimap"
-                  :show-line-numbers="appStore.editorConfig.showLineNumbers"
-                  :format-sql="handleFormatSql"
-                  @execute="(details) => executeQuery(details)"
-                  @explain="handleExplainStatement"
-                  @statement-not-found="toast.error(t('pages.queries.notifications.noStatementFound'))"
-                  @save="handleSaveQuery"
-                />
-              </KeepAlive>
-              <div v-if="activeViewKind === 'editor' && !activeTab" class="flex h-full items-center justify-center">
-                <div class="px-6 text-center max-w-md">
-                  <!-- Welcome message -->
-                  <span class="i-carbon-document text-muted-foreground mx-auto mb-4 h-12 w-12 block" />
-                  <p class="text-muted-foreground mb-4">
-                    {{ getConnectionId() ? t('pages.queries.landing.ready') : t('pages.queries.noTab') }}
-                  </p>
+            <!-- Query editor area (kept mounted via v-show so SQLEditor's KeepAlive cache survives tab/workspace switches) -->
+            <div v-show="activeViewKind === 'editor'" class="flex flex-1 flex-col min-h-0 overflow-hidden">
+              <!-- Query actions -->
+              <div v-if="activeViewKind === 'editor' && activeTab" class="query-editor-toolbar text-xs text-muted-foreground px-2 bg-chrome flex shrink-0 gap-0.5 min-h-9 items-center">
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        class="text-emerald-600 h-7 w-7 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-40 dark:hover:bg-emerald-500/20"
+                        :disabled="!activeTab || !workspaceConnected || activeTab.isExecuting || !activeTab.content.trim()"
+                        :aria-label="t('pages.queries.editor.execute')"
+                        @click="executeQuery"
+                      >
+                        <span class="i-lucide-play shrink-0 h-3.5 w-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{{ t('pages.queries.editor.execute') }} ({{ t('pages.queries.shortcuts.execute', { key: modifierKey }) }})</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
 
-                  <!-- Action buttons -->
-                  <div class="flex flex-col gap-2">
-                    <Button v-if="workspaceId" :variant="workspaceConnected ? 'default' : 'outline'" size="sm" class="w-full" @click="handleNewTab">
-                      {{ t('pages.queries.newTab') }}
-                    </Button>
-                    <Button v-if="!getConnectionId()" variant="outline" size="sm" class="w-full" @click="router.push('/connections')">
-                      {{ t('pages.queries.landing.selectConnection') }}
-                    </Button>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        class="text-violet-600 h-7 w-7 dark:text-violet-400 hover:bg-violet-500/10 disabled:opacity-40 dark:hover:bg-violet-500/20"
+                        :disabled="!activeTab || !workspaceConnected || activeTab.orphanFromConnectionId || activeTab.isExplaining"
+                        :aria-label="t('pages.queries.editor.explain')"
+                        @click="handleExplainQuery"
+                      >
+                        <span class="i-lucide-line-chart shrink-0 h-3.5 w-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{{ t('pages.queries.editor.explain') }} ({{ t('pages.queries.shortcuts.explain', { key: modifierKey }) }})</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+
+                <div class="mx-0.5 bg-border h-4 w-px" />
+
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        class="text-amber-600 h-7 w-7 dark:text-amber-400 hover:bg-amber-500/10 disabled:opacity-40 dark:hover:bg-amber-500/20"
+                        :disabled="!activeTab || activeTab.orphanFromConnectionId"
+                        :aria-label="t('pages.queries.editor.format')"
+                        @click="handleToolbarFormat"
+                      >
+                        <span class="i-lucide-align-left shrink-0 h-3.5 w-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{{ t('pages.queries.editor.format') }} ({{ t('pages.queries.shortcuts.format') }})</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+
+                <div class="flex-1" />
+
+                <!-- Download / Save As -->
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        class="text-sky-600 h-7 w-7 dark:text-sky-400 hover:bg-sky-500/10 disabled:opacity-40 dark:hover:bg-sky-500/20"
+                        :disabled="!activeTab || !activeTab.content.trim()"
+                        :aria-label="t('pages.queries.shortcuts.saveAs')"
+                        @click="handleDownloadQuery"
+                      >
+                        <span class="i-lucide-download shrink-0 h-3.5 w-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{{ t('pages.queries.shortcuts.saveAs', { key: modifierKey }) }}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+
+                <!-- Status info -->
+                <div class="text-xs text-muted-foreground py-1 flex flex-wrap gap-x-2 min-w-0 items-center justify-end">
+                  <span v-if="activeConnection" class="font-medium break-all">{{ activeConnection.name }}</span>
+                  <span v-if="activeDatabase" class="break-all">/ {{ activeDatabase }}</span>
+                  <span v-if="activeSchema" class="text-muted-foreground break-all" :title="t('pages.queries.workspace.completionSchema')">· {{ activeSchema }}</span>
+                </div>
+              </div>
+
+              <!-- Editor -->
+              <div class="flex-1 overflow-hidden">
+                <KeepAlive :max="24">
+                  <SQLEditor
+                    v-if="activeViewKind === 'editor' && activeTab"
+                    :key="activeTab.id"
+                    v-model="editorContent"
+                    height="100%"
+                    :dialect="activeMonacoDialect"
+                    :cql="isCqlEditor"
+                    :completion-context="completionContext"
+                    :is-executing="activeTab.isExecuting"
+                    :font-size="appStore.editorConfig.fontSize"
+                    :tab-size="appStore.editorConfig.tabSize"
+                    :word-wrap="appStore.editorConfig.wordWrap"
+                    :minimap="appStore.editorConfig.showMinimap"
+                    :show-line-numbers="appStore.editorConfig.showLineNumbers"
+                    :format-sql="handleFormatSql"
+                    @execute="(details) => executeQuery(details)"
+                    @explain="handleExplainStatement"
+                    @statement-not-found="toast.error(t('pages.queries.notifications.noStatementFound'))"
+                    @save="handleSaveQuery"
+                  />
+                </KeepAlive>
+                <div v-if="activeViewKind === 'editor' && !activeTab" class="flex h-full items-center justify-center">
+                  <div class="px-6 text-center max-w-md">
+                    <!-- Welcome message -->
+                    <span class="i-carbon-document text-muted-foreground mx-auto mb-4 h-12 w-12 block" />
+                    <p class="text-muted-foreground mb-4">
+                      {{ getConnectionId() ? t('pages.queries.landing.ready') : t('pages.queries.noTab') }}
+                    </p>
+
+                    <!-- Action buttons -->
+                    <div class="flex flex-col gap-2">
+                      <Button v-if="workspaceId" :variant="workspaceConnected ? 'default' : 'outline'" size="sm" class="w-full" @click="handleNewTab">
+                        {{ t('pages.queries.newTab') }}
+                      </Button>
+                      <Button v-if="!getConnectionId()" variant="outline" size="sm" class="w-full" @click="router.push('/connections')">
+                        {{ t('pages.queries.landing.selectConnection') }}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            <!-- Result Panel -->
-            <QueryResultPanel
-              v-if="activeViewKind === 'editor' && showResultPanel"
-              :results="activeTab?.results"
-              :error="activeTab?.error"
-              :is-executing="activeTab?.isExecuting"
-              :execution-time="activeTab?.executionTime"
-              :sql="activeTab?.lastExecutedSql ?? activeTab?.content"
-              :connection-id="activeTab?.connectionId || undefined"
-              :database="activeDatabase"
-              :explain-plan="activeTab?.explainPlan ?? null"
-              :is-explaining="activeTab?.isExplaining ?? false"
-              :explain-error="activeTab?.explainError ?? null"
-              @close="closeResultPanel"
-              @refresh="handleNewTab"
-            />
+              <!-- Result Panel -->
+              <Transition name="result-panel">
+                <QueryResultPanel
+                  v-if="activeViewKind === 'editor' && showResultPanel"
+                  :results="activeTab?.results"
+                  :error="activeTab?.error"
+                  :is-executing="activeTab?.isExecuting"
+                  :execution-time="activeTab?.executionTime"
+                  :sql="activeTab?.lastExecutedSql ?? activeTab?.content"
+                  :connection-id="activeTab?.connectionId || undefined"
+                  :database="activeDatabase"
+                  :explain-plan="activeTab?.explainPlan ?? null"
+                  :is-explaining="activeTab?.isExplaining ?? false"
+                  :explain-error="activeTab?.explainError ?? null"
+                  @close="closeResultPanel"
+                  @refresh="handleNewTab"
+                />
+              </Transition>
+            </div>
           </div>
         </div>
       </div>
@@ -1756,6 +1795,26 @@ function closeResultPanel() {
 
   .query-editor-toolbar {
     border-bottom-width: 1px;
+  }
+}
+
+.result-panel-enter-active {
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.result-panel-leave-active {
+  transition: opacity 110ms ease-out;
+}
+
+.result-panel-enter-from,
+.result-panel-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result-panel-enter-active,
+  .result-panel-leave-active {
+    transition: none;
   }
 }
 </style>

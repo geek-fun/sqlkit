@@ -486,7 +486,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
         <div
           v-for="profile in filteredProfiles"
           :key="profile.id"
-          class="p-4 border rounded-lg cursor-pointer transition-colors hover:bg-accent/50"
+          class="ui-pressable p-4 border rounded-lg cursor-pointer transition-colors duration-150 focus-visible:outline-none hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
           role="button"
           tabindex="0"
           @click="openProfileEdit(profile)"
@@ -555,7 +555,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
         </div>
 
         <div
-          class="p-4 border rounded-lg border-dashed flex min-h-[86px] cursor-pointer transition-colors items-center justify-center hover:bg-accent/50"
+          class="ui-pressable p-4 border rounded-lg border-dashed flex min-h-[86px] cursor-pointer transition-colors duration-150 items-center justify-center focus-visible:outline-none hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
           role="button"
           tabindex="0"
           @click="openProfileCreate"
@@ -639,7 +639,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
         />
 
         <Card
-          class="border-dashed cursor-pointer transition-colors hover:border-primary hover:bg-accent/50"
+          class="ui-pressable border-dashed cursor-pointer transition-colors duration-150 hover:border-primary hover:bg-accent/50 motion-reduce:transition-none"
           @click="handleAddConnection"
         >
           <div class="p-4 text-center flex flex-col min-h-40 items-center justify-center space-y-3">
@@ -665,7 +665,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
     <!-- Floating Add Connection — INSIDE the relative page container so the
            absolute anchor tracks the content edge even with a side panel open -->
     <button
-      class="text-white rounded-full bg-blue-600 flex h-14 w-14 cursor-pointer shadow-lg transition-colors items-center bottom-6 right-6 justify-center absolute dark:bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-700"
+      class="ui-pressable text-white rounded-full bg-blue-600 flex h-14 w-14 cursor-pointer shadow-lg transition-colors duration-150 items-center bottom-6 right-6 justify-center absolute focus-visible:outline-none dark:bg-blue-600 hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none dark:hover:bg-blue-700"
       @click="handleAddConnection"
     >
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-6 w-6">

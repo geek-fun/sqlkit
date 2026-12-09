@@ -200,7 +200,7 @@ defineExpose({ focusActive })
             :tabindex="activeId === id ? 0 : -1"
             :title="`${connection.name} · ${statusLabel}`"
             :aria-description="statusLabel"
-            class="text-body pl-2.5 pr-1 rounded-md flex flex-1 gap-1.5 h-full min-w-0 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            class="ui-pressable text-body pl-2.5 pr-1 rounded-md flex flex-1 gap-1.5 h-full min-w-0 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             :class="{ 'font-medium': activeId === id }"
             @click="emit('select', id)"
             @keydown="handleKeys($event, index)"

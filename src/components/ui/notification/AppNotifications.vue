@@ -44,7 +44,7 @@ const { toasts, dismiss } = useNotifications()
 
         <!-- Dismiss -->
         <button
-          class="text-muted-foreground flex-shrink-0 transition-colors hover:text-foreground"
+          class="ui-pressable text-muted-foreground rounded-sm flex-shrink-0 transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           :aria-label="t('common.buttons.dismiss')"
           @click="dismiss(item.id)"
         >
@@ -56,16 +56,29 @@ const { toasts, dismiss } = useNotifications()
 </template>
 
 <style scoped>
-.toast-enter-active,
+.toast-enter-active {
+  transition:
+    transform 220ms var(--motion-ease-out),
+    opacity 180ms ease-out;
+}
 .toast-leave-active {
-  transition: all 0.25s ease;
+  transition:
+    transform 160ms ease-in,
+    opacity 150ms ease-in;
 }
-.toast-enter-from {
-  opacity: 0;
-  transform: translateX(100%);
-}
+.toast-enter-from,
 .toast-leave-to {
   opacity: 0;
   transform: translateX(100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter-active,
+  .toast-leave-active {
+    transition: opacity 1ms linear;
+  }
+  .toast-enter-from,
+  .toast-leave-to {
+    transform: none;
+  }
 }
 </style>

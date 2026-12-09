@@ -37,7 +37,7 @@ function hasDismissable() {
     <Teleport to="#app-pane-header-actions" defer>
       <button
         v-if="hasDismissable()"
-        class="header-icon-btn"
+        class="ui-pressable header-icon-btn focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         :aria-label="t('transfer.tasks.clearCompleted')"
         :title="t('transfer.tasks.clearCompleted')"
         @click="transferStore.clearCompletedTasks()"
@@ -58,13 +58,15 @@ function hasDismissable() {
           <span class="text-xs text-foreground/60 font-medium">{{ t('transfer.tasks.noTasks') }}</span>
         </div>
 
-        <TaskCard
-          v-for="task in transferStore.runningTasks"
-          :key="task.id"
-          :task="task"
-          @go-to-task="handleGoToTask(task)"
-          @dismiss="handleDismiss(task.id)"
-        />
+        <TransitionGroup v-else name="task-list" tag="div" class="space-y-2">
+          <TaskCard
+            v-for="task in transferStore.runningTasks"
+            :key="task.id"
+            :task="task"
+            @go-to-task="handleGoToTask(task)"
+            @dismiss="handleDismiss(task.id)"
+          />
+        </TransitionGroup>
       </div>
     </div>
   </div>
@@ -90,11 +92,44 @@ function hasDismissable() {
   background: transparent;
   color: hsl(var(--muted-foreground));
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    background-color var(--motion-fast) ease-out,
+    color var(--motion-fast) ease-out;
 }
 
 .header-icon-btn:hover {
   background: hsl(var(--muted));
   color: hsl(var(--foreground));
+}
+
+.task-list-enter-active {
+  transition:
+    opacity 160ms var(--motion-ease-out),
+    transform 160ms var(--motion-ease-out);
+}
+
+.task-list-leave-active {
+  transition:
+    opacity 120ms ease-in,
+    transform 120ms ease-in;
+}
+
+.task-list-enter-from,
+.task-list-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-icon-btn,
+  .task-list-enter-active,
+  .task-list-leave-active {
+    transition: none;
+  }
+
+  .task-list-enter-from,
+  .task-list-leave-to {
+    transform: none;
+  }
 }
 </style>

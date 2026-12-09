@@ -229,8 +229,8 @@ defineExpose({ refresh: fetchFiles })
   <div class="flex flex-col h-full">
     <!-- Header -->
     <div class="px-2 py-1.5 flex shrink-0 gap-2 items-center">
-      <button type="button" class="text-xs text-muted-foreground font-semibold text-left flex flex-1 gap-2 min-w-0 cursor-pointer uppercase items-center" :aria-expanded="!isCollapsed" @click="toggleExpand">
-        <span class="i-carbon-chevron-right shrink-0 h-3 w-3 transition-transform" :class="{ 'rotate-90': !isCollapsed }" />
+      <button type="button" class="ui-pressable text-xs text-muted-foreground font-semibold text-left rounded flex flex-1 gap-2 min-w-0 cursor-pointer uppercase transition-colors duration-150 items-center hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none" :aria-expanded="!isCollapsed" @click="toggleExpand">
+        <span class="i-carbon-chevron-right shrink-0 h-3 w-3 transition-transform duration-150 ease-out motion-reduce:transition-none" :class="{ 'rotate-90': !isCollapsed }" />
         <span class="i-carbon-document-blank shrink-0 h-3.5 w-3.5" />
         <span class="truncate">{{ t('sidebar.savedQueries.header') }}</span>
       </button>
@@ -252,7 +252,7 @@ defineExpose({ refresh: fetchFiles })
     <!-- Body (when expanded) -->
     <div v-if="!isCollapsed" class="flex-1 overflow-auto">
       <div v-if="loading" class="text-xs text-muted-foreground px-2 py-2 flex gap-2 items-center">
-        <span class="i-carbon-loading h-3 w-3 animate-spin" />
+        <span class="i-carbon-loading h-3 w-3 motion-safe:animate-spin" />
         {{ t('sidebar.loading') }}
       </div>
       <template v-else>

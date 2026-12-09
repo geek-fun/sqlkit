@@ -17,7 +17,7 @@ const delegatedProps = computed(() => {
   <SelectTrigger
     v-bind="delegatedProps"
     :class="cn(
-      'flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 [&>span]:flex-1 [&>span]:min-w-0 [&>span]:overflow-hidden cursor-pointer',
+      'group ui-pressable flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1.5 text-sm transition-[border-color,background-color,color,box-shadow] duration-150 motion-reduce:transition-none placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 [&>span]:flex-1 [&>span]:min-w-0 [&>span]:overflow-hidden cursor-pointer',
       props.class,
     )"
   >
@@ -33,7 +33,7 @@ const delegatedProps = computed(() => {
         stroke-width="2"
         stroke-linecap="round"
         stroke-linejoin="round"
-        class="opacity-50 h-4 w-4"
+        class="opacity-50 h-4 w-4 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none"
       >
         <path d="m6 9 6 6 6-6" />
       </svg>

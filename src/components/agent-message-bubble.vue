@@ -1202,6 +1202,19 @@ details[open] .activity-chevron {
   background: hsl(var(--muted) / 0.55);
   border-color: hsl(var(--primary) / 0.3);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .dot,
+  .activity-icon-pulsing,
+  .compaction-icon-pulsing {
+    animation: none;
+  }
+
+  .activity-chevron,
+  .compaction-chevron {
+    transition: none;
+  }
+}
 </style>
 
 <style>

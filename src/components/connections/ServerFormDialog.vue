@@ -1533,10 +1533,10 @@ function handleSave() {
               <span class="font-medium whitespace-nowrap">{{ t(step.label) }}</span>
               <!-- Spacer + progress bar: fill remaining space -->
               <span v-if="step.status === 'running' && step.progress" class="flex flex-1 gap-1.5 min-w-0 items-center">
-                <span class="rounded-full bg-muted flex-1 h-1 min-w-[40px]">
+                <span class="rounded-full bg-muted flex-1 h-1 min-w-[40px] overflow-hidden">
                   <span
-                    class="rounded-full bg-primary h-1 block transition-all duration-300"
-                    :style="{ width: `${Math.min(100, (step.progress.downloaded / step.progress.total) * 100)}%` }"
+                    class="rounded-full bg-primary h-1 w-full block origin-left transition-transform duration-300 motion-reduce:transition-none"
+                    :style="{ transform: `scaleX(${Math.min(1, step.progress.downloaded / step.progress.total)})` }"
                   />
                 </span>
                 <span class="text-muted-foreground text-right shrink-0 w-[3.5ch] tabular-nums">{{ Math.round(step.progress.downloaded / 1024 / 1024 * 10) / 10 }} MB</span>
