@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useDataGridCopy } from '@/composables/useDataGridCopy'
+import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
 import { useConnectionStore } from '@/store'
 import { formatApiError, isApiError } from '@/types/api'
 import { isCqlDatabase } from '@/types/connection'
@@ -70,6 +71,20 @@ const selectedResult = ref('0')
 const resultSets = computed(() => props.results?.resultSets ?? [])
 const isScriptResult = computed(() => resultSets.value.length > 0)
 const selectedResults = computed(() => resultSets.value[Number(selectedResult.value)] ?? props.results)
+
+const outputTabsRef = ref<HTMLElement | null>(null)
+const {
+  visible: outputIndicatorVisible,
+  isMoving: outputIndicatorMoving,
+  indicatorStyle: outputIndicatorStyle,
+} = useLiquidIndicator({
+  containerRef: outputTabsRef,
+  getActiveElement: () => outputTabsRef.value?.querySelector<HTMLElement>('[data-output-active="true"]') ?? null,
+  watchSources: [
+    activeOutputView,
+    () => resultSets.value.length,
+  ],
+})
 
 const handleResultSelectorOpen = (open: boolean) => {
   if (open)
@@ -362,51 +377,75 @@ const handleExport = (action: typeof exportActions[number]) => {
     </div>
 
     <div class="result-toolbar text-xs px-3 bg-muted/20 flex shrink-0 gap-1 h-9 min-w-0 items-center">
-      <Select
-        v-if="resultSets.length > 1"
-        v-model="selectedResult"
-        :disabled="displayExecuting"
-        @update:open="handleResultSelectorOpen"
-        @update:model-value="activeOutputView = 'results'"
-      >
-        <SelectTrigger
-          class="result-set-selector text-xs px-2 shrink-0 h-7 w-40"
-          :class="activeOutputView === 'results' ? 'bg-accent text-accent-foreground' : ''"
-          :aria-label="t('components.queryResult.selectResult')"
+      <div ref="outputTabsRef" class="flex shrink-0 gap-1 items-center relative">
+        <span
+          v-show="outputIndicatorVisible"
+          aria-hidden="true"
+          class="output-liquid-pill rounded-md bg-accent pointer-events-none left-0 top-0 absolute z-0"
+          :class="{ 'output-liquid-pill--moving': outputIndicatorMoving }"
+          :style="outputIndicatorStyle"
+        />
+        <Select
+          v-if="resultSets.length > 1"
+          v-model="selectedResult"
+          :disabled="displayExecuting"
+          @update:open="handleResultSelectorOpen"
+          @update:model-value="activeOutputView = 'results'"
         >
-          <SelectValue>
-            {{ t('components.queryResult.resultSet', { index: Number(selectedResult) + 1, count: resultSets.length }) }}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem v-for="(_, index) in resultSets" :key="index" :value="String(index)">
-            {{ t('components.queryResult.resultSet', { index: index + 1, count: resultSets.length }) }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-      <Button
-        v-else
-        size="sm"
-        variant="ghost"
-        class="text-xs px-2 shrink-0 h-6"
-        :class="activeOutputView === 'results' ? 'bg-accent text-accent-foreground' : ''"
-        :aria-pressed="activeOutputView === 'results'"
-        :disabled="!displayResults && !displayExecuting"
-        @click="activeOutputView = 'results'"
-      >
-        {{ t('pages.queries.explain.tabLabels.results') }}
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        class="text-xs px-2 shrink-0 h-6"
-        :class="activeOutputView === 'explain' ? 'bg-accent text-accent-foreground' : ''"
-        :aria-pressed="activeOutputView === 'explain'"
-        :disabled="!explainPlan && !isExplaining && !explainError"
-        @click="activeOutputView = 'explain'"
-      >
-        {{ t('pages.queries.explain.tabLabels.explain') }}
-      </Button>
+          <SelectTrigger
+            class="result-set-selector text-xs px-2 shrink-0 h-7 w-40 relative z-10"
+            :class="activeOutputView === 'results'
+              ? outputIndicatorVisible
+                ? 'bg-transparent text-accent-foreground'
+                : 'bg-accent text-accent-foreground'
+              : ''"
+            :data-output-active="activeOutputView === 'results' ? 'true' : undefined"
+            :aria-label="t('components.queryResult.selectResult')"
+          >
+            <SelectValue>
+              {{ t('components.queryResult.resultSet', { index: Number(selectedResult) + 1, count: resultSets.length }) }}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="(_, index) in resultSets" :key="index" :value="String(index)">
+              {{ t('components.queryResult.resultSet', { index: index + 1, count: resultSets.length }) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Button
+          v-else
+          size="sm"
+          variant="ghost"
+          class="text-xs px-2 shrink-0 h-6 relative z-10"
+          :class="activeOutputView === 'results'
+            ? outputIndicatorVisible
+              ? 'bg-transparent text-accent-foreground hover:bg-transparent'
+              : 'bg-accent text-accent-foreground'
+            : ''"
+          :data-output-active="activeOutputView === 'results' ? 'true' : undefined"
+          :aria-pressed="activeOutputView === 'results'"
+          :disabled="!displayResults && !displayExecuting"
+          @click="activeOutputView = 'results'"
+        >
+          {{ t('pages.queries.explain.tabLabels.results') }}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          class="text-xs px-2 shrink-0 h-6 relative z-10"
+          :class="activeOutputView === 'explain'
+            ? outputIndicatorVisible
+              ? 'bg-transparent text-accent-foreground hover:bg-transparent'
+              : 'bg-accent text-accent-foreground'
+            : ''"
+          :data-output-active="activeOutputView === 'explain' ? 'true' : undefined"
+          :aria-pressed="activeOutputView === 'explain'"
+          :disabled="!explainPlan && !isExplaining && !explainError"
+          @click="activeOutputView = 'explain'"
+        >
+          {{ t('pages.queries.explain.tabLabels.explain') }}
+        </Button>
+      </div>
 
       <template v-if="activeOutputView === 'results'">
         <div class="mx-1 bg-border shrink-0 h-4 w-px" aria-hidden="true" />
@@ -603,6 +642,22 @@ const handleExport = (action: typeof exportActions[number]) => {
 
 .result-export-menu {
   display: none;
+}
+
+.output-liquid-pill {
+  transform-origin: center center;
+  transition: box-shadow 180ms ease-out;
+}
+
+.output-liquid-pill--moving {
+  will-change: transform, width, height;
+  box-shadow: var(--liquid-sheen);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .output-liquid-pill {
+    transition: none;
+  }
 }
 
 @container query-result (max-width: 720px) {
