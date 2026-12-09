@@ -3,7 +3,6 @@ import type { HistoryEntry, HistoryEntryStatus } from '@/store'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import AppLayout from '@/components/layout/AppLayout.vue'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -139,7 +138,7 @@ function handleToggleFavorite(id: string) {
 </script>
 
 <template>
-  <AppLayout>
+  <div class="h-full">
     <div class="px-6 pb-6 pt-4 flex flex-col gap-4 h-full overflow-auto">
       <!-- Filters -->
       <div class="flex gap-2 items-center">
@@ -414,5 +413,5 @@ function handleToggleFavorite(id: string) {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  </AppLayout>
+  </div>
 </template>

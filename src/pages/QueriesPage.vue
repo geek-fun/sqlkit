@@ -12,7 +12,6 @@ import { isSshTunnelStrippedError, shouldStripSshTunnel } from '@/common'
 import { DataTableView, QueryResultPanel, QueryTabs } from '@/components/database-browser'
 import ListingTab from '@/components/database-browser/ListingTab.vue'
 import ErDiagramView from '@/components/er-diagram/ErDiagramView.vue'
-import AppLayout from '@/components/layout/AppLayout.vue'
 import ConnectionWorkspaceTabs from '@/components/layout/ConnectionWorkspaceTabs.vue'
 import { CreateDatabaseDialog, CreateObjectDialog, CreateTableDialog, DatabaseTreeToolbar, DisconnectedWorkspaceCard, DropDatabaseDialog, SavedQueriesPanel, SchemaTree, SidebarSplitView } from '@/components/sidebar'
 import SQLEditor from '@/components/SQLEditor.vue'
@@ -49,6 +48,7 @@ const { modifierKey } = usePlatform()
 const resultPanels = ref<Record<string, boolean>>({})
 const workspaceTreeEpochs = ref<Record<string, number>>({})
 const workspaceTreeKey = (id: string) => `${id}:${workspaceTreeEpochs.value[id] ?? 0}`
+const isPageActive = ref(true)
 const DEFAULT_SIDEBAR_WIDTH = 250
 const sidebarWidth = ref(DEFAULT_SIDEBAR_WIDTH)
 const workspaceTabsRef = ref<InstanceType<typeof ConnectionWorkspaceTabs>>()
@@ -573,10 +573,12 @@ const unbindGlobalKeydown = () => {
 
 onMounted(bindGlobalKeydown)
 onActivated(() => {
+  isPageActive.value = true
   bindGlobalKeydown()
   connectionStore.setActiveConnection(workspaceId.value)
 })
 onDeactivated(() => {
+  isPageActive.value = false
   unbindGlobalKeydown()
 })
 onUnmounted(() => {
@@ -1327,8 +1329,8 @@ function closeResultPanel() {
 </script>
 
 <template>
-  <AppLayout>
-    <template v-if="tabStore.workspaceIds?.length" #leading>
+  <div class="h-full">
+    <Teleport v-if="isPageActive && tabStore.workspaceIds?.length" to="#app-main-bar-leading" defer>
       <ConnectionWorkspaceTabs
         ref="workspaceTabsRef"
         :ids="tabStore.workspaceIds"
@@ -1337,7 +1339,7 @@ function closeResultPanel() {
         @select="focusWorkspace"
         @close="requestWorkspaceClose"
       />
-    </template>
+    </Teleport>
 
     <div
       id="query-workspace"
@@ -1735,7 +1737,7 @@ function closeResultPanel() {
       @update:open="(v: boolean) => createTableDialogOpen = v"
       @create="handleCreateTable"
     />
-  </AppLayout>
+  </div>
 </template>
 
 <style scoped>
