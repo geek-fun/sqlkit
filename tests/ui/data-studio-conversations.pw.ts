@@ -175,6 +175,50 @@ test('shows the Recent section and borderless New Chat when all conversations ar
   await expect(page.getByRole('heading', { name: 'New Chat', exact: true })).toBeVisible()
 })
 
+test('keeps the latest Data Studio message in view through layout changes unless reading history', async ({ page, tauri }) => {
+  await setupConversations(page, tauri)
+  tauri.handle('load_session_messages', ({ sessionId }) => {
+    if (sessionId !== 'recent' && sessionId !== 'pinned')
+      return []
+    const paragraphs = Array.from({ length: 50 }, (_, index) => `Query plan observation ${index + 1}.`)
+    return [
+      {
+        id: `${sessionId}-assistant`,
+        session_id: sessionId,
+        role: 'assistant',
+        content: [...paragraphs, `Latest answer in ${sessionId}`].join('\n\n'),
+        created_at: Date.now(),
+      },
+    ]
+  })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/data-studio')
+
+  const transcript = page.locator('.chat-messages-stage [data-radix-scroll-area-viewport]')
+  const latest = page.getByText('Latest answer in recent', { exact: true })
+  const distanceToBottom = () => transcript.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
+  await expect(latest).toBeInViewport()
+  await expect.poll(distanceToBottom).toBeLessThanOrEqual(1)
+
+  await page.setViewportSize({ width: 900, height: 600 })
+  await expect.poll(distanceToBottom).toBeLessThanOrEqual(1)
+  await expect(latest).toBeInViewport()
+
+  await transcript.hover()
+  await page.mouse.wheel(0, -450)
+  await expect.poll(distanceToBottom).toBeGreaterThan(400)
+  const readingPosition = await transcript.evaluate(el => el.scrollTop)
+  const previousHeight = await transcript.evaluate(el => el.clientHeight)
+  await page.setViewportSize({ width: 900, height: 700 })
+  await expect.poll(() => transcript.evaluate(el => el.clientHeight)).toBeGreaterThan(previousHeight)
+  await expect.poll(() => transcript.evaluate(el => el.scrollTop)).toBe(readingPosition)
+  await expect(latest).not.toBeInViewport()
+
+  await page.getByRole('button', { name: /^Review schema changes/ }).press('Enter')
+  await expect(page.getByText('Latest answer in pinned', { exact: true })).toBeInViewport()
+  await expect.poll(distanceToBottom).toBeLessThanOrEqual(1)
+})
+
 test('runs the conversation lifecycle through Data Studio', async ({ page, tauri }) => {
   const { deletes, purges, failDelete } = await setupConversations(page, tauri)
   await page.goto('/data-studio')
