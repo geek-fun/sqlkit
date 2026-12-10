@@ -143,7 +143,11 @@ watch(sidebarOpen, (open) => {
   if (!open && searchOpen.value)
     searchOpen.value = false
 })
-const permissionMenuOpen = ref(false)
+const permissionTrigger = useTemplateRef<HTMLButtonElement>('permissionTrigger')
+const permissionMenuSessionId = ref<string>()
+const permissionMenuOpen = computed(() =>
+  permissionMenuSessionId.value !== undefined && permissionMenuSessionId.value === activeSession.value?.id,
+)
 const showModifyModal = ref(false)
 const selectedSourceIdx = ref<number>(-1)
 const addSourceOpen = ref(false)
@@ -254,8 +258,16 @@ async function confirmAddSource() {
   }
 }
 
-async function setAutoMode(auto: boolean) {
-  permissionMenuOpen.value = false
+const togglePermissionMenu = () => {
+  permissionMenuSessionId.value = permissionMenuOpen.value ? undefined : activeSession.value?.id
+}
+
+const setAutoMode = async (auto: boolean) => {
+  if (!permissionMenuOpen.value)
+    return
+
+  permissionMenuSessionId.value = undefined
+  permissionTrigger.value?.focus()
   await dataStudioStore.setSessionPermissionsMode(auto ? 'Auto' : 'Ask')
 }
 
@@ -318,7 +330,7 @@ useEventListener(window, 'keydown', handleNavigationShortcut)
 watch(() => activeSession.value?.id, (id) => {
   showModifyModal.value = false
   resetAddSourceState()
-  permissionMenuOpen.value = false
+  permissionMenuSessionId.value = undefined
   if (id)
     void dataStudioStore.loadConfirmationRulesFromDb(id)
 })
@@ -658,11 +670,12 @@ function syncAllProviderModels() {
                 <!-- Permission mode picker -->
                 <div class="permission-picker">
                   <button
+                    ref="permissionTrigger"
                     class="permission-trigger ui-pressable"
                     :disabled="activeSessionSources.length === 0"
                     :aria-expanded="permissionMenuOpen"
                     :title="t('dataStudio.modifySource.accessPermissions')"
-                    @click.stop="activeSessionSources.length > 0 && (permissionMenuOpen = !permissionMenuOpen)"
+                    @click.stop="togglePermissionMenu"
                   >
                     <span
                       class="permission-trigger-icon h-4 w-4"
@@ -674,7 +687,7 @@ function syncAllProviderModels() {
                     <span class="permission-trigger-chevron i-carbon-chevron-down h-3.5 w-3.5" />
                   </button>
                   <Transition name="menu-rise">
-                    <div v-if="permissionMenuOpen" class="permission-menu">
+                    <div v-show="permissionMenuOpen" class="permission-menu" :inert="!permissionMenuOpen">
                       <div class="permission-menu-title">
                         {{ t('dataStudio.modifySource.accessPermissions') }}
                       </div>
