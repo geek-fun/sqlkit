@@ -65,6 +65,9 @@ const { visible, isMoving, indicatorStyle } = useLiquidIndicator({
 
 .tabs-liquid-list[data-liquid-ready='true'] :deep([role='tab'][data-state='active']) {
   background-color: transparent;
+}
+
+.tabs-liquid-list[data-liquid-ready='true'] :deep([role='tab'][data-state='active']:not(:focus-visible)) {
   box-shadow: none;
 }
 

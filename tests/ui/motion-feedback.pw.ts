@@ -151,6 +151,45 @@ test('honors prefers-reduced-motion across pressable scrims and route transition
   expect(Math.abs(pillBox!.y - historyBox!.y)).toBeLessThan(1)
 })
 
+test('snaps a moving navigation indicator when reduced motion is enabled', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.install()
+  await page.goto('/connections')
+
+  const pill = page.locator('.nav-liquid-pill')
+  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  await expect(pill).toBeVisible()
+  // Pause animation frames so the spring cannot settle on its own before the preference changes.
+  await page.clock.pauseAt(Date.now() + 1_000)
+  await settings.press('Enter')
+  await expect(pill).toHaveClass(/nav-liquid-pill--moving/)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(pill).not.toHaveClass(/nav-liquid-pill--moving/)
+  expect(await pill.boundingBox()).toEqual(await settings.boundingBox())
+})
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`keeps keyboard focus visible on the selected tab in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 900, height: 600 })
+    await page.goto('/settings')
+    await expect(page.locator('html')).toHaveAttribute('theme', colorScheme)
+
+    const general = page.getByRole('tab', { name: 'General', exact: true })
+    const editor = page.getByRole('tab', { name: 'Editor', exact: true })
+    await general.focus()
+    await page.keyboard.press('ArrowRight')
+
+    await expect(editor).toBeFocused()
+    await expect(editor).toHaveAttribute('aria-selected', 'true')
+    await expect(editor).not.toHaveCSS('box-shadow', 'none')
+    await page.keyboard.press('Tab')
+    await expect(editor).not.toBeFocused()
+    await expect(editor).toHaveCSS('box-shadow', 'none')
+  })
+}
+
 test('glides nav rail and tab indicators smoothly with jelly spring physics', async ({ page }) => {
   await page.goto('/connections')
   const pill = page.locator('.nav-liquid-pill')

@@ -737,6 +737,56 @@ test('eases the conversation sidebar through intermediate widths and respects re
   await expect(toggle).toBeFocused()
 })
 
+test('disables the outgoing permissions menu when switching conversations', async ({ page, tauri }) => {
+  const { rows } = await setupConversations(page, tauri)
+  const source = {
+    sourceId: 'example',
+    alias: 'Example source',
+    kind: 'database',
+    databaseType: 'SQLITE',
+  }
+  const sources = JSON.stringify([source])
+  rows.forEach(row => rows.set(row.id, { ...row, sources }))
+  const updates: Record<string, unknown>[] = []
+  tauri.handle('update_session_meta', (args) => {
+    updates.push(args)
+  })
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/data-studio')
+  const sidebar = page.getByRole('complementary', { name: 'Conversations' })
+  const trigger = page.locator('.permission-trigger')
+  await sidebar.getByRole('button', { name: /^Investigate query timeouts/ }).click()
+  await trigger.click()
+  await expect(page.getByRole('button', { name: 'Auto', exact: true })).toBeVisible()
+
+  const outgoingOption = await sidebar.getByRole('button', { name: /^Review schema changes/ }).evaluate(async (row) => {
+    const option = document.querySelector<HTMLButtonElement>('.permission-menu-item:last-child')!
+    row.click()
+    await Promise.resolve()
+
+    option.focus()
+    const { x, y, width, height } = option.getBoundingClientRect()
+    return {
+      focusable: document.activeElement === option,
+      clickable: option.contains(document.elementFromPoint(x + width / 2, y + height / 2)),
+    }
+  })
+
+  expect(outgoingOption).toEqual({ focusable: false, clickable: false })
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('heading', { name: 'Review schema changes', exact: true })).toBeVisible()
+  expect(updates).toEqual([])
+
+  await trigger.press('Enter')
+  await page.getByRole('button', { name: 'Auto', exact: true }).press('Enter')
+  await expect(trigger).toBeFocused()
+  await expect(trigger).toHaveText('Auto')
+  await expect.poll(() => updates).toEqual([
+    { sessionId: 'pinned', permissionsMode: 'Auto' },
+  ])
+})
+
 test('navigates conversations back and forward and searches the sidebar', async ({ page, tauri }, testInfo) => {
   await setupConversations(page, tauri)
   await page.setViewportSize({ width: 1280, height: 800 })
