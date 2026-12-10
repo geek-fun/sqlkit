@@ -3,7 +3,7 @@ import type { ChatTurnItem } from '@/common'
 import type { AgentToolCall, SessionProgress } from '@/store/dataStudioStore'
 import type { ChatMessage } from '@/types/chat'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   extractChatTurns,
@@ -73,17 +73,9 @@ const { llmSettings } = storeToRefs(appStore)
 
 const inputText = ref('')
 const scrollAreaRef = ref<{ viewportElement: HTMLElement | null } | null>(null)
+const viewportEl = computed(() => scrollAreaRef.value?.viewportElement ?? null)
 const reviewingTool = ref<AgentToolCall | null>(null)
 const recoveryBusy = computed(() => props.readOnly || props.isLoading || (props.progress?.phase === 'preparing' && !props.error))
-const retryToolCall = (tool: AgentToolCall) => {
-  if (recoveryBusy.value)
-    return
-  emit('send', t('dataStudio.agent.message.retryPrompt', {
-    tool: tool.toolName,
-    args: JSON.stringify(tool.args, null, 2),
-  }))
-  forceScrollToBottom()
-}
 const currentTurnStart = computed(() => props.messages.reduce((index, message, current) => message.role === 'user'
   ? current
   : index, -1))
@@ -96,7 +88,15 @@ const awaitingDecision = computed(() => {
 // ── Smart scroll ──────────────────────────────────────────────────────
 
 const STICKY_THRESHOLD_PX = 32
+const SCROLL_UP_THRESHOLD_PX = 2
 const stickToBottom = ref(true)
+const readScrollPosition = (el: HTMLElement) => ({
+  top: el.scrollTop,
+  height: el.scrollHeight,
+  viewportHeight: el.clientHeight,
+})
+let lastScrollPosition: ReturnType<typeof readScrollPosition> | undefined
+let scrollRafId = 0
 
 const chatTurns = computed(() => extractChatTurns(props.messages))
 const showHistoryMinimap = computed(() => props.feature === 'dataStudio' && chatTurns.value.length >= 2)
@@ -122,12 +122,8 @@ const handleToggleBookmark = (turnId: string) => {
     saveBookmarkedTurnIds(bookmarkStorageKey.value, updated)
 }
 
-const getViewport = (): HTMLElement | null => scrollAreaRef.value?.viewportElement ?? null
-
-function isNearBottom(el: HTMLElement): boolean {
-  const distance = el.scrollHeight - (el.scrollTop + el.clientHeight)
-  return distance <= STICKY_THRESHOLD_PX
-}
+const isNearBottom = (el: HTMLElement): boolean =>
+  el.scrollHeight - (el.scrollTop + el.clientHeight) <= STICKY_THRESHOLD_PX
 
 const syncActiveTurnFromViewport = (el: HTMLElement) => {
   if (chatTurns.value.length === 0) {
@@ -145,7 +141,7 @@ const syncActiveTurnFromViewport = (el: HTMLElement) => {
 }
 
 const handleJumpToTurn = (turn: ChatTurnItem) => {
-  const el = getViewport()
+  const el = viewportEl.value
   if (!el)
     return
   const target = Array.from(el.querySelectorAll<HTMLElement>('[data-turn-id]')).find(
@@ -168,58 +164,38 @@ const handleJumpToTurn = (turn: ChatTurnItem) => {
   }
 }
 
-let scrollRafId = 0
-
-function scrollToBottomForce() {
-  if (!stickToBottom.value)
-    return
-  if (scrollRafId)
-    cancelAnimationFrame(scrollRafId)
-  scrollRafId = requestAnimationFrame(() => {
-    scrollRafId = 0
-    if (!stickToBottom.value)
-      return
-    const el = getViewport()
-    if (!el)
-      return
-    el.scrollTop = el.scrollHeight
-    if (chatTurns.value.length > 0)
-      activeTurnIndex.value = chatTurns.value.length - 1
-  })
-}
-
-function scrollToBottomBatched() {
-  if (!stickToBottom.value || scrollRafId)
+const scrollToBottomBatched = () => {
+  if (!stickToBottom.value || !viewportEl.value || scrollRafId)
     return
   scrollRafId = requestAnimationFrame(() => {
     scrollRafId = 0
-    const el = getViewport()
-    if (!el)
+    const el = viewportEl.value
+    if (!el || !stickToBottom.value)
       return
     el.scrollTop = el.scrollHeight
-    if (chatTurns.value.length > 0)
-      activeTurnIndex.value = chatTurns.value.length - 1
+    lastScrollPosition = readScrollPosition(el)
+    activeTurnIndex.value = chatTurns.value.length - 1
   })
 }
 
-function forceScrollToBottom() {
+const forceScrollToBottom = () => {
   stickToBottom.value = true
-  if (scrollRafId)
-    cancelAnimationFrame(scrollRafId)
-  scrollRafId = 0
-  const el = getViewport()
-  if (el)
-    el.scrollTop = el.scrollHeight
-  activeTurnIndex.value = chatTurns.value.length > 0
-    ? chatTurns.value.length - 1
-    : -1
+  scrollToBottomBatched()
 }
 
-function handleViewportScroll() {
-  const el = getViewport()
+const handleViewportScroll = () => {
+  const el = viewportEl.value
   if (!el)
     return
-  stickToBottom.value = isNearBottom(el)
+  const position = readScrollPosition(el)
+  const previous = lastScrollPosition
+  lastScrollPosition = position
+  if (previous?.height === position.height && previous.viewportHeight === position.viewportHeight) {
+    if (isNearBottom(el))
+      stickToBottom.value = true
+    else if (position.top < previous.top - SCROLL_UP_THRESHOLD_PX)
+      stickToBottom.value = false
+  }
   syncActiveTurnFromViewport(el)
 }
 
@@ -238,22 +214,6 @@ watch(
       activeTurnIndex.value = count - 1
   },
   { immediate: true },
-)
-
-watch(
-  () => props.messages.length,
-  () => requestAnimationFrame(() => scrollToBottomForce()),
-)
-
-watch(
-  () => {
-    const msgs = props.messages
-    if (msgs.length === 0)
-      return ''
-    const last = msgs[msgs.length - 1]
-    return `${last.content?.length ?? 0}:${(last as any).thinking?.length ?? 0}:${(last as any).toolCalls?.length ?? 0}`
-  },
-  () => scrollToBottomBatched(),
 )
 
 // ── Model picker ──────────────────────────────────────────────────────
@@ -295,15 +255,25 @@ const recentModelIds = computed(() => (selectedModelId.value
 
 // ── Input ─────────────────────────────────────────────────────────────
 
+const retryToolCall = (tool: AgentToolCall) => {
+  if (recoveryBusy.value)
+    return
+  forceScrollToBottom()
+  emit('send', t('dataStudio.agent.message.retryPrompt', {
+    tool: tool.toolName,
+    args: JSON.stringify(tool.args, null, 2),
+  }))
+}
+
 function sendMessage() {
   if (props.readOnly)
     return
   const text = inputText.value.trim()
   if (!text || props.isLoading)
     return
-  emit('send', text)
   inputText.value = ''
   forceScrollToBottom()
+  emit('send', text)
 }
 
 function onEnterKeydown(e: KeyboardEvent) {
@@ -318,6 +288,7 @@ function onEnterKeydown(e: KeyboardEvent) {
 function handleContinue() {
   if (props.readOnly || props.isLoading)
     return
+  forceScrollToBottom()
   emit('send', 'continue')
 }
 
@@ -345,18 +316,30 @@ function onModelPickerOpen() {
 
 // ── Lifecycle ─────────────────────────────────────────────────────────
 
-onMounted(async () => {
-  await nextTick()
-  const el = getViewport()
-  el?.addEventListener('scroll', handleViewportScroll, { passive: true })
+watch(viewportEl, (el, _previous, onCleanup) => {
+  if (!el)
+    return
+  lastScrollPosition = readScrollPosition(el)
+  el.addEventListener('scroll', handleViewportScroll, { passive: true })
+  // Track the rendered height, including layout changes without a new message.
+  const observer = new ResizeObserver(() => {
+    if (stickToBottom.value)
+      scrollToBottomBatched()
+    else
+      lastScrollPosition = readScrollPosition(el)
+  })
+  observer.observe(el)
+  if (el.firstElementChild)
+    observer.observe(el.firstElementChild)
   forceScrollToBottom()
-})
+  onCleanup(() => {
+    observer.disconnect()
+    el.removeEventListener('scroll', handleViewportScroll)
+  })
+}, { flush: 'post' })
 
 onBeforeUnmount(() => {
-  const el = getViewport()
-  el?.removeEventListener('scroll', handleViewportScroll)
-  if (scrollRafId)
-    cancelAnimationFrame(scrollRafId)
+  cancelAnimationFrame(scrollRafId)
 })
 
 // ── Status helpers ────────────────────────────────────────────────────
