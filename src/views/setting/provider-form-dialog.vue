@@ -139,6 +139,13 @@ const presets = computed<Preset[]>(() => [
     kind: 'llmtr',
   },
   {
+    id: 'atlascloud',
+    name: 'Atlas Cloud',
+    apiCompatibility: 'openai',
+    baseUrl: 'https://api.atlascloud.ai/v1',
+    kind: 'atlascloud',
+  },
+  {
     id: 'anthropic',
     name: 'Anthropic',
     apiCompatibility: 'anthropic',
