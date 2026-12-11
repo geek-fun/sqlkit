@@ -14,6 +14,7 @@ import AppMainBar from './AppMainBar.vue'
 import AppSidebar from './AppSidebar.vue'
 import AppUtilityButtons from './AppUtilityButtons.vue'
 import AppUtilityPane from './AppUtilityPane.vue'
+import LinuxResizeHandles from './LinuxResizeHandles.vue'
 import TaskSidebar from './TaskSidebar.vue'
 
 type SidePanel = 'ai' | 'tasks'
@@ -294,6 +295,7 @@ onBeforeUnmount(() => {
         </Transition>
       </AppUtilityPane>
     </div>
+    <LinuxResizeHandles />
   </div>
 </template>
 
