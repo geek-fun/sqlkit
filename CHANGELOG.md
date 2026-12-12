@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Atlara provider preset in AI settings (OpenAI compatible, base URL `https://api.atlara.ai/v1`)
+
 ## [1.0.5] - 2026-12-01
 
 ### Added
