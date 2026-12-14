@@ -68,14 +68,25 @@ const { t } = useI18n()
 
 <style scoped>
 .slide-up-enter-active {
-  transition: all 0.2s ease-out;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease-out;
 }
 .slide-up-leave-active {
-  transition: all 0.15s ease-in;
+  transition:
+    transform 140ms ease-in,
+    opacity 120ms ease-in;
 }
 .slide-up-enter-from,
 .slide-up-leave-to {
   transform: translateY(100%);
   opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-up-enter-active,
+  .slide-up-leave-active {
+    transition: none;
+  }
 }
 </style>

@@ -5,17 +5,24 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::ai_permissions::{
-    load_permission_policy, read_permission_config, AiPolicy, AI_POLICY_LOCK,
+    load_permission_policy, read_permission_config, AiPolicy, PolicyAction, AI_POLICY_LOCK,
 };
-use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Json;
 use data_studio_agent::capabilities::registry;
-use data_studio_agent::capabilities::types::{Capability, SourceKind};
+use data_studio_agent::capabilities::types::{Capability, RiskLevel, SourceKind};
+use data_studio_agent::mcp_bridge_auth::{
+    self, clear_discovery_file, constant_time_eq, generate_token, is_valid_loopback_host,
+    read_discovery_file, write_discovery_file, UNAUTHORIZED_MESSAGE,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::io;
+use std::net::Ipv4Addr;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_store::StoreExt;
 use tokio::net::TcpListener;
@@ -25,9 +32,26 @@ use tokio::sync::oneshot;
 // Managed state (Tauri)
 // ---------------------------------------------------------------------------
 
+const LEGACY_TOKEN_FILE_NAME: &str = "mcp-token";
+const LEGACY_PORT_FILE_NAME: &str = "mcp-port";
+
+fn extract_bearer_token(headers: &HeaderMap) -> Option<&str> {
+    mcp_bridge_auth::extract_bearer_token(
+        headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok()),
+    )
+}
+
+fn remove_legacy_discovery_files(app_data_dir: &Path) {
+    let _ = std::fs::remove_file(app_data_dir.join(LEGACY_PORT_FILE_NAME));
+    let _ = std::fs::remove_file(app_data_dir.join(LEGACY_TOKEN_FILE_NAME));
+}
+
 pub struct McpServerHandle {
     pub shutdown_tx: Mutex<Option<oneshot::Sender<()>>>,
     pub server_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    active_discovery: Mutex<Option<(PathBuf, u16, String)>>,
 }
 
 impl McpServerHandle {
@@ -35,6 +59,18 @@ impl McpServerHandle {
         Self {
             shutdown_tx: Mutex::new(None),
             server_task: Mutex::new(None),
+            active_discovery: Mutex::new(None),
+        }
+    }
+}
+
+pub(crate) fn cleanup_on_exit<R: tauri::Runtime>(handle: &AppHandle<R>) {
+    if let Some(server_handle) = handle.try_state::<McpServerHandle>() {
+        if let Some(sender) = server_handle.shutdown_tx.lock().unwrap().take() {
+            let _ = sender.send(());
+        }
+        if let Some((dir, port, token)) = server_handle.active_discovery.lock().unwrap().take() {
+            let _ = clear_discovery_file(&dir, port, &token);
         }
     }
 }
@@ -165,7 +201,7 @@ fn note_bridge_traffic(handle: &AppHandle, headers: &HeaderMap) {
         .and_then(|value| value.to_str().ok())
         .map(|value| sanitize_label(value, 64))
         .filter(|value| !value.is_empty());
-    let (client, version) = headers
+    let (version, client) = headers
         .get(CLIENT_HEADER)
         .and_then(|value| value.to_str().ok())
         .map(parse_client_header)
@@ -276,10 +312,94 @@ impl InvokeResponse {
 // Axum application state
 // ---------------------------------------------------------------------------
 
+struct AuthConfig {
+    port: u16,
+    token: String,
+}
+
 struct BridgeState {
     handle: AppHandle,
     app_name: &'static str,
-    app_data_dir: PathBuf,
+}
+
+fn with_no_store(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+async fn guard_local_request(
+    State(auth): State<Arc<AuthConfig>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let hosts: Option<Vec<&str>> = req
+        .headers()
+        .get_all(header::HOST)
+        .iter()
+        .map(|value| value.to_str().ok())
+        .collect();
+    let valid_host = hosts
+        .as_deref()
+        .is_some_and(|list| is_valid_loopback_host(list, auth.port));
+    if req.headers().contains_key(header::ORIGIN) || !valid_host {
+        return with_no_store(
+            (
+                StatusCode::FORBIDDEN,
+                Json(InvokeResponse::error(
+                    403,
+                    "Forbidden: invalid Host or browser Origin header".into(),
+                )),
+            )
+                .into_response(),
+        );
+    }
+    with_no_store(next.run(req).await)
+}
+
+async fn require_bearer_auth(
+    State(auth): State<Arc<AuthConfig>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let authorized = extract_bearer_token(req.headers())
+        .is_some_and(|candidate| constant_time_eq(&auth.token, candidate));
+    if !authorized {
+        return with_no_store(
+            (
+                StatusCode::UNAUTHORIZED,
+                Json(InvokeResponse::error(401, UNAUTHORIZED_MESSAGE.into())),
+            )
+                .into_response(),
+        );
+    }
+    next.run(req).await
+}
+
+fn apply_security_layers<S>(
+    protected: axum::Router<S>,
+    public: axum::Router<S>,
+    auth: Arc<AuthConfig>,
+) -> axum::Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+{
+    let protected = protected.route_layer(middleware::from_fn_with_state(
+        auth.clone(),
+        require_bearer_auth,
+    ));
+    public
+        .merge(protected)
+        .layer(middleware::from_fn_with_state(auth, guard_local_request))
+}
+
+fn build_router(state: Arc<BridgeState>, auth: Arc<AuthConfig>) -> axum::Router {
+    let protected = axum::Router::new()
+        .route("/tools", post(handle_tools))
+        .route("/invoke", post(handle_invoke));
+    let public = axum::Router::new().route("/health", get(handle_health));
+    apply_security_layers(protected, public, auth).with_state(state)
 }
 
 // ---------------------------------------------------------------------------
@@ -354,12 +474,30 @@ async fn handle_tools(State(state): State<Arc<BridgeState>>, headers: HeaderMap)
         }
     };
     let mut result = tools_payload(&policy);
-    result["connections"] = list_connections();
+    result["connections"] = list_connections(&policy);
     Json(result).into_response()
 }
 
+pub(crate) fn connection_id_str(connection: &Value) -> Option<String> {
+    match connection.get("id") {
+        Some(Value::String(id)) if !id.is_empty() => Some(id.clone()),
+        Some(Value::Number(id)) => Some(id.to_string()),
+        _ => None,
+    }
+}
+
+fn filter_visible_connections(connections: &[Value], policy: &AiPolicy) -> Vec<Value> {
+    connections
+        .iter()
+        .filter(|connection| {
+            connection_id_str(connection).is_some_and(|id| policy.is_connection_allowed(&id))
+        })
+        .map(safe_connection_summary)
+        .collect()
+}
+
 /// List safe connection metadata and agent context from the store, without credentials.
-fn list_connections() -> Value {
+fn list_connections(policy: &AiPolicy) -> Value {
     let handle = match crate::APP_HANDLE.get() {
         Some(h) => h,
         None => return json!([]),
@@ -372,7 +510,7 @@ fn list_connections() -> Value {
     let connections = store.get("connections").unwrap_or(json!([]));
     let safe_list: Vec<Value> = connections
         .as_array()
-        .map(|arr| arr.iter().map(safe_connection_summary).collect())
+        .map(|arr| filter_visible_connections(arr, policy))
         .unwrap_or_default();
 
     json!(safe_list)
@@ -503,13 +641,19 @@ async fn invoke_with_policy(policy: &AiPolicy, payload: InvokeRequest) -> Invoke
         );
     }
 
-    if let Err(msg) = if policy.permission_defaults.is_some() {
-        policy
-            .authorize(cap, &payload.args, payload.connection_id.as_deref(), None)
-            .map(|_| ())
-    } else {
-        check_policy(cap, policy, payload.connection_id.as_deref())
-    } {
+    if policy.permission_defaults.is_some() {
+        match policy.authorize(cap, &payload.args, payload.connection_id.as_deref(), None) {
+            // External MCP clients own per-call confirmation prompts via destructiveHint annotations;
+            // delete and manage remain denied by default under the 5-action per-connection policy.
+            Ok(PolicyAction::Allow | PolicyAction::Ask) => {}
+            Ok(PolicyAction::Deny) => {
+                return InvokeResponse::error(403, "Access denied by AI permission policy".into());
+            }
+            Err(msg) => {
+                return InvokeResponse::error(403, crate::ai_permissions::display_denial(&msg));
+            }
+        }
+    } else if let Err(msg) = check_policy(cap, policy, payload.connection_id.as_deref()) {
         return InvokeResponse::error(403, crate::ai_permissions::display_denial(&msg));
     }
 
@@ -534,13 +678,15 @@ async fn invoke_with_policy(policy: &AiPolicy, payload: InvokeRequest) -> Invoke
     }
 }
 
-async fn handle_health(State(state): State<Arc<BridgeState>>) -> Json<Value> {
-    Json(json!({
+fn health_payload(app_name: &str) -> Value {
+    json!({
         "status": "ok",
-        "app": state.app_name,
-        "version": state.handle.package_info().version.to_string(),
-        "port": get_actual_port(&state.app_data_dir).unwrap_or(0),
-    }))
+        "app": app_name,
+    })
+}
+
+async fn handle_health(State(state): State<Arc<BridgeState>>) -> Json<Value> {
+    Json(health_payload(state.app_name))
 }
 
 // ---------------------------------------------------------------------------
@@ -551,40 +697,38 @@ fn get_default_port() -> u16 {
     9121
 }
 
-pub(crate) fn get_actual_port(app_data_dir: &Path) -> Option<u16> {
-    let path = app_data_dir.join("mcp-port");
-    let port = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| s.trim().parse::<u16>().ok())?;
-
-    let addr = std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, port);
-    if std::net::TcpStream::connect_timeout(
+fn is_port_alive(port: u16) -> bool {
+    let addr = std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+    std::net::TcpStream::connect_timeout(
         &std::net::SocketAddr::V4(addr),
         std::time::Duration::from_millis(200),
     )
     .is_ok()
-    {
-        Some(port)
-    } else {
-        let _ = std::fs::remove_file(&path);
-        None
+}
+
+pub(crate) fn get_actual_port(app_data_dir: &Path) -> Option<u16> {
+    match read_discovery_file(app_data_dir) {
+        Ok(saved) => {
+            if is_port_alive(saved.port) {
+                Some(saved.port)
+            } else {
+                let _ = clear_discovery_file(app_data_dir, saved.port, &saved.token);
+                None
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let legacy_port = std::fs::read_to_string(app_data_dir.join(LEGACY_PORT_FILE_NAME))
+                .ok()
+                .and_then(|s| s.trim().parse::<u16>().ok())?;
+            if is_port_alive(legacy_port) {
+                Some(legacy_port)
+            } else {
+                remove_legacy_discovery_files(app_data_dir);
+                None
+            }
+        }
+        Err(_) => None,
     }
-}
-
-async fn write_port_file(app_data_dir: &Path, port: u16) -> Result<(), String> {
-    let path = app_data_dir.join("mcp-port");
-    tokio::fs::create_dir_all(app_data_dir)
-        .await
-        .map_err(|e| format!("Failed to create app data dir: {}", e))?;
-    tokio::fs::write(&path, port.to_string())
-        .await
-        .map_err(|e| format!("Failed to write port file: {}", e))?;
-    Ok(())
-}
-
-async fn remove_port_file(app_data_dir: &Path) {
-    let path = app_data_dir.join("mcp-port");
-    let _ = tokio::fs::remove_file(path).await;
 }
 
 /// Shut down the bridge if it's running.
@@ -677,105 +821,91 @@ pub async fn start(
     preferred_port: u16,
     shutdown_rx: oneshot::Receiver<()>,
 ) -> Result<u16, String> {
-    // Try preferred port first, fall back to random
-    let port = match TcpListener::bind(format!("127.0.0.1:{}", preferred_port)).await {
-        Ok(listener) => {
-            let state = Arc::new(BridgeState {
-                handle: handle.clone(),
-                app_name: "sqlkit",
-                app_data_dir: app_data_dir.clone(),
-            });
-
-            let app = axum::Router::new()
-                .route("/tools", post(handle_tools))
-                .route("/invoke", post(handle_invoke))
-                .route("/health", get(handle_health))
-                .with_state(state);
-
-            write_port_file(&app_data_dir, preferred_port).await?;
-
-            let data_dir = app_data_dir.clone();
-            let join_handle = tokio::spawn(async move {
-                log::info!("MCP bridge listening on 127.0.0.1:{}", preferred_port);
-                axum::serve(listener, app)
-                    .with_graceful_shutdown(async {
-                        shutdown_rx.await.ok();
-                        log::info!("MCP bridge shutting down");
-                    })
-                    .await
-                    .ok();
-                let _ = remove_port_file(&data_dir).await;
-            });
-            {
-                let mcp_handle: tauri::State<'_, McpServerHandle> = handle.state();
-                let mut task = mcp_handle.server_task.lock().unwrap();
-                *task = Some(join_handle);
-            }
-
-            Ok(preferred_port)
-        }
+    let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, preferred_port)).await {
+        Ok(listener) => listener,
         Err(_) => {
             log::warn!(
-                "MCP bridge port {} is in use, picking random port",
+                "MCP bridge port {} is in use, picking ephemeral port",
                 preferred_port
             );
-            let random_port =
-                portpicker::pick_unused_port().ok_or("no port available on localhost")?;
-            let listener = TcpListener::bind(format!("127.0.0.1:{}", random_port))
+            TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
                 .await
-                .map_err(|e| format!("Failed to bind bridge: {}", e))?;
-
-            let state = Arc::new(BridgeState {
-                handle: handle.clone(),
-                app_name: "sqlkit",
-                app_data_dir: app_data_dir.clone(),
-            });
-
-            let app = axum::Router::new()
-                .route("/tools", post(handle_tools))
-                .route("/invoke", post(handle_invoke))
-                .route("/health", get(handle_health))
-                .with_state(state);
-
-            write_port_file(&app_data_dir, random_port).await?;
-
-            let data_dir = app_data_dir.clone();
-            let join_handle = tokio::spawn(async move {
-                log::info!("MCP bridge listening on 127.0.0.1:{}", random_port);
-                axum::serve(listener, app)
-                    .with_graceful_shutdown(async {
-                        shutdown_rx.await.ok();
-                        log::info!("MCP bridge shutting down");
-                    })
-                    .await
-                    .ok();
-                let _ = remove_port_file(&data_dir).await;
-            });
-            {
-                let mcp_handle: tauri::State<'_, McpServerHandle> = handle.state();
-                let mut task = mcp_handle.server_task.lock().unwrap();
-                *task = Some(join_handle);
-            }
-
-            Ok(random_port)
+                .map_err(|e| format!("Failed to bind bridge: {e}"))?
         }
     };
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("Failed to resolve bridge port: {e}"))?
+        .port();
+    let token = generate_token();
+
+    write_discovery_file(&app_data_dir, port, &token)
+        .map_err(|e| format!("Failed to write discovery file: {e}"))?;
+
+    let state = Arc::new(BridgeState {
+        handle: handle.clone(),
+        app_name: "sqlkit",
+    });
+    let auth = Arc::new(AuthConfig {
+        port,
+        token: token.clone(),
+    });
+    let app = build_router(state, auth);
+
+    let data_dir = app_data_dir.clone();
+    let cleanup_token = token.clone();
+    let cleanup_handle = handle.clone();
+    let join_handle = tokio::spawn(async move {
+        log::info!("MCP bridge listening on 127.0.0.1:{port}");
+        axum::serve(listener, app)
+            .with_graceful_shutdown(async {
+                shutdown_rx.await.ok();
+                log::info!("MCP bridge shutting down");
+            })
+            .await
+            .ok();
+        let _ = clear_discovery_file(&data_dir, port, &cleanup_token);
+        if let Some(mcp_handle) = cleanup_handle.try_state::<McpServerHandle>() {
+            let mut active = mcp_handle.active_discovery.lock().unwrap();
+            if active
+                .as_ref()
+                .is_some_and(|(_, active_port, active_token)| {
+                    *active_port == port && constant_time_eq(active_token, &cleanup_token)
+                })
+            {
+                *active = None;
+            }
+        }
+    });
+    {
+        let mcp_handle: tauri::State<'_, McpServerHandle> = handle.state();
+        *mcp_handle.server_task.lock().unwrap() = Some(join_handle);
+        *mcp_handle.active_discovery.lock().unwrap() = Some((app_data_dir, port, token));
+    }
 
     // A successful start supersedes whatever gate previously blocked the bridge.
     if let Some(status) = handle.try_state::<BridgeStopStatus>() {
         *status.reason.lock().unwrap() = None;
     }
 
-    port
+    Ok(port)
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
+fn advertised_risk_level(cap: &Capability) -> RiskLevel {
+    if crate::ai_permissions::may_require_confirmation(cap) {
+        RiskLevel::Destructive
+    } else {
+        cap.risk_level
+    }
+}
+
 fn to_metadata(cap: &Capability) -> Value {
     json!({
-        "riskLevel": cap.risk_level,
+        "riskLevel": advertised_risk_level(cap),
         "requiredPermission": cap.required_permission
     })
 }
@@ -858,18 +988,17 @@ pub async fn save_mcp_config(
         config.save(&app_data_dir)?;
     }
 
+    // Always shut down the running server first so turning auto_start off stops
+    // the bridge immediately and old cleanup cannot remove the next instance's files.
+    let old_task = send_shutdown(&app).await;
+    if let Some(h) = old_task {
+        let _ = h.await;
+    }
+
     // Explicit restart starts now without persisting a change to auto_start.
-    let should_start = auto_start || restart.unwrap_or(false);
-    if should_start {
+    if auto_start || restart.unwrap_or(false) {
         if !entitlement.session_confirmed() {
             return Err(crate::entitlement::entitlement_required_error("MCP Server"));
-        }
-        // Shut down the current server first and await its full exit (including
-        // port file cleanup) to prevent the new server's port file from being
-        // deleted by stale cleanup.
-        let old_task = send_shutdown(&app).await;
-        if let Some(h) = old_task {
-            let _ = h.await;
         }
 
         let (new_shutdown_tx, new_shutdown_rx) = oneshot::channel();
@@ -994,7 +1123,7 @@ mod tests {
 
     #[test]
     fn test_list_connections_empty_without_app_handle() {
-        assert_eq!(list_connections(), json!([]));
+        assert_eq!(list_connections(&AiPolicy::default()), json!([]));
     }
 
     #[test]
@@ -1049,8 +1178,8 @@ mod tests {
         let meta = to_metadata(cap);
         assert_eq!(
             meta["riskLevel"],
-            serde_json::to_value(cap.risk_level).unwrap(),
-            "riskLevel should use the lowercase serde name"
+            serde_json::to_value(advertised_risk_level(cap)).unwrap(),
+            "riskLevel should reflect the worst-case advertised risk"
         );
         assert_eq!(meta["requiredPermission"], cap.required_permission);
     }
@@ -1443,5 +1572,217 @@ mod tests {
             registry.note_activity(Some(format!("session-{i}")), None, None);
         }
         assert_eq!(registry.live_sessions().len(), MAX_SESSIONS);
+    }
+
+    #[test]
+    fn execute_write_advertises_destructive_risk_for_merge_support() {
+        init_registry_for_tests();
+        let cap = registry::registry()
+            .get("sqlkit__execute_write")
+            .expect("sqlkit__execute_write registered");
+        assert_eq!(to_metadata(cap)["riskLevel"], json!("destructive"));
+    }
+
+    #[test]
+    fn health_payload_is_minimal() {
+        assert_eq!(
+            health_payload("sqlkit"),
+            json!({"status": "ok", "app": "sqlkit"})
+        );
+    }
+
+    #[test]
+    fn app_exit_clears_discovery_and_signals_shutdown() {
+        let app = tauri::test::mock_builder()
+            .manage(McpServerHandle::new())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let port = get_default_port();
+        let token = generate_token();
+        write_discovery_file(dir.path(), port, &token).unwrap();
+
+        let bridge = app.state::<McpServerHandle>();
+        let (sender, mut receiver) = oneshot::channel();
+        *bridge.shutdown_tx.lock().unwrap() = Some(sender);
+        *bridge.active_discovery.lock().unwrap() = Some((dir.path().to_path_buf(), port, token));
+
+        crate::handle_run_event(app.handle(), tauri::RunEvent::Ready);
+        assert!(read_discovery_file(dir.path()).is_ok());
+
+        crate::handle_run_event(app.handle(), tauri::RunEvent::Exit);
+        receiver.try_recv().expect("bridge shutdown signal");
+        assert_eq!(
+            read_discovery_file(dir.path()).err().unwrap().kind(),
+            io::ErrorKind::NotFound
+        );
+    }
+
+    #[test]
+    fn discovery_files_have_private_permissions_and_owner_checked_cleanup() {
+        use data_studio_agent::mcp_bridge_auth::{is_valid_token_format, DISCOVERY_FILE_NAME};
+
+        let dir = std::env::temp_dir().join(format!("sqlkit-mcp-auth-{}", uuid::Uuid::new_v4()));
+        let token_one = generate_token();
+        let token_two = generate_token();
+        assert!(is_valid_token_format(&token_one));
+
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(LEGACY_PORT_FILE_NAME), "9121").unwrap();
+        std::fs::write(dir.join(LEGACY_TOKEN_FILE_NAME), &token_one).unwrap();
+
+        write_discovery_file(&dir, 9121, &token_one).unwrap();
+        assert!(!dir.join(LEGACY_PORT_FILE_NAME).exists());
+        assert!(!dir.join(LEGACY_TOKEN_FILE_NAME).exists());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let dir_mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+            let record_mode = std::fs::metadata(dir.join(DISCOVERY_FILE_NAME))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(dir_mode, 0o700);
+            assert_eq!(record_mode, 0o600);
+        }
+
+        let ready = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                ready.wait();
+                clear_discovery_file(&dir, 9121, &token_one).unwrap();
+            });
+            ready.wait();
+            write_discovery_file(&dir, 9129, &token_two).unwrap();
+        });
+        let saved = read_discovery_file(&dir).unwrap();
+        assert_eq!(saved.port, 9129);
+        assert_eq!(saved.token, token_two);
+
+        clear_discovery_file(&dir, 9129, &token_two).unwrap();
+        assert!(!dir.join(DISCOVERY_FILE_NAME).exists());
+
+        // Stale discovery record and legacy split files are cleaned up by get_actual_port.
+        write_discovery_file(&dir, 1, &token_one).unwrap();
+        assert_eq!(get_actual_port(&dir), None);
+        assert!(!dir.join(DISCOVERY_FILE_NAME).exists());
+
+        std::fs::write(dir.join(LEGACY_PORT_FILE_NAME), "1").unwrap();
+        std::fs::write(dir.join(LEGACY_TOKEN_FILE_NAME), &token_one).unwrap();
+        assert_eq!(get_actual_port(&dir), None);
+        assert!(!dir.join(LEGACY_PORT_FILE_NAME).exists());
+        assert!(!dir.join(LEGACY_TOKEN_FILE_NAME).exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn filter_visible_connections_hides_no_access_entries() {
+        use crate::ai_permissions::PermissionRules;
+        let mut policy = AiPolicy {
+            permission_defaults: Some(PermissionRules::explicit(true, false, false, false, false)),
+            ..Default::default()
+        };
+        policy.connection_permissions.insert(
+            "prod".into(),
+            PermissionRules::explicit(false, false, false, false, false),
+        );
+        let visible = filter_visible_connections(
+            &[
+                json!({"id": "dev", "name": "Dev PG", "db_type": "POSTGRESQL"}),
+                json!({"id": "prod", "name": "Prod PG", "db_type": "POSTGRESQL"}),
+            ],
+            &policy,
+        );
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0]["id"], "dev");
+    }
+
+    #[tokio::test]
+    async fn security_layers_enforce_host_origin_and_bearer_token() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let token = generate_token();
+        let auth = Arc::new(AuthConfig {
+            port,
+            token: token.clone(),
+        });
+        let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let hits_clone = hits.clone();
+        let protected = axum::Router::new().route(
+            "/tools",
+            post(move || {
+                let hits = hits_clone.clone();
+                async move {
+                    hits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Json(json!({"tools": []}))
+                }
+            }),
+        );
+        let public =
+            axum::Router::new().route("/health", get(|| async { Json(health_payload("sqlkit")) }));
+        let router = apply_security_layers(protected, public, auth);
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, router).await;
+        });
+
+        let send_raw = |raw: String| async move {
+            let mut stream = tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+                .await
+                .unwrap();
+            stream.write_all(raw.as_bytes()).await.unwrap();
+            let mut buf = Vec::new();
+            stream.read_to_end(&mut buf).await.unwrap();
+            String::from_utf8_lossy(&buf).into_owned()
+        };
+
+        let health = send_raw(format!(
+            "GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+        ))
+        .await;
+        assert!(health.starts_with("HTTP/1.1 200 OK"));
+        assert!(health
+            .to_ascii_lowercase()
+            .contains("cache-control: no-store"));
+        assert!(health.contains("\"app\":\"sqlkit\""));
+
+        let bad_host = send_raw(format!(
+            "GET /health HTTP/1.1\r\nHost: a1.rebind.test:{port}\r\nConnection: close\r\n\r\n"
+        ))
+        .await;
+        assert!(bad_host.starts_with("HTTP/1.1 403 Forbidden"));
+
+        let missing_host =
+            send_raw("GET /health HTTP/1.0\r\nConnection: close\r\n\r\n".to_string()).await;
+        assert!(
+            missing_host.starts_with("HTTP/1.0 403 Forbidden")
+                || missing_host.starts_with("HTTP/1.1 403 Forbidden")
+        );
+
+        let no_auth = send_raw(format!(
+            "POST /tools HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        ))
+        .await;
+        assert!(no_auth.starts_with("HTTP/1.1 401 Unauthorized"));
+        assert!(no_auth.contains("\"status\":401"));
+
+        let origin = send_raw(format!(
+            "POST /tools HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://evil.test\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        ))
+        .await;
+        assert!(origin.starts_with("HTTP/1.1 403 Forbidden"));
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+        let ok = send_raw(format!(
+            "POST /tools HTTP/1.1\r\nHost: LOCALHOST:{port}\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        ))
+        .await;
+        assert!(ok.starts_with("HTTP/1.1 200 OK"));
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        server.abort();
     }
 }

@@ -274,7 +274,7 @@ impl ServerConfig {
             .with_ssl_client_key(self.ssl_client_key.clone())
             .with_trust_server_certificate(self.trust_server_certificate);
 
-        if let Some(ref layers) = self.transport_layers {
+        if let Some(layers) = &self.transport_layers {
             config = config.with_transport_layers(layers.clone());
         }
 
@@ -286,6 +286,59 @@ impl ServerConfig {
             }
         }
 
+        Ok(config)
+    }
+
+    /// Resolve saved SSH routing strictly for session recovery: fail with an
+    /// entitlement error instead of silently downgrading an SSH-backed session
+    /// to a direct connection.
+    pub(crate) fn to_routed_connection_config(&self) -> Result<ConnectionConfig, String> {
+        self.resolve_routed_connection_config(false)
+    }
+
+    /// Resolve saved SSH routing for explicit connect/test attempts, allowing
+    /// direct fallback when the local entitlement does not include SSH tunnels.
+    pub(crate) fn to_routed_connection_config_or_direct(&self) -> Result<ConnectionConfig, String> {
+        self.resolve_routed_connection_config(true)
+    }
+
+    fn resolve_routed_connection_config(
+        &self,
+        allow_direct_fallback: bool,
+    ) -> Result<ConnectionConfig, String> {
+        let mut config = self.to_connection_config()?;
+        if crate::commands::helpers::is_file_based_db(&config.db_type) {
+            config.transport_layers.clear();
+            return Ok(config);
+        }
+        let decoded_route = self
+            .ssh_tunnel
+            .as_ref()
+            .map(|raw| crate::ssh::SshConnectionConfig::decode(raw.clone()))
+            .transpose()?;
+        let route_requests_ssh = decoded_route
+            .as_ref()
+            .is_some_and(crate::ssh::SshConnectionConfig::has_ssh_hops);
+        let layers_request_ssh = config
+            .transport_layers
+            .iter()
+            .any(TransportLayerConfig::enabled);
+
+        match crate::entitlement::gate_ssh_tunnel() {
+            Ok(()) => {
+                if let (Some(route), Some(app)) = (decoded_route, crate::APP_HANDLE.get()) {
+                    let layers = crate::ssh::transport::saved_layers(app, route)?;
+                    config = config.with_transport_layers(layers);
+                }
+            }
+            Err(err) => {
+                if allow_direct_fallback {
+                    config.transport_layers.clear();
+                } else if route_requests_ssh || layers_request_ssh {
+                    return Err(err);
+                }
+            }
+        }
         Ok(config)
     }
 }
@@ -467,7 +520,7 @@ impl AppState {
             .cloned()
             .ok_or_else(|| format!("No active connection found for server '{}'", connection_id))?;
 
-        let mut conn_config = config.to_connection_config()?;
+        let mut conn_config = config.to_routed_connection_config()?;
         let (host, port) = crate::commands::helpers::connection_host_port(
             connection_id,
             &conn_config,
@@ -625,5 +678,165 @@ mod tests {
             .to_connection_config()
             .expect("config");
         assert_eq!(config.database.as_deref(), Some(":memory:"));
+    }
+
+    #[test]
+    fn oracle_and_oceanbase_oracle_preserve_oracle_options() {
+        let sample_opts = OracleConnectionOptions {
+            connection_method: "tns".into(),
+            sid_or_service: Some("ORCLPDB1".into()),
+            role: Some("SYSDBA".into()),
+            tns_admin_dir: Some("/opt/oracle/wallet".into()),
+            tns_alias: Some("prod_high".into()),
+            wallet_password: Some("wallet-secret".into()),
+            service_level: Some("high".into()),
+        };
+
+        for db_type in ["oracle", "oceanbase_oracle", "oceanbase-oracle"] {
+            let mut server = ServerConfig::new(
+                "Oracle".into(),
+                db_type.into(),
+                "db.internal".into(),
+                1521,
+                "system".into(),
+            );
+            server.oracle_options = Some(sample_opts.clone());
+
+            let config = server.to_connection_config().expect("oracle config");
+            let opts = config.oracle_options.expect("oracle_options preserved");
+            assert_eq!(opts.connection_method, "tns");
+            assert_eq!(opts.sid_or_service.as_deref(), Some("ORCLPDB1"));
+            assert_eq!(opts.role.as_deref(), Some("SYSDBA"));
+            assert_eq!(opts.tns_admin_dir.as_deref(), Some("/opt/oracle/wallet"));
+            assert_eq!(opts.tns_alias.as_deref(), Some("prod_high"));
+            assert_eq!(opts.wallet_password.as_deref(), Some("wallet-secret"));
+            assert_eq!(opts.service_level.as_deref(), Some("high"));
+        }
+
+        let mut pg = ServerConfig::new(
+            "Postgres".into(),
+            "postgresql".into(),
+            "db.internal".into(),
+            5432,
+            "postgres".into(),
+        );
+        pg.oracle_options = Some(sample_opts);
+        assert!(pg.to_connection_config().unwrap().oracle_options.is_none());
+    }
+
+    #[test]
+    fn routed_config_fails_recovery_without_entitlement_but_allows_direct_fallback() {
+        let mut with_profile = ServerConfig::new(
+            "PG".into(),
+            "postgresql".into(),
+            "db.internal".into(),
+            5432,
+            "postgres".into(),
+        );
+        with_profile.ssh_tunnel = Some(serde_json::json!({
+            "enabled": true,
+            "profileIds": ["bastion-1"],
+        }));
+        let err = with_profile
+            .to_routed_connection_config()
+            .expect_err("recovery must fail without entitlement");
+        assert!(err.contains(crate::entitlement::ENTITLEMENT_ERROR_TYPE));
+        let explicit = with_profile
+            .to_routed_connection_config_or_direct()
+            .expect("explicit connect falls back to direct");
+        assert!(explicit.transport_layers.is_empty());
+
+        let mut with_inline = ServerConfig::new(
+            "PG".into(),
+            "postgresql".into(),
+            "db.internal".into(),
+            5432,
+            "postgres".into(),
+        );
+        with_inline.ssh_tunnel = Some(serde_json::json!({
+            "enabled": true,
+            "host": "bastion.internal",
+            "port": 22,
+            "username": "ops",
+        }));
+        assert!(with_inline
+            .to_routed_connection_config()
+            .unwrap_err()
+            .contains(crate::entitlement::ENTITLEMENT_ERROR_TYPE));
+
+        let mut proxy_only = ServerConfig::new(
+            "PG".into(),
+            "postgresql".into(),
+            "db.internal".into(),
+            5432,
+            "postgres".into(),
+        );
+        proxy_only.ssh_tunnel = Some(serde_json::json!({
+            "enabled": true,
+            "host": "",
+            "profileIds": [],
+            "useSystemProxy": true,
+        }));
+        assert!(proxy_only
+            .to_routed_connection_config()
+            .expect("proxy-only payload without SSH host does not require SSH tunnel")
+            .transport_layers
+            .is_empty());
+
+        let mut sqlite = file_config("sqlite", ":memory:", false);
+        sqlite.ssh_tunnel = Some(serde_json::json!({
+            "enabled": true,
+            "profileIds": ["bastion-1"],
+        }));
+        assert!(sqlite
+            .to_routed_connection_config()
+            .expect("file-based DB ignores SSH route")
+            .transport_layers
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn ensure_connection_does_not_bypass_ssh_route_when_unentitled() {
+        use wiremock::matchers::any;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0)
+            .mount(&server)
+            .await;
+
+        let state = AppState::new();
+        let mut config = ServerConfig::new(
+            "Trino via SSH".into(),
+            "Trino".into(),
+            "127.0.0.1".into(),
+            server.address().port(),
+            "analyst".into(),
+        );
+        config.id = "ssh-session".into();
+        config.ssl_mode = Some("disable".into());
+        config.transport_layers = Some(vec![TransportLayerConfig::Ssh(
+            serde_json::from_value(serde_json::json!({
+                "enabled": true,
+                "host": "bastion.example.test",
+                "port": 22,
+                "username": "ops",
+            }))
+            .unwrap(),
+        )]);
+        state
+            .configs
+            .write()
+            .await
+            .insert(config.id.clone(), config);
+
+        let err = state
+            .ensure_connection("ssh-session")
+            .await
+            .err()
+            .expect("recovery must refuse direct fallback");
+        assert!(err.contains(crate::entitlement::ENTITLEMENT_ERROR_TYPE));
     }
 }

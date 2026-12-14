@@ -369,10 +369,10 @@ defineExpose({
     </Transition>
     <div v-if="isConnected" ref="scrollContainer" class="flex-1 overflow-x-hidden overflow-y-auto">
       <div v-for="database in visibleDatabases" :key="database">
-        <div class="group flex items-center hover:bg-accent/40">
+        <div class="group flex transition-colors duration-150 items-center hover:bg-accent/40 motion-reduce:transition-none">
           <button
             type="button"
-            class="text-body py-1 pl-2 flex flex-1 gap-1.5 min-w-0 cursor-pointer items-center"
+            class="ui-pressable text-body py-1 pl-2 flex flex-1 gap-1.5 min-w-0 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
             :class="{ 'font-medium': tree.database === database }"
             :aria-expanded="tree.expandedDatabases.includes(database)"
             :title="database"
@@ -380,14 +380,14 @@ defineExpose({
             @contextmenu.prevent="openDatabaseMenu(database)"
             @keydown.shift.f10.prevent="openDatabaseMenu(database)"
           >
-            <span class="i-lucide-chevron-right shrink-0 h-3 w-3" :class="{ 'rotate-90': tree.expandedDatabases.includes(database) }" />
+            <span class="i-lucide-chevron-right shrink-0 h-3 w-3 transition-transform duration-150 ease-out motion-reduce:transition-none" :class="{ 'rotate-90': tree.expandedDatabases.includes(database) }" />
             <span class="i-lucide-database text-yellow-500 shrink-0 h-3.5 w-3.5" />
             <span class="text-left flex-1 truncate">{{ database }}</span>
-            <span v-if="loadingDatabases.has(database)" class="i-carbon-loading shrink-0 h-3 w-3 animate-spin" />
+            <span v-if="loadingDatabases.has(database)" class="i-carbon-loading shrink-0 h-3 w-3 motion-safe:animate-spin" />
           </button>
           <DropdownMenu :open="menuDatabase === database" @update:open="(open) => { menuDatabase = open ? database : null }">
             <DropdownMenuTrigger as-child>
-              <Button variant="ghost" size="icon-xs" class="mr-1 opacity-0 shrink-0 data-[state=open]:opacity-100 focus-visible:opacity-100 group-hover:opacity-100" :aria-label="`${t('sidebar.actionMenu.label')} · ${database}`">
+              <Button variant="ghost" size="icon-xs" class="mr-1 opacity-0 shrink-0 transition-opacity duration-150 data-[state=open]:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 motion-reduce:transition-none" :aria-label="`${t('sidebar.actionMenu.label')} · ${database}`">
                 <span class="i-carbon-overflow-menu-horizontal h-3.5 w-3.5" />
               </Button>
             </DropdownMenuTrigger>
@@ -407,12 +407,12 @@ defineExpose({
         <div v-if="tree.expandedDatabases.includes(database) && (!loadingDatabases.has(database) || hasLoadedDatabase(database))" class="ml-4">
           <div v-for="schema in schemasFor(database)" :key="schema ?? ''">
             <div v-if="schema" class="group flex items-center">
-              <button type="button" class="text-xs text-muted-foreground px-2 py-1 flex flex-1 gap-1.5 cursor-pointer items-center hover:bg-accent/40" :aria-expanded="tree.openGroups[itemKey(database, schema)] ?? true" @click="toggleSchema(database, schema)">
-                <span class="i-lucide-chevron-right shrink-0 h-3 w-3" :class="{ 'rotate-90': tree.openGroups[itemKey(database, schema)] ?? true }" />
+              <button type="button" class="ui-pressable text-xs text-muted-foreground px-2 py-1 flex flex-1 gap-1.5 cursor-pointer transition-colors duration-150 items-center focus-visible:outline-none hover:bg-accent/40 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none" :aria-expanded="tree.openGroups[itemKey(database, schema)] ?? true" @click="toggleSchema(database, schema)">
+                <span class="i-lucide-chevron-right shrink-0 h-3 w-3 transition-transform duration-150 ease-out motion-reduce:transition-none" :class="{ 'rotate-90': tree.openGroups[itemKey(database, schema)] ?? true }" />
                 <span class="i-lucide-folder-open text-sky-400 shrink-0 h-3.5 w-3.5" />
                 <span class="text-left truncate">{{ schema }}</span>
               </button>
-              <Button variant="ghost" size="icon-xs" class="mr-1 opacity-0 shrink-0 focus-visible:opacity-100 group-hover:opacity-100" :aria-label="`${t('components.databaseBrowser.contextMenu.newQuery')} · ${database}.${schema}`" @click="emit('openQueryTab', database, schema)">
+              <Button variant="ghost" size="icon-xs" class="mr-1 opacity-0 shrink-0 transition-opacity duration-150 focus-visible:opacity-100 group-hover:opacity-100 motion-reduce:transition-none" :aria-label="`${t('components.databaseBrowser.contextMenu.newQuery')} · ${database}.${schema}`" @click="emit('openQueryTab', database, schema)">
                 <span class="i-lucide-plus h-3.5 w-3.5" />
               </Button>
             </div>
@@ -430,12 +430,12 @@ defineExpose({
                 <div
                   v-for="item in getItems(group, database, schema)"
                   :key="item.name"
-                  class="flex items-center hover:bg-accent/40"
+                  class="flex transition-colors duration-150 items-center hover:bg-accent/40 motion-reduce:transition-none"
                   :class="{ 'bg-primary/15 text-primary-text font-medium': tree.selectedItem === itemKey(database, schema, group, item.name) }"
                 >
                   <button
                     type="button"
-                    class="text-body py-1 pl-6 pr-2 text-left flex flex-1 gap-1.5 min-w-0 cursor-pointer items-center focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+                    class="ui-pressable text-body py-1 pl-6 pr-2 text-left flex flex-1 gap-1.5 min-w-0 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
                     :title="item.name"
                     @click="selectItem(group, item, database, schema)"
                     @dblclick="activateItem(group, item, database, schema)"

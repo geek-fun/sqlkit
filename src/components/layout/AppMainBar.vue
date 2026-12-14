@@ -5,6 +5,7 @@ defineProps<{
   pageTitle?: string
   showWindowControls: boolean
   leadingTrack?: 'open' | 'collapsed'
+  hasLeading?: boolean
 }>()
 </script>
 
@@ -17,7 +18,7 @@ defineProps<{
       : [
         'flex items-center',
         {
-          'app-main-bar--leading': Boolean($slots.leading),
+          'app-main-bar--leading': Boolean(hasLeading || $slots.leading),
           'app-main-bar--native-controls': showWindowControls,
         },
       ]"
@@ -25,6 +26,7 @@ defineProps<{
   >
     <template v-if="leadingTrack">
       <div
+        id="app-main-bar-leading"
         class="app-main-bar-leading flex h-full min-w-0 items-center"
         :class="{ 'app-main-bar-leading--collapsed': leadingTrack === 'collapsed' }"
         data-tauri-drag-region
@@ -40,24 +42,15 @@ defineProps<{
         }"
         data-tauri-drag-region
       >
-        <div class="flex gap-2 h-full min-w-0 items-center" data-tauri-drag-region>
-          <slot name="title">
-            <h1
-              v-if="pageTitle"
-              class="text-body font-medium min-w-0 select-none truncate"
-              :title="pageTitle"
-              data-tauri-drag-region
-            >
-              {{ pageTitle }}
-            </h1>
-          </slot>
+        <div id="app-main-bar-title" class="flex gap-2 h-full min-w-0 items-center" data-tauri-drag-region>
+          <slot name="title" />
         </div>
 
         <div class="flex-1 shrink-0 h-full min-w-6" data-tauri-drag-region />
 
         <div
-          v-if="$slots.actions"
-          class="flex shrink-0 gap-2 items-center"
+          id="app-main-bar-actions"
+          class="app-main-bar-actions flex shrink-0 gap-2 items-center"
           :class="{ 'pr-2': Boolean($slots.utilities) || showWindowControls }"
         >
           <slot name="actions" />
@@ -77,7 +70,8 @@ defineProps<{
 
     <template v-else>
       <div
-        v-if="$slots.leading"
+        v-if="hasLeading || $slots.leading"
+        id="app-main-bar-leading"
         class="flex h-full min-w-0 items-center"
         :class="{ 'flex-1': !$slots.title }"
         data-tauri-drag-region
@@ -86,39 +80,43 @@ defineProps<{
       </div>
 
       <div
-        v-if="$slots.title || !$slots.leading"
+        v-if="$slots.title || !(hasLeading || $slots.leading)"
         class="flex gap-2 h-full min-w-0 items-center"
-        :class="{ 'pl-2': Boolean($slots.leading) }"
+        :class="{ 'pl-2': Boolean(hasLeading || $slots.leading) }"
         data-tauri-drag-region
       >
         <slot name="title">
-          <h1
-            v-if="pageTitle"
-            class="text-body font-medium min-w-0 select-none truncate"
-            :title="pageTitle"
-            data-tauri-drag-region
-          >
-            {{ pageTitle }}
-          </h1>
-          <span
-            v-else
-            class="text-xs text-muted-foreground font-semibold select-none"
-            data-tauri-drag-region
-          >
-            SqlKit
-          </span>
+          <Transition name="bar-title" mode="out-in">
+            <h1
+              v-if="pageTitle"
+              :key="pageTitle"
+              class="text-body font-medium min-w-0 select-none truncate"
+              :title="pageTitle"
+              data-tauri-drag-region
+            >
+              {{ pageTitle }}
+            </h1>
+            <span
+              v-else
+              key="brand"
+              class="text-xs text-muted-foreground font-semibold select-none"
+              data-tauri-drag-region
+            >
+              SqlKit
+            </span>
+          </Transition>
         </slot>
       </div>
 
       <div
         class="shrink-0 h-full min-w-6"
-        :class="{ 'flex-1': !($slots.leading && !$slots.title) }"
+        :class="{ 'flex-1': !((hasLeading || $slots.leading) && !$slots.title) }"
         data-tauri-drag-region
       />
 
       <div
-        v-if="$slots.actions"
-        class="flex shrink-0 gap-2 items-center"
+        id="app-main-bar-actions"
+        class="app-main-bar-actions flex shrink-0 gap-2 items-center"
         :class="{ 'pr-2': Boolean($slots.utilities) || showWindowControls }"
       >
         <slot name="actions" />
@@ -176,6 +174,7 @@ defineProps<{
   padding-inline-start: max(8px, var(--app-traffic-light-clearance, 0px));
   padding-inline-end: 8px;
   border-bottom: 0.5px solid transparent;
+  transition: border-bottom-color var(--app-leading-motion, 0ms);
 }
 
 .app-main-bar-leading--collapsed {
@@ -209,5 +208,30 @@ defineProps<{
 
 .app-main-bar-main--native-controls {
   padding-inline-end: 0;
+}
+
+.app-main-bar-actions:empty {
+  display: none;
+}
+
+.bar-title-enter-active {
+  transition: opacity 130ms var(--motion-ease-out);
+}
+
+.bar-title-leave-active {
+  transition: opacity 85ms ease-in;
+}
+
+.bar-title-enter-from,
+.bar-title-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-title-enter-active,
+  .bar-title-leave-active,
+  .app-main-bar-leading {
+    transition: none;
+  }
 }
 </style>

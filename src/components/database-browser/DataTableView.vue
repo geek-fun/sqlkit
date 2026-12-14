@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { isValidPageSize, MAX_FETCH_PAGE_SIZE, usePagination } from '@/composables/pagination'
 import { useDataGridSort } from '@/composables/useDataGridSort'
+import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
 import { useMinLoadingTime } from '@/composables/useMinLoadingTime'
 import { toast } from '@/composables/useNotifications'
 import { useTableSearch } from '@/composables/useTableSearch'
@@ -974,6 +975,27 @@ watch(sort.sortState, () => {
 const formatValue = formatTableValue
 const isNullValue = isTableNullValue
 
+const subPageTabsRef = ref<HTMLElement | null>(null)
+const {
+  visible: subPageIndicatorVisible,
+  isMoving: subPageIndicatorMoving,
+  indicatorStyle: subPageIndicatorStyle,
+  sync: syncSubPageIndicator,
+} = useLiquidIndicator({
+  containerRef: subPageTabsRef,
+  getActiveElement: () => subPageTabsRef.value?.querySelector<HTMLElement>('button[aria-pressed="true"]') ?? null,
+  watchSources: [
+    activeSubPage,
+  ],
+  jellyIntensity: 0,
+  mapRect: rect => ({
+    left: rect.left,
+    top: rect.top + rect.height - 2,
+    width: rect.width,
+    height: 2,
+  }),
+})
+
 let keydownBound = false
 const bindKeydown = () => {
   if (!keydownBound) {
@@ -999,6 +1021,7 @@ onMounted(async () => {
 
 onActivated(() => {
   bindKeydown()
+  syncSubPageIndicator({ immediate: true })
   if (activeSubPage.value === 'data')
     restoreTableScroll()
   if (connectionError.value && connectionStore.getConnectionStatus(props.connectionId) === ConnectionStatus.CONNECTED)
@@ -1060,14 +1083,23 @@ watch(
 <template>
   <div class="data-table-view flex flex-col min-h-0" @click="showColumnMenu = false">
     <div class="table-toolbar border-b bg-muted/20 shrink-0">
-      <div class="flex min-w-0 overflow-x-auto">
+      <div ref="subPageTabsRef" class="flex min-w-0 relative overflow-x-auto">
+        <span
+          v-show="subPageIndicatorVisible"
+          aria-hidden="true"
+          class="subpage-liquid-bar rounded-full bg-primary pointer-events-none left-0 top-0 absolute z-10"
+          :class="{ 'subpage-liquid-bar--moving': subPageIndicatorMoving }"
+          :style="subPageIndicatorStyle"
+        />
         <button
           v-for="page in subPages"
           :key="page"
           type="button"
-          class="text-xs font-medium px-3 py-2 border-b-2 shrink-0 cursor-pointer"
+          class="ui-pressable text-xs font-medium px-3 py-2 border-b-2 shrink-0 cursor-pointer transition-[color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
           :class="activeSubPage === page
-            ? 'border-primary text-foreground'
+            ? subPageIndicatorVisible
+              ? 'border-transparent text-foreground'
+              : 'border-primary text-foreground'
             : 'border-transparent text-muted-foreground hover:text-foreground'"
           :aria-pressed="activeSubPage === page"
           @click="selectSubPage(page)"
@@ -1092,12 +1124,12 @@ watch(
             v-if="isSearching"
             class="text-muted-foreground right-2 top-1/2 absolute -translate-y-1/2"
           >
-            <span class="i-carbon-loading h-3.5 w-3.5 animate-spin" />
+            <span class="i-carbon-loading h-3.5 w-3.5 motion-safe:animate-spin" />
           </div>
           <!-- Clear search button (inside input, on the right) -->
           <button
             v-if="searchTerm"
-            class="text-muted-foreground rounded flex h-5 w-5 items-center right-1 top-1/2 justify-center absolute hover:bg-accent -translate-y-1/2"
+            class="ui-pressable text-muted-foreground rounded flex h-5 w-5 transition-colors duration-150 items-center right-1 top-1/2 justify-center absolute focus-visible:outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring -translate-y-1/2 motion-reduce:transition-none"
             :title="t('components.dataTableView.clearSearch')"
             @click.stop="clearSearch"
           >
@@ -1117,7 +1149,7 @@ watch(
           <!-- Clear filter button (inside input, on the right) -->
           <button
             v-if="filterInput || appliedFilter"
-            class="text-muted-foreground rounded flex h-5 w-5 items-center right-1 top-1/2 justify-center absolute hover:bg-accent -translate-y-1/2"
+            class="ui-pressable text-muted-foreground rounded flex h-5 w-5 transition-colors duration-150 items-center right-1 top-1/2 justify-center absolute focus-visible:outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring -translate-y-1/2 motion-reduce:transition-none"
             :title="t('components.dataTableView.clearFilter')"
             @click.stop="clearFilter"
           >
@@ -1134,7 +1166,7 @@ watch(
           :title="t('components.dataTableView.refresh')"
           @click.stop="refresh"
         >
-          <span class="i-carbon-renew h-3.5 w-3.5" :class="{ 'animate-spin': loading }" />
+          <span class="i-carbon-renew h-3.5 w-3.5" :class="{ 'motion-safe:animate-spin': loading }" />
         </Button>
 
         <!-- Column visibility dropdown -->
@@ -1149,27 +1181,29 @@ watch(
             <span class="i-carbon-table-split h-3.5 w-3.5" />
           </Button>
 
-          <div
-            v-if="showColumnMenu && data && data.columns.length > 0"
-            class="text-popover-foreground mt-1 border rounded-md bg-popover max-h-64 min-w-36 shadow-md right-0 top-full absolute z-50 overflow-auto"
-            @click.stop
-          >
-            <div class="text-xs text-muted-foreground font-semibold p-1 px-2 py-1.5 border-b">
-              {{ t('components.dataTableView.columns') }}
+          <Transition name="column-menu">
+            <div
+              v-if="showColumnMenu && data && data.columns.length > 0"
+              class="text-popover-foreground mt-1 border rounded-md bg-popover max-h-64 min-w-36 shadow-md right-0 top-full absolute z-50 overflow-auto"
+              @click.stop
+            >
+              <div class="text-xs text-muted-foreground font-semibold p-1 px-2 py-1.5 border-b">
+                {{ t('components.dataTableView.columns') }}
+              </div>
+              <div class="p-1">
+                <button
+                  v-for="col in data.columns"
+                  :key="col"
+                  class="ui-pressable text-sm px-2 py-1 text-left rounded flex gap-2 w-full cursor-pointer transition-colors duration-150 items-center focus-visible:outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
+                  @click="toggleColumn(col)"
+                >
+                  <span v-if="!hiddenColumns.has(col)" class="i-carbon-checkmark text-primary-text flex-shrink-0 h-3 w-3" />
+                  <span v-else class="flex-shrink-0 w-3 inline-block" />
+                  <span class="truncate">{{ col }}</span>
+                </button>
+              </div>
             </div>
-            <div class="p-1">
-              <button
-                v-for="col in data.columns"
-                :key="col"
-                class="text-sm px-2 py-1 text-left rounded flex gap-2 w-full cursor-pointer items-center hover:bg-accent"
-                @click="toggleColumn(col)"
-              >
-                <span v-if="!hiddenColumns.has(col)" class="i-carbon-checkmark text-primary-text flex-shrink-0 h-3 w-3" />
-                <span v-else class="flex-shrink-0 w-3 inline-block" />
-                <span class="truncate">{{ col }}</span>
-              </button>
-            </div>
-          </div>
+          </Transition>
         </div>
 
         <!-- Delete Selected button -->
@@ -1235,7 +1269,7 @@ watch(
         <!-- Reconnecting state -->
         <div v-else-if="isReconnecting" class="p-4 flex h-full items-center justify-center">
           <div class="text-center">
-            <span class="i-carbon-loading text-primary-text mx-auto mb-2 h-8 w-8 block animate-spin" />
+            <span class="i-carbon-loading text-primary-text mx-auto mb-2 h-8 w-8 block motion-safe:animate-spin" />
             <p class="text-sm text-muted-foreground">
               {{ t('components.dataTableView.reconnecting') }}
             </p>
@@ -1248,7 +1282,7 @@ watch(
           class="bg-background/60 flex items-center inset-0 justify-center absolute z-10"
         >
           <div class="text-center">
-            <span class="i-carbon-loading text-primary-text mx-auto mb-2 h-8 w-8 block animate-spin" />
+            <span class="i-carbon-loading text-primary-text mx-auto mb-2 h-8 w-8 block motion-safe:animate-spin" />
             <p class="text-sm text-muted-foreground">
               {{ t('components.dataTableView.loading') }}
             </p>
@@ -1337,7 +1371,7 @@ watch(
             <tr
               v-for="(row, i) in sortedRows"
               :key="i"
-              class="border-b hover:bg-muted/50"
+              class="border-b transition-colors duration-100 hover:bg-muted/50 motion-reduce:transition-none"
               :class="{ 'bg-muted/30': selectedRows.has(i) }"
             >
               <td class="text-xs px-2 py-1.5 text-center w-16">
@@ -1405,7 +1439,7 @@ watch(
         <!-- No data yet -->
         <div v-else class="flex h-full items-center justify-center">
           <div class="text-muted-foreground text-center">
-            <span class="i-carbon-loading text-primary-text mx-auto mb-2 h-8 w-8 block animate-spin" />
+            <span class="i-carbon-loading text-primary-text mx-auto mb-2 h-8 w-8 block motion-safe:animate-spin" />
           </div>
         </div>
       </div>
@@ -1665,5 +1699,38 @@ tr:hover .data-table-actions-col {
   max-width: 72px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.column-menu-enter-active {
+  transition:
+    opacity 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.column-menu-leave-active {
+  transition:
+    opacity 100ms ease-out,
+    transform 100ms ease-out;
+}
+
+.column-menu-enter-from,
+.column-menu-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+}
+
+.subpage-liquid-bar {
+  transform-origin: center center;
+}
+
+.subpage-liquid-bar--moving {
+  will-change: transform, width;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .column-menu-enter-active,
+  .column-menu-leave-active {
+    transition: none;
+  }
 }
 </style>

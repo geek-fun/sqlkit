@@ -132,10 +132,27 @@ fn dev_injected_auth() -> Option<AuthPayload> {
     payload
 }
 
+fn handle_run_event<R: tauri::Runtime>(app: &AppHandle<R>, event: tauri::RunEvent) {
+    match event {
+        tauri::RunEvent::Exit => mcp_bridge::cleanup_on_exit(app),
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => desktop::show_main_window(app),
+        _ => {}
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use crate::connection::guardian::ConnectionGuardian;
     use state::AppState;
+
+    // TLS clients such as mysql_async rely on this default when both providers are compiled in.
+    rustls::crypto::aws_lc_rs::default_provider()
+        .install_default()
+        .expect("Failed to install the Rustls AWS-LC crypto provider");
 
     let store = commands::store::Store::new();
 
@@ -300,6 +317,7 @@ pub fn run() {
             crate::ssh::commands::test_ssh_connection,
             crate::ssh::commands::list_ssh_config_hosts,
             crate::ssh::commands::unpin_ssh_host,
+            crate::ssh::commands::ssh_host_fingerprint,
             crate::common::http_client::detect_system_proxy,
             // Agent commands
             get_available_tools,
@@ -433,16 +451,7 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|_app, _event| {
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen {
-                has_visible_windows: false,
-                ..
-            } = _event
-            {
-                desktop::show_main_window(_app);
-            }
-        });
+        .run(handle_run_event);
 }
 
 fn recover_stuck_sessions_inner(conn: &rusqlite::Connection) -> Result<(), String> {

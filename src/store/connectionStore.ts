@@ -850,7 +850,13 @@ export const useConnectionStore = defineStore('connectionStore', {
 
     async testConnection(connection: ServerConnection): Promise<boolean> {
       try {
-        const transportLayers = await buildTransportLayers(connection.sshTunnel)
+        const sshTunnelStripped = shouldStripSshTunnel(
+          connection.sshTunnel?.enabled,
+          useEntitlementStore().isLocalUltimate,
+        )
+        const transportLayers = sshTunnelStripped
+          ? null
+          : await buildTransportLayers(connection.sshTunnel)
 
         const serverConfig = {
           id: connection.id || crypto.randomUUID(),
@@ -869,6 +875,9 @@ export const useConnectionStore = defineStore('connectionStore', {
           connect_timeout_secs: connection.connectTimeoutSecs ?? 10,
           query_timeout_secs: connection.queryTimeoutSecs ?? 30,
           transport_layers: transportLayers,
+          sshTunnel: sshTunnelStripped
+            ? null
+            : (connection.sshTunnel ?? null),
           oracle_options: buildOracleOptions(connection.oracleOptions),
           read_only: connection.readOnly ?? false,
         }
@@ -922,6 +931,9 @@ export const useConnectionStore = defineStore('connectionStore', {
           connect_timeout_secs: connection.connectTimeoutSecs ?? 10,
           query_timeout_secs: connection.queryTimeoutSecs ?? 30,
           transport_layers: transportLayers,
+          sshTunnel: sshTunnelStripped
+            ? null
+            : (connection.sshTunnel ?? null),
           oracle_options: buildOracleOptions(connection.oracleOptions),
           read_only: connection.readOnly ?? false,
         }

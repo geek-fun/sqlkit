@@ -1,4 +1,15 @@
 export const ptBR = {
+  sshTrust: {
+    title: 'Chave de host SSH',
+    loading: 'Lendo impressão digital…',
+    firstUse: 'A impressão digital é salva na primeira conexão.',
+    clear: 'Limpar impressão digital',
+    confirm: 'Limpar a impressão digital de {host}:{port}? Verifique a nova chave antes de reconectar.',
+    readFailed: 'Não foi possível ler a impressão digital.',
+    clearFailed: 'Não foi possível limpar a impressão digital.',
+    cancel: 'Cancelar',
+    clearing: 'Limpando…',
+  },
   aiPermissions: {
     ultimateOnly: 'As configurações de IA por conexão exigem o Ultimate',
     accessLevel: 'Nível de acesso',
@@ -1485,7 +1496,7 @@ export const ptBR = {
         addProfilePlaceholder: 'Adicionar perfil…',
         searchProfilePlaceholder: 'Pesquisar perfis…',
         testChain: 'Testar conectividade do túnel',
-        testFirstHop: 'Testar o primeiro salto (os demais saltos não são testados)',
+        testSshRoute: 'Testar rota SSH',
         testDisabledHint: 'Campos obrigatórios ausentes ou configuração inválida',
         testReturnedNotConnected: 'A conexão retornou não conectada',
         jreBroken: 'O JRE está ausente ou quebrado',

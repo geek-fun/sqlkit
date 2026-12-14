@@ -818,6 +818,9 @@ async function handleTestConnection() {
       ssl_client_cert: formData.value.ssl.clientCertPath || null,
       ssl_client_key: formData.value.ssl.clientKeyPath || null,
       trust_server_certificate: formData.value.ssl.trustServerCertificate ?? null,
+      sshTunnel: testSshTunnelStripped.value
+        ? null
+        : (formData.value.sshTunnel ?? null),
       transport_layers: testSshTunnelStripped.value
         ? null
         : await buildTransportLayers(formData.value.sshTunnel),
@@ -909,7 +912,7 @@ function handleSave() {
 
           <!-- Fixed-height scroll region so Basic and Advanced render at the
                same height — tab switches don't reflow the dialog -->
-          <TabsContent value="basic" class="mt-2 overflow-y-auto space-y-4" :class="isFileBased ? '' : 'h-[32rem] max-h-[calc(90vh-20rem)] pr-1'">
+          <TabsContent value="basic" class="mt-2 px-1 py-0.5 overflow-y-auto space-y-4 -mx-1" :class="isFileBased ? '' : 'h-[32rem] max-h-[calc(90vh-20rem)] pr-1.5'">
             <!-- Connection Name -->
             <div class="space-y-2">
               <Label for="name">{{ t('components.serverForm.labels.connectionName') }}<span class="text-destructive-text ml-0.5">*</span></Label>
@@ -1469,7 +1472,7 @@ function handleSave() {
           </TabsContent>
 
           <!-- Advanced: SSL/TLS + SSH Tunnel -->
-          <TabsContent value="advanced" class="mt-2 pr-1 h-[32rem] max-h-[calc(90vh-20rem)] overflow-y-auto space-y-4">
+          <TabsContent value="advanced" class="mt-2 py-0.5 pl-1 pr-1.5 h-[32rem] max-h-[calc(90vh-20rem)] overflow-y-auto space-y-4 -mx-1">
             <SslConfigSection
               v-if="showsStandardHostFields"
               v-model="formData.ssl"
@@ -1530,10 +1533,10 @@ function handleSave() {
               <span class="font-medium whitespace-nowrap">{{ t(step.label) }}</span>
               <!-- Spacer + progress bar: fill remaining space -->
               <span v-if="step.status === 'running' && step.progress" class="flex flex-1 gap-1.5 min-w-0 items-center">
-                <span class="rounded-full bg-muted flex-1 h-1 min-w-[40px]">
+                <span class="rounded-full bg-muted flex-1 h-1 min-w-[40px] overflow-hidden">
                   <span
-                    class="rounded-full bg-primary h-1 block transition-all duration-300"
-                    :style="{ width: `${Math.min(100, (step.progress.downloaded / step.progress.total) * 100)}%` }"
+                    class="rounded-full bg-primary h-1 w-full block origin-left transition-transform duration-300 motion-reduce:transition-none"
+                    :style="{ transform: `scaleX(${Math.min(1, step.progress.downloaded / step.progress.total)})` }"
                   />
                 </span>
                 <span class="text-muted-foreground text-right shrink-0 w-[3.5ch] tabular-nums">{{ Math.round(step.progress.downloaded / 1024 / 1024 * 10) / 10 }} MB</span>

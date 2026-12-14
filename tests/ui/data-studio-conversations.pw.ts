@@ -175,6 +175,50 @@ test('shows the Recent section and borderless New Chat when all conversations ar
   await expect(page.getByRole('heading', { name: 'New Chat', exact: true })).toBeVisible()
 })
 
+test('keeps the latest Data Studio message in view through layout changes unless reading history', async ({ page, tauri }) => {
+  await setupConversations(page, tauri)
+  tauri.handle('load_session_messages', ({ sessionId }) => {
+    if (sessionId !== 'recent' && sessionId !== 'pinned')
+      return []
+    const paragraphs = Array.from({ length: 50 }, (_, index) => `Query plan observation ${index + 1}.`)
+    return [
+      {
+        id: `${sessionId}-assistant`,
+        session_id: sessionId,
+        role: 'assistant',
+        content: [...paragraphs, `Latest answer in ${sessionId}`].join('\n\n'),
+        created_at: Date.now(),
+      },
+    ]
+  })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/data-studio')
+
+  const transcript = page.locator('.chat-messages-stage [data-radix-scroll-area-viewport]')
+  const latest = page.getByText('Latest answer in recent', { exact: true })
+  const distanceToBottom = () => transcript.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
+  await expect(latest).toBeInViewport()
+  await expect.poll(distanceToBottom).toBeLessThanOrEqual(1)
+
+  await page.setViewportSize({ width: 900, height: 600 })
+  await expect.poll(distanceToBottom).toBeLessThanOrEqual(1)
+  await expect(latest).toBeInViewport()
+
+  await transcript.hover()
+  await page.mouse.wheel(0, -450)
+  await expect.poll(distanceToBottom).toBeGreaterThan(400)
+  const readingPosition = await transcript.evaluate(el => el.scrollTop)
+  const previousHeight = await transcript.evaluate(el => el.clientHeight)
+  await page.setViewportSize({ width: 900, height: 700 })
+  await expect.poll(() => transcript.evaluate(el => el.clientHeight)).toBeGreaterThan(previousHeight)
+  await expect.poll(() => transcript.evaluate(el => el.scrollTop)).toBe(readingPosition)
+  await expect(latest).not.toBeInViewport()
+
+  await page.getByRole('button', { name: /^Review schema changes/ }).press('Enter')
+  await expect(page.getByText('Latest answer in pinned', { exact: true })).toBeInViewport()
+  await expect.poll(distanceToBottom).toBeLessThanOrEqual(1)
+})
+
 test('runs the conversation lifecycle through Data Studio', async ({ page, tauri }) => {
   const { deletes, purges, failDelete } = await setupConversations(page, tauri)
   await page.goto('/data-studio')
@@ -735,6 +779,56 @@ test('eases the conversation sidebar through intermediate widths and respects re
   expect((await sidebar.boundingBox())?.width).toBe(232)
   expect((await page.locator('.app-main-bar-leading').boundingBox())?.width).toBe(232)
   await expect(toggle).toBeFocused()
+})
+
+test('disables the outgoing permissions menu when switching conversations', async ({ page, tauri }) => {
+  const { rows } = await setupConversations(page, tauri)
+  const source = {
+    sourceId: 'example',
+    alias: 'Example source',
+    kind: 'database',
+    databaseType: 'SQLITE',
+  }
+  const sources = JSON.stringify([source])
+  rows.forEach(row => rows.set(row.id, { ...row, sources }))
+  const updates: Record<string, unknown>[] = []
+  tauri.handle('update_session_meta', (args) => {
+    updates.push(args)
+  })
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/data-studio')
+  const sidebar = page.getByRole('complementary', { name: 'Conversations' })
+  const trigger = page.locator('.permission-trigger')
+  await sidebar.getByRole('button', { name: /^Investigate query timeouts/ }).click()
+  await trigger.click()
+  await expect(page.getByRole('button', { name: 'Auto', exact: true })).toBeVisible()
+
+  const outgoingOption = await sidebar.getByRole('button', { name: /^Review schema changes/ }).evaluate(async (row) => {
+    const option = document.querySelector<HTMLButtonElement>('.permission-menu-item:last-child')!
+    row.click()
+    await Promise.resolve()
+
+    option.focus()
+    const { x, y, width, height } = option.getBoundingClientRect()
+    return {
+      focusable: document.activeElement === option,
+      clickable: option.contains(document.elementFromPoint(x + width / 2, y + height / 2)),
+    }
+  })
+
+  expect(outgoingOption).toEqual({ focusable: false, clickable: false })
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('heading', { name: 'Review schema changes', exact: true })).toBeVisible()
+  expect(updates).toEqual([])
+
+  await trigger.press('Enter')
+  await page.getByRole('button', { name: 'Auto', exact: true }).press('Enter')
+  await expect(trigger).toBeFocused()
+  await expect(trigger).toHaveText('Auto')
+  await expect.poll(() => updates).toEqual([
+    { sessionId: 'pinned', permissionsMode: 'Auto' },
+  ])
 })
 
 test('navigates conversations back and forward and searches the sidebar', async ({ page, tauri }, testInfo) => {

@@ -129,7 +129,7 @@ watch(() => accountStore.avatar, (url) => {
   <DropdownMenu v-model:open="open">
     <DropdownMenuTrigger as-child>
       <button
-        class="mx-auto rounded-md flex h-8 w-8 cursor-pointer transition-transform items-center justify-center relative hover:scale-105"
+        class="ui-pressable mx-auto rounded-md flex h-8 w-8 cursor-pointer duration-150 items-center justify-center relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring motion-safe:transition-transform motion-safe:hover:scale-105"
         :title="accountStore.isLoggedIn ? accountStore.username || accountStore.email : t('plan.section.loginLink')"
       >
         <span
@@ -177,7 +177,7 @@ watch(() => accountStore.avatar, (url) => {
           >
             <Loader2
               v-if="recovering || entitlementStore.planState === 'checking'"
-              class="mr-1 h-2.5 w-2.5 animate-spin"
+              class="mr-1 h-2.5 w-2.5 motion-safe:animate-spin"
             />
             {{ planBadge.label }}
           </span>
@@ -213,7 +213,7 @@ watch(() => accountStore.avatar, (url) => {
           :disabled="refreshing || recovering"
           @click="handleRefresh"
         >
-          <RefreshCw class="mr-2" :class="{ 'animate-spin': refreshing }" />
+          <RefreshCw class="mr-2" :class="{ 'motion-safe:animate-spin': refreshing }" />
           {{ t('plan.section.refresh') }}
         </DropdownMenuItem>
         <DropdownMenuItem :disabled="recovering" @click="openUrl(`${CONSOLE_BASE_URL}`)">

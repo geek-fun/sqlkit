@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import SshHostTrust from './SshHostTrust.vue'
 
 const emit = defineEmits<{ save: [value: SSHTunnelConfig] }>()
 const { t } = useI18n()
@@ -77,7 +78,7 @@ defineExpose({ show })
         <DialogTitle>{{ t('components.serverForm.ssh.editTunnel') }}</DialogTitle>
         <DialogDescription>{{ t('components.serverForm.ssh.connectionOnly') }}</DialogDescription>
       </DialogHeader>
-      <div v-if="draft" class="pr-1 min-h-0 overflow-y-auto space-y-3">
+      <div v-if="draft" class="py-0.5 pl-1 pr-1.5 min-h-0 overflow-y-auto space-y-3 -mx-1">
         <div class="space-y-2">
           <Label for="ssh-host">{{ t('components.serverForm.ssh.sshHost') }}</Label>
           <Input id="ssh-host" :model-value="draft?.host" placeholder="ssh.example.com" @update:model-value="(v: string | number) => updateDraft({ host: String(v) })" />
@@ -139,6 +140,8 @@ defineExpose({ show })
             {{ t('components.serverForm.ssh.agentHelpText') }}
           </p>
         </template>
+
+        <SshHostTrust :host="draft.host" :port="draft.port" />
 
         <div class="flex flex-wrap gap-2 items-center">
           <Button variant="outline" type="button" size="sm" @click="loadConfigHosts">

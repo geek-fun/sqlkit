@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
 import { toast } from '@/composables/useNotifications'
 import { useAppStore } from '@/store'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -56,6 +57,24 @@ const retentionCaption = computed(() => retentionDays.value > 0
 
 const titleOf = (session: AgentSession) =>
   resolveSessionDisplayTitle(session, t('dataStudio.history.newChat'))
+
+const listScrollRef = ref<HTMLElement | null>(null)
+const {
+  visible: activeRowVisible,
+  isMoving: activeRowMoving,
+  indicatorStyle: activeRowStyle,
+} = useLiquidIndicator({
+  containerRef: listScrollRef,
+  getActiveElement: () => {
+    const active = listScrollRef.value?.querySelector<HTMLElement>('li[data-session-active="true"]') ?? null
+    if (!active || active.closest('[aria-hidden="true"]'))
+      return null
+    return active
+  },
+  watchSources: [
+    () => props.activeSessionId,
+  ],
+})
 
 const overlaySearchOpen = ref(false)
 const isSearchOpen = computed({
@@ -259,7 +278,17 @@ const submitRename = (session: AgentSession, draft: string) => {
       </Button>
     </div>
 
-    <div class="px-2 pb-3 flex flex-1 flex-col gap-3 min-h-0 overflow-y-auto">
+    <div
+      ref="listScrollRef"
+      class="px-2 pb-3 flex flex-1 flex-col gap-3 min-h-0 relative overflow-y-auto"
+      :class="{ 'session-list--gliding': activeRowMoving }"
+    >
+      <span
+        v-show="activeRowMoving && activeRowVisible"
+        aria-hidden="true"
+        class="session-liquid-pill rounded-lg pointer-events-none left-0 top-0 absolute z-0"
+        :style="activeRowStyle"
+      />
       <p
         v-if="hasActiveSearch && sections.length === 0"
         role="status"
@@ -282,14 +311,14 @@ const submitRename = (session: AgentSession, draft: string) => {
         <div v-if="section.key !== 'recent'" class="flex gap-0.5 items-center">
           <button
             type="button"
-            class="text-caption text-muted-foreground font-medium px-1.5 py-1 rounded flex flex-1 gap-1.5 min-w-0 cursor-pointer items-center hover:text-foreground focus-visible:outline-ring hover:bg-accent"
+            class="ui-pressable text-caption text-muted-foreground font-medium px-1.5 py-1 rounded flex flex-1 gap-1.5 min-w-0 cursor-pointer transition-colors duration-150 items-center hover:text-foreground focus-visible:outline-ring hover:bg-accent motion-reduce:transition-none"
             :aria-expanded="hasActiveSearch || expanded[section.key]"
             :aria-controls="`${listId}-${section.key}`"
             @click="expanded[section.key] = !expanded[section.key]"
           >
             <span
               aria-hidden="true"
-              class="i-lucide-chevron-right shrink-0 h-3 w-3 motion-safe:transition-transform"
+              class="i-lucide-chevron-right shrink-0 h-3 w-3 duration-150 motion-safe:transition-transform"
               :class="{ 'rotate-90': hasActiveSearch || expanded[section.key] }"
             />
             <span class="truncate">{{ section.label }}</span>
@@ -300,7 +329,7 @@ const submitRename = (session: AgentSession, draft: string) => {
             :to="{ path: '/settings', query: { tab: 'ai' } }"
             :title="retentionCaption"
             :aria-label="t('dataStudio.history.aiSettings')"
-            class="text-muted-foreground rounded flex shrink-0 h-6 w-6 items-center justify-center hover:text-foreground focus-visible:outline-ring hover:bg-accent"
+            class="ui-pressable text-muted-foreground rounded flex shrink-0 h-6 w-6 transition-colors duration-150 items-center justify-center hover:text-foreground focus-visible:outline-ring hover:bg-accent motion-reduce:transition-none"
           >
             <span aria-hidden="true" class="i-lucide-settings h-3.5 w-3.5" />
           </RouterLink>
@@ -310,29 +339,34 @@ const submitRename = (session: AgentSession, draft: string) => {
         </h2>
 
         <div
-          v-show="section.key === 'recent' || hasActiveSearch || expanded[section.key]"
           :id="`${listId}-${section.key}`"
+          class="section-collapse"
+          :class="{ 'section-collapse--open': section.key === 'recent' || hasActiveSearch || expanded[section.key] }"
+          :aria-hidden="!(section.key === 'recent' || hasActiveSearch || expanded[section.key])"
+          :inert="!(section.key === 'recent' || hasActiveSearch || expanded[section.key])"
         >
-          <ul class="flex flex-col gap-0.5" :aria-label="section.label">
-            <SessionListRow
-              v-for="session in section.sessions"
-              :key="session.id"
-              :session="session"
-              :title="titleOf(session)"
-              :time="getDisplayTime(session)"
-              :time-tooltip="getTimeTooltip(session)"
-              :active="session.id === activeSessionId"
-              :renaming="session.id === renamingId"
-              @select="emit('select', session.id)"
-              @pin="changeSession(() => store.togglePinSession(session.id))"
-              @rename="renamingId = session.id"
-              @submit="submitRename(session, $event)"
-              @cancel="renamingId = undefined"
-              @archive="changeSession(() => store.archiveSession(session.id))"
-              @unarchive="changeSession(() => store.unarchiveSession(session.id))"
-              @delete="emit('delete', session.id)"
-            />
-          </ul>
+          <div class="min-h-0 overflow-hidden">
+            <ul class="flex flex-col gap-0.5" :aria-label="section.label">
+              <SessionListRow
+                v-for="session in section.sessions"
+                :key="session.id"
+                :session="session"
+                :title="titleOf(session)"
+                :time="getDisplayTime(session)"
+                :time-tooltip="getTimeTooltip(session)"
+                :active="session.id === activeSessionId"
+                :renaming="session.id === renamingId"
+                @select="emit('select', session.id)"
+                @pin="changeSession(() => store.togglePinSession(session.id))"
+                @rename="renamingId = session.id"
+                @submit="submitRename(session, $event)"
+                @cancel="renamingId = undefined"
+                @archive="changeSession(() => store.archiveSession(session.id))"
+                @unarchive="changeSession(() => store.unarchiveSession(session.id))"
+                @delete="emit('delete', session.id)"
+              />
+            </ul>
+          </div>
         </div>
       </section>
     </div>
@@ -382,12 +416,43 @@ const submitRename = (session: AgentSession, draft: string) => {
   box-shadow: 0 0 0 1.5px hsl(var(--ring) / 0.14);
 }
 
+.session-liquid-pill {
+  background-color: var(--list-active-bg);
+  box-shadow: var(--liquid-sheen);
+  transform-origin: center center;
+  will-change: transform, width, height;
+}
+
+.session-list--gliding :deep(.session-list-row--active) {
+  background-color: transparent;
+  transition: none;
+}
+
+.section-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 180ms cubic-bezier(0.32, 0, 0.24, 1),
+    opacity 130ms ease-out;
+}
+
+.section-collapse--open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.32, 0, 0.24, 1),
+    opacity 160ms ease-out 20ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .session-search-collapse,
   .session-search-collapse--open,
   .session-search-inner,
   .session-search-collapse--open .session-search-inner,
-  .session-search-input {
+  .session-search-input,
+  .section-collapse,
+  .section-collapse--open {
     transition: none;
     transform: none;
   }

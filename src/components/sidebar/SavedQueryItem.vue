@@ -59,7 +59,7 @@ function handleDblClick() {
 
 <template>
   <div
-    class="group px-2 py-0.5 cursor-pointer hover:bg-accent/30"
+    class="ui-pressable group px-2 py-0.5 cursor-pointer transition-colors duration-150 hover:bg-accent/30 motion-reduce:transition-none"
     @dblclick="handleDblClick"
   >
     <!-- Row 1: icon + filename + menu -->
@@ -71,7 +71,7 @@ function handleDblClick() {
           <Button
             variant="ghost"
             size="icon"
-            class="opacity-0 shrink-0 h-5 w-5 group-hover:opacity-100"
+            class="opacity-0 shrink-0 h-5 w-5 transition-opacity duration-150 focus-visible:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
           >
             <span class="i-carbon-overflow-menu-horizontal h-3 w-3" />
           </Button>

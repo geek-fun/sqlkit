@@ -321,7 +321,7 @@ async function startExport() {
               <button
                 v-for="opt in formatOptions"
                 :key="opt.value"
-                class="px-3 py-2.5 border rounded-md flex gap-2 cursor-pointer transition-all duration-150 items-center justify-center"
+                class="ui-pressable px-3 py-2.5 border rounded-md flex gap-2 cursor-pointer transition-[border-color,background-color,box-shadow] duration-150 items-center justify-center motion-reduce:transition-none"
                 :class="selectedFormat === opt.value
                   ? 'border-primary/60 bg-primary/[0.04] ring-1 ring-primary/20'
                   : 'border-border/40 bg-card hover:bg-muted/40'"

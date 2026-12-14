@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { emptySshProfile, profileToTransportLayer, runSshTest, useSshProfileStore } from '@/store/sshProfileStore'
+import SshHostTrust from './SshHostTrust.vue'
 
 const emit = defineEmits<{
   save: [profile: SshProfile]
@@ -223,6 +224,8 @@ async function save() {
 
         <!-- Test result: success is localized from structured actors; failure
              keeps the backend diagnostic and wraps so details stay readable -->
+        <SshHostTrust :host="form.host" :port="form.port" :refresh-key="testResult" />
+
         <p
           v-if="testResult"
           class="text-xs leading-relaxed flex gap-1.5 break-words items-start"

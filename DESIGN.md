@@ -212,7 +212,7 @@ The client primarily supports desktop operation; do not apply a marketing site's
 - The current `.border` uses a 0.5px border with a 1px fallback. Do not invent per-page border systems. Separators must not be the only signal identifying a control or keyboard focus.
 - Focus rings communicate interaction rather than decoration. Do not add global glowing outlines, ambient color blobs, colorful gradient backgrounds, or continuous pulsing animations.
 - Overlays must cover their owning panels and remain dismissible. Use existing Radix portals and shared overlay components rather than arbitrary z-index increases.
-- Motion should communicate hover, expansion, transitions, and task progress. Prefer 120–200ms for new motion; existing 250ms notification transitions may remain. Avoid `transition-all` animating unrelated properties. Respect `prefers-reduced-motion` and retain static status text.
+- Motion should communicate hover, press, expansion, transitions, and task progress using shared motion tokens (`--motion-press: 100ms`, `--motion-fast: 150ms`, `--motion-normal: 200ms`, `--motion-ease-out`, `--motion-ease-panel` in `src/assets/index.css`) and geometry-stable `.ui-pressable` pressed feedback (`::after` scrim invisible at rest, subtle on `:active` and `[data-state='open']`). Keep route/tab/pane transitions interruptible and 120–200ms without layout shift; existing 250ms notification transitions may remain. Avoid `transition-all` animating unrelated properties. Respect `prefers-reduced-motion` and retain static status text.
 
 ## Shapes
 

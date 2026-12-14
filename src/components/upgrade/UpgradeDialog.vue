@@ -168,7 +168,7 @@ onUnmounted(() => {
           <div class="upgrade-pricing">
             <button
               type="button"
-              class="upgrade-price" :class="[{ 'upgrade-price--active': billing === 'yearly' }]"
+              class="upgrade-price ui-pressable" :class="[{ 'upgrade-price--active': billing === 'yearly' }]"
               @click="billing = 'yearly'"
             >
               <span class="upgrade-price__value">{{ $t('plan.gate.price.yearly') }}</span>
@@ -176,7 +176,7 @@ onUnmounted(() => {
             </button>
             <button
               type="button"
-              class="upgrade-price" :class="[{ 'upgrade-price--active': billing === 'monthly' }]"
+              class="upgrade-price ui-pressable" :class="[{ 'upgrade-price--active': billing === 'monthly' }]"
               @click="billing = 'monthly'"
             >
               <span class="upgrade-price__value">{{ $t('plan.gate.price.monthly') }}</span>
@@ -197,7 +197,7 @@ onUnmounted(() => {
           <div class="upgrade-actions">
             <template v-if="accountStore.isLoggedIn">
               <Button variant="outline" size="sm" :disabled="refreshing" @click="handleRefresh">
-                <RefreshCw v-if="refreshing" class="mr-2 h-4 w-4 animate-spin" />
+                <RefreshCw v-if="refreshing" class="mr-2 h-4 w-4 motion-safe:animate-spin" />
                 {{ $t('plan.upgrade.refresh') }}
               </Button>
               <ShimmerButton size="sm" class="flex-1" @click="handleUpgrade">
@@ -456,6 +456,13 @@ onUnmounted(() => {
   to {
     opacity: 0;
     transform: translateY(14px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upgrade-dialog.upgrade-dialog[data-state='open'],
+  .upgrade-dialog.upgrade-dialog[data-state='closed'] {
+    animation: none;
   }
 }
 </style>

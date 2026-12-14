@@ -9,7 +9,7 @@ const { isMac, platformReady } = usePlatform()
 <template>
   <div v-if="platformReady && !isMac" class="flex items-stretch">
     <button
-      class="inline-flex h-10 w-11 transition-colors items-center justify-center hover:bg-foreground/10"
+      class="ui-pressable inline-flex h-10 w-11 transition-colors duration-150 items-center justify-center focus-visible:outline-none hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
       @click="minimize"
     >
       <svg width="12" height="12" viewBox="0 0 12 12">
@@ -17,7 +17,7 @@ const { isMac, platformReady } = usePlatform()
       </svg>
     </button>
     <button
-      class="inline-flex h-10 w-11 transition-colors items-center justify-center hover:bg-foreground/10"
+      class="ui-pressable inline-flex h-10 w-11 transition-colors duration-150 items-center justify-center focus-visible:outline-none hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
       @click="toggleMaximize"
     >
       <svg v-if="isMaximized" width="12" height="12" viewBox="0 0 12 12">
@@ -29,7 +29,7 @@ const { isMac, platformReady } = usePlatform()
       </svg>
     </button>
     <button
-      class="inline-flex h-10 w-11 transition-colors items-center justify-center hover:text-white hover:bg-red-500"
+      class="ui-pressable inline-flex h-10 w-11 transition-colors duration-150 items-center justify-center hover:text-white focus-visible:outline-none hover:bg-red-500 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
       @click="close"
     >
       <svg width="12" height="12" viewBox="0 0 12 12">

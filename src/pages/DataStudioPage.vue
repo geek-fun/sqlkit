@@ -6,7 +6,6 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolveSessionDisplayTitle } from '@/common'
 import ChatPanel from '@/components/chat-panel.vue'
-import AppLayout from '@/components/layout/AppLayout.vue'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 // NOTE: without this import the <PaidGate> tag resolves to an unknown element
@@ -144,7 +143,11 @@ watch(sidebarOpen, (open) => {
   if (!open && searchOpen.value)
     searchOpen.value = false
 })
-const permissionMenuOpen = ref(false)
+const permissionTrigger = useTemplateRef<HTMLButtonElement>('permissionTrigger')
+const permissionMenuSessionId = ref<string>()
+const permissionMenuOpen = computed(() =>
+  permissionMenuSessionId.value !== undefined && permissionMenuSessionId.value === activeSession.value?.id,
+)
 const showModifyModal = ref(false)
 const selectedSourceIdx = ref<number>(-1)
 const addSourceOpen = ref(false)
@@ -255,8 +258,16 @@ async function confirmAddSource() {
   }
 }
 
-async function setAutoMode(auto: boolean) {
-  permissionMenuOpen.value = false
+const togglePermissionMenu = () => {
+  permissionMenuSessionId.value = permissionMenuOpen.value ? undefined : activeSession.value?.id
+}
+
+const setAutoMode = async (auto: boolean) => {
+  if (!permissionMenuOpen.value)
+    return
+
+  permissionMenuSessionId.value = undefined
+  permissionTrigger.value?.focus()
   await dataStudioStore.setSessionPermissionsMode(auto ? 'Auto' : 'Ask')
 }
 
@@ -319,7 +330,7 @@ useEventListener(window, 'keydown', handleNavigationShortcut)
 watch(() => activeSession.value?.id, (id) => {
   showModifyModal.value = false
   resetAddSourceState()
-  permissionMenuOpen.value = false
+  permissionMenuSessionId.value = undefined
   if (id)
     void dataStudioStore.loadConfirmationRulesFromDb(id)
 })
@@ -378,14 +389,11 @@ function syncAllProviderModels() {
 </script>
 
 <template>
-  <AppLayout
-    disable-ai-button
-    :ai-button-disabled-reason="t('aside.aiAssistantInDataStudio')"
-    :leading-track="entitlementStore.isLocalUltimate ? (sidebarOpen ? 'open' : 'collapsed') : undefined"
-    class="data-studio-layout"
+  <div
+    class="data-studio-layout h-full w-full"
     :class="{ 'data-studio-layout--collapsed': !sidebarOpen }"
   >
-    <template v-if="entitlementStore.isLocalUltimate" #leading>
+    <Teleport v-if="entitlementStore.isLocalUltimate" to="#app-main-bar-leading" defer>
       <TooltipProvider disable-hoverable-content>
         <Tooltip>
           <TooltipTrigger as-child>
@@ -461,27 +469,33 @@ function syncAllProviderModels() {
           </Tooltip>
         </div>
       </TooltipProvider>
-    </template>
+    </Teleport>
 
-    <template v-if="entitlementStore.isLocalUltimate" #title>
-      <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
-      <h1 class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle" data-tauri-drag-region>
-        {{ sessionTitle }}
-      </h1>
-    </template>
+    <Teleport v-if="entitlementStore.isLocalUltimate" to="#app-main-bar-title" defer>
+      <Transition name="pin-pop">
+        <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
+      </Transition>
+      <Transition name="title-swap" mode="out-in">
+        <h1 :key="sessionTitle" class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle" data-tauri-drag-region>
+          {{ sessionTitle }}
+        </h1>
+      </Transition>
+    </Teleport>
 
-    <template v-if="entitlementStore.isLocalUltimate && isLoading && !isArchived" #actions>
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <Button variant="ghost" size="icon" class="text-destructive-text shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.stop')" @click="cancelSession">
-              <span aria-hidden="true" class="i-carbon-stop-filled h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </template>
+    <Teleport v-if="entitlementStore.isLocalUltimate" to="#app-main-bar-actions" defer>
+      <Transition name="fade-scale">
+        <TooltipProvider v-if="isLoading && !isArchived">
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <Button variant="ghost" size="icon" class="text-destructive-text shrink-0 h-8 w-8" :aria-label="t('dataStudio.agent.stop')" @click="cancelSession">
+                <span aria-hidden="true" class="i-carbon-stop-filled h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{{ t('dataStudio.agent.stop') }}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </Transition>
+    </Teleport>
 
     <PaidGate feature="ai" class="h-full w-full">
       <div class="data-studio-workspace bg-chrome h-full min-h-0">
@@ -540,26 +554,28 @@ function syncAllProviderModels() {
             >
               <template v-if="!isArchived" #toolbar-left>
                 <!-- Connected source chips -->
-                <button
-                  v-for="(source, idx) in activeSessionSources"
-                  :key="source.sourceId"
-                  class="source-chip"
-                  :title="t('dataStudio.modifySource.title')"
-                  @click="openModifyModal(idx)"
-                >
-                  <img
-                    :src="getConnectionIcon(source.databaseType)"
-                    class="shrink-0 h-3.5 w-3.5 object-contain"
-                    :alt="source.databaseType"
+                <TransitionGroup name="chip-list">
+                  <button
+                    v-for="(source, idx) in activeSessionSources"
+                    :key="source.sourceId"
+                    class="source-chip ui-pressable"
+                    :title="t('dataStudio.modifySource.title')"
+                    @click="openModifyModal(idx)"
                   >
-                  <span class="source-chip-name">{{ source.alias }}</span>
-                  <span class="source-chip-edit i-carbon-settings h-3.5 w-3.5" />
-                </button>
+                    <img
+                      :src="getConnectionIcon(source.databaseType)"
+                      class="shrink-0 h-3.5 w-3.5 object-contain"
+                      :alt="source.databaseType"
+                    >
+                    <span class="source-chip-name">{{ source.alias }}</span>
+                    <span class="source-chip-edit i-carbon-settings h-3.5 w-3.5" />
+                  </button>
+                </TransitionGroup>
 
                 <!-- Add source dropdown -->
                 <div ref="addSourcePickerRef" class="add-source-picker">
                   <button
-                    class="icon-button-sm"
+                    class="icon-button-sm ui-pressable"
                     :aria-expanded="addSourceOpen"
                     :title="t('dataStudio.addSource.title')"
                     @click.stop="addSourceOpen = !addSourceOpen"
@@ -587,7 +603,7 @@ function syncAllProviderModels() {
                         <button
                           v-for="conn in filteredAddConnections"
                           :key="String(conn.id)"
-                          class="add-source-item"
+                          class="add-source-item ui-pressable"
                           :class="{ 'add-source-item--selected': addSourceSelectedId === String(conn.id) }"
                           @click="selectAddConnection(conn)"
                         >
@@ -621,14 +637,14 @@ function syncAllProviderModels() {
                         </div>
                         <div class="add-source-mode-row">
                           <button
-                            class="mode-btn" :class="[addSourceMode === 'Ask' && 'mode-btn--active']"
+                            class="mode-btn ui-pressable" :class="[addSourceMode === 'Ask' && 'mode-btn--active']"
                             @click="addSourceMode = 'Ask'"
                           >
                             <span class="i-carbon-locked h-3.5 w-3.5" />
                             <span>{{ t('aiPermissions.conversationReadOnly') }}</span>
                           </button>
                           <button
-                            class="mode-btn" :class="[addSourceMode === 'Inherit' && 'mode-btn--active']"
+                            class="mode-btn ui-pressable" :class="[addSourceMode === 'Inherit' && 'mode-btn--active']"
                             @click="addSourceMode = 'Inherit'"
                           >
                             <span class="i-carbon-link h-3.5 w-3.5" />
@@ -639,7 +655,7 @@ function syncAllProviderModels() {
 
                       <div class="add-source-footer">
                         <button
-                          class="add-source-connect-btn"
+                          class="add-source-connect-btn ui-pressable"
                           :disabled="!addSourceSelectedId"
                           @click="confirmAddSource"
                         >
@@ -654,11 +670,12 @@ function syncAllProviderModels() {
                 <!-- Permission mode picker -->
                 <div class="permission-picker">
                   <button
-                    class="permission-trigger"
+                    ref="permissionTrigger"
+                    class="permission-trigger ui-pressable"
                     :disabled="activeSessionSources.length === 0"
                     :aria-expanded="permissionMenuOpen"
                     :title="t('dataStudio.modifySource.accessPermissions')"
-                    @click.stop="activeSessionSources.length > 0 && (permissionMenuOpen = !permissionMenuOpen)"
+                    @click.stop="togglePermissionMenu"
                   >
                     <span
                       class="permission-trigger-icon h-4 w-4"
@@ -669,39 +686,41 @@ function syncAllProviderModels() {
                     </span>
                     <span class="permission-trigger-chevron i-carbon-chevron-down h-3.5 w-3.5" />
                   </button>
-                  <div v-if="permissionMenuOpen" class="permission-menu">
-                    <div class="permission-menu-title">
-                      {{ t('dataStudio.modifySource.accessPermissions') }}
+                  <Transition name="menu-rise">
+                    <div v-show="permissionMenuOpen" class="permission-menu" :inert="!permissionMenuOpen">
+                      <div class="permission-menu-title">
+                        {{ t('dataStudio.modifySource.accessPermissions') }}
+                      </div>
+                      <button
+                        class="permission-menu-item ui-pressable"
+                        :class="{ 'permission-menu-item--active': sessionPermissionsMode === 'Ask' }"
+                        @click="setAutoMode(false)"
+                      >
+                        <span class="permission-menu-icon i-carbon-locked h-3.5 w-3.5" />
+                        <span class="permission-menu-label">
+                          {{ t('dataStudio.modifySource.modeDefault') }}
+                        </span>
+                        <span
+                          v-if="sessionPermissionsMode === 'Ask'"
+                          class="permission-check i-carbon-checkmark h-3.5 w-3.5"
+                        />
+                      </button>
+                      <button
+                        class="permission-menu-item ui-pressable"
+                        :class="{ 'permission-menu-item--active': sessionPermissionsMode === 'Auto' }"
+                        @click="setAutoMode(true)"
+                      >
+                        <span class="permission-menu-icon i-carbon-unlocked h-3.5 w-3.5" />
+                        <span class="permission-menu-label">
+                          {{ t('dataStudio.modifySource.modeFull') }}
+                        </span>
+                        <span
+                          v-if="sessionPermissionsMode === 'Auto'"
+                          class="permission-check i-carbon-checkmark h-3.5 w-3.5"
+                        />
+                      </button>
                     </div>
-                    <button
-                      class="permission-menu-item"
-                      :class="{ 'permission-menu-item--active': sessionPermissionsMode === 'Ask' }"
-                      @click="setAutoMode(false)"
-                    >
-                      <span class="permission-menu-icon i-carbon-locked h-3.5 w-3.5" />
-                      <span class="permission-menu-label">
-                        {{ t('dataStudio.modifySource.modeDefault') }}
-                      </span>
-                      <span
-                        v-if="sessionPermissionsMode === 'Ask'"
-                        class="permission-check i-carbon-checkmark h-3.5 w-3.5"
-                      />
-                    </button>
-                    <button
-                      class="permission-menu-item"
-                      :class="{ 'permission-menu-item--active': sessionPermissionsMode === 'Auto' }"
-                      @click="setAutoMode(true)"
-                    >
-                      <span class="permission-menu-icon i-carbon-unlocked h-3.5 w-3.5" />
-                      <span class="permission-menu-label">
-                        {{ t('dataStudio.modifySource.modeFull') }}
-                      </span>
-                      <span
-                        v-if="sessionPermissionsMode === 'Auto'"
-                        class="permission-check i-carbon-checkmark h-3.5 w-3.5"
-                      />
-                    </button>
-                  </div>
+                  </Transition>
                 </div>
               </template>
             </ChatPanel>
@@ -713,24 +732,10 @@ function syncAllProviderModels() {
         <ModifySourceModal v-model:open="showModifyModal" :source-idx="selectedSourceIdx" />
       </div>
     </PaidGate>
-  </AppLayout>
+  </div>
 </template>
 
 <style scoped>
-.data-studio-layout {
-  --conversation-sidebar-width: 232px;
-  --workspace-sidebar-width: var(--conversation-sidebar-width);
-  --workspace-sidebar-motion: 320ms cubic-bezier(0.32, 0, 0.24, 1);
-  --app-leading-min-width: calc(max(8px, var(--app-traffic-light-clearance, 0px)) + 146px);
-  --app-leading-track: max(var(--workspace-sidebar-width), var(--app-leading-min-width));
-  --app-leading-motion: var(--workspace-sidebar-motion);
-}
-
-.data-studio-layout--collapsed {
-  --workspace-sidebar-width: 0px;
-  --workspace-sidebar-motion: 280ms cubic-bezier(0.32, 0, 0.24, 1);
-}
-
 .data-studio-workspace {
   display: grid;
   grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
@@ -764,9 +769,10 @@ function syncAllProviderModels() {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .data-studio-layout,
-  .data-studio-layout--collapsed {
-    --workspace-sidebar-motion: 0ms;
+  .data-studio-workspace,
+  .conversation-history,
+  .conversation-pane {
+    transition: none;
   }
 }
 
@@ -793,7 +799,9 @@ function syncAllProviderModels() {
   background: transparent;
   color: hsl(var(--muted-foreground));
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out;
 }
 
 .icon-button:hover {
@@ -817,7 +825,9 @@ function syncAllProviderModels() {
   background: transparent;
   color: hsl(var(--muted-foreground));
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out;
 }
 
 .icon-button-sm:hover {
@@ -839,7 +849,10 @@ function syncAllProviderModels() {
   font-size: var(--font-size-dense);
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    border-color 150ms ease-out,
+    color 150ms ease-out,
+    background-color 150ms ease-out;
 }
 
 .source-chip:hover {
@@ -1037,7 +1050,10 @@ function syncAllProviderModels() {
   font-size: var(--font-size-dense);
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.12s;
+  transition:
+    border-color 120ms ease-out,
+    background-color 120ms ease-out,
+    color 120ms ease-out;
 }
 
 .mode-btn:hover {
@@ -1101,7 +1117,10 @@ function syncAllProviderModels() {
   color: hsl(var(--foreground));
   font-size: var(--font-size-dense);
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out,
+    border-color 150ms ease-out;
 }
 
 .permission-trigger:hover {
@@ -1208,5 +1227,92 @@ function syncAllProviderModels() {
 @keyframes menu-rise {
   from { opacity: 0; transform: scale(0.93) translateY(6px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.title-swap-enter-active {
+  transition: opacity 130ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.title-swap-leave-active {
+  transition: opacity 85ms ease-out;
+}
+.title-swap-enter-from,
+.title-swap-leave-to {
+  opacity: 0;
+}
+
+.pin-pop-enter-active {
+  transition:
+    opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pin-pop-leave-active {
+  transition:
+    opacity 110ms ease-out,
+    transform 110ms ease-out;
+}
+.pin-pop-enter-from,
+.pin-pop-leave-to {
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+.fade-scale-enter-active {
+  transition:
+    opacity 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fade-scale-leave-active {
+  transition:
+    opacity 100ms ease-out,
+    transform 100ms ease-out;
+}
+.fade-scale-enter-from,
+.fade-scale-leave-to {
+  opacity: 0;
+  transform: scale(0.9);
+}
+
+.chip-list-enter-active {
+  transition:
+    opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.chip-list-leave-active {
+  transition:
+    opacity 110ms ease-out,
+    transform 110ms ease-out;
+}
+.chip-list-enter-from,
+.chip-list-leave-to {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-button,
+  .icon-button-sm,
+  .source-chip,
+  .source-chip-edit,
+  .add-source-item,
+  .mode-btn,
+  .add-source-connect-btn,
+  .permission-trigger,
+  .permission-trigger-chevron,
+  .permission-menu-item,
+  .title-swap-enter-active,
+  .title-swap-leave-active,
+  .pin-pop-enter-active,
+  .pin-pop-leave-active,
+  .fade-scale-enter-active,
+  .fade-scale-leave-active,
+  .chip-list-enter-active,
+  .chip-list-leave-active {
+    transition: none;
+  }
+
+  .menu-rise-enter-active,
+  .menu-rise-leave-active {
+    animation: none;
+  }
 }
 </style>

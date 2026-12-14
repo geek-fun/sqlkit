@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import AppLayout from '@/components/layout/AppLayout.vue'
 import ExportWizard from '@/components/transfer/export/ExportWizard.vue'
 import ImportWizard from '@/components/transfer/import/ImportWizard.vue'
 import TaskManagerButton from '@/components/transfer/tasks/TaskManagerButton.vue'
@@ -36,44 +35,42 @@ const tabConfig = computed(() => [
 </script>
 
 <template>
-  <AppLayout>
-    <PaidGate feature="transfer" class="h-full w-full">
-      <div class="bg-background flex flex-col h-full">
-        <!-- Content Layout -->
-        <div class="px-3 py-2.5 flex flex-1 min-h-0">
-          <!-- Left: Steps Column -->
-          <div class="flex flex-1 flex-col gap-2.5 min-h-0 min-w-0">
-            <!-- Segmented Control for Mode Switch -->
-            <div class="flex shrink-0 gap-2 items-center justify-between">
-              <Tabs v-model="activeTab" class="w-auto">
-                <TabsList class="p-1 border border-border/40 rounded-lg bg-muted/50 gap-1 h-9">
-                  <TabsTrigger
-                    v-for="tab in tabConfig"
-                    :key="tab.value"
-                    :value="tab.value"
-                    class="text-xs font-medium px-4 rounded-md flex gap-2 h-full transition-colors items-center justify-center data-[state=active]:text-primary-text data-[state=active]:bg-background data-[state=active]:shadow-sm"
-                  >
-                    <span :class="tab.icon" class="h-3.5 w-3.5" />
-                    <span class="truncate">{{ tab.label }}</span>
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-              <TaskManagerButton @click="showTaskManager = true" />
-            </div>
+  <PaidGate feature="transfer" class="h-full w-full">
+    <div class="bg-background flex flex-col h-full">
+      <!-- Content Layout -->
+      <div class="px-3 py-2.5 flex flex-1 min-h-0">
+        <!-- Left: Steps Column -->
+        <div class="flex flex-1 flex-col gap-2.5 min-h-0 min-w-0">
+          <!-- Segmented Control for Mode Switch -->
+          <div class="flex shrink-0 gap-2 items-center justify-between">
+            <Tabs v-model="activeTab" class="w-auto">
+              <TabsList class="p-1 border border-border/40 rounded-lg bg-muted/50 gap-1 h-9">
+                <TabsTrigger
+                  v-for="tab in tabConfig"
+                  :key="tab.value"
+                  :value="tab.value"
+                  class="text-xs font-medium px-4 rounded-md flex gap-2 h-full transition-colors items-center justify-center data-[state=active]:text-primary-text data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                >
+                  <span :class="tab.icon" class="h-3.5 w-3.5" />
+                  <span class="truncate">{{ tab.label }}</span>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <TaskManagerButton @click="showTaskManager = true" />
+          </div>
 
-            <!-- Steps Content (scrollable) -->
-            <div class="pr-2 flex flex-1 flex-col gap-3 overflow-y-auto scrollbar-thumb-border scrollbar-track-transparent scrollbar-thin">
-              <ExportWizard v-if="activeTab === 'export'" />
-              <ImportWizard v-else-if="activeTab === 'import'" />
-            </div>
+          <!-- Steps Content (scrollable) -->
+          <div class="pr-2 flex flex-1 flex-col gap-3 overflow-y-auto scrollbar-thumb-border scrollbar-track-transparent scrollbar-thin">
+            <ExportWizard v-if="activeTab === 'export'" />
+            <ImportWizard v-else-if="activeTab === 'import'" />
           </div>
         </div>
-
-        <!-- Task Manager Panel -->
-        <TaskManagerPanel v-model:open="showTaskManager" />
       </div>
-    </PaidGate>
-  </AppLayout>
+
+      <!-- Task Manager Panel -->
+      <TaskManagerPanel v-model:open="showTaskManager" />
+    </div>
+  </PaidGate>
 </template>
 
 <style scoped>
