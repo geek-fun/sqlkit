@@ -11,6 +11,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Atlara provider preset in AI settings (OpenAI compatible, base URL `https://api.atlara.ai/v1`)
 
+## [1.1.0] - 2026-12-14
+
+### Added
+
+- Conversation search in Data Studio, plus Back/Forward navigation between conversations (⌘[ / ⌘] on macOS, Alt+← / Alt+→ on Windows and Linux)
+- A quick-view minimap for navigating long Data Studio chats, with a centered layout on wide screens
+- SSH profiles are managed in the same grid and list arrangement as saved connections
+- SQL over SSH shares forwarding routes across connections and reconnects the tunnel automatically (#234)
+- Disconnected connection workspaces show a details card (endpoint, engine, version, SSL/SSH) with a Reconnect button
+
+### Changed
+
+- The workspace shell is redesigned: three full-height columns — navigation sidebar, workspace with its own title bar, and utility pane — with the macOS traffic lights merged into the selected connection tab and an 8px seam between workspace and utility pane
+- Clear-all actions in History moved into the search row as tooltip icon buttons
+- The default window size is 1280×800, centered on first launch; a restored window that landed off-screen or oversized (monitor change, different scale factor) is clamped back into view, and on macOS the first click on an inactive window takes effect
+- Nav rail and tab indicators animate with a springy liquid slide, buttons respond to presses, and all motion honors reduced-motion settings
+- Input focus rings and selected-item highlights are refined, and selection surfaces are consistent across lists, tabs, and the nav rail
+
+### Fixed
+
+- Undecorated Linux windows can be resized from their edges again
+- The Data Studio chat keeps auto-scroll pinned while responses stream or the layout changes, and your reading position survives scrolling back up
+- The local MCP bridge authenticates AI clients with a dedicated token and Host/Origin checks, and MCP discovery credentials are cleared when the app exits
+- The Settings code copy button copies the displayed code again
+
 ## [1.0.5] - 2026-12-01
 
 ### Added
