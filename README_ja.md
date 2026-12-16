@@ -2,9 +2,9 @@
 
 <img src="docs/images/sqlkit-brand.webp" width="760" alt="SqlKit"/>
 
-Agentic なクロスプラットフォーム SQL データベース GUI クライアント — [70 以上のデータベース](#multi-database-support)に対応する、あなたのデータベースエージェント。
+**GEEKFUN の SqlKit はオープンソースのデスクトップ SQL クライアントです。** macOS、Windows、Linux で [68 種類の接続プロファイル](#multi-database-support)を利用できます。
 
-**[ダウンロード](https://www.geekfun.club/download)** · [ドキュメント](docs/DISTRIBUTION.md) · [ウェブサイト](https://www.geekfun.club) · [リリース](https://github.com/geek-fun/sqlkit/releases)
+**[ダウンロード](https://www.geekfun.club/ja/download#sqlkit)** · [ドキュメント](https://www.geekfun.club/ja/docs/sqlkit/) · [ウェブサイト](https://www.geekfun.club/ja/products/sqlkit/) · [リリース](https://github.com/geek-fun/sqlkit/releases)
 
 [![Release](https://img.shields.io/github/v/release/geek-fun/sqlkit?color=orange&label=release&logo=github)](https://github.com/geek-fun/sqlkit/releases) [![Downloads](https://img.shields.io/github/downloads/geek-fun/sqlkit/total?color=orange&logo=docusign)](https://github.com/geek-fun/sqlkit/releases) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg?logo=apache)](LICENSE) [![Stars](https://img.shields.io/github/stars/geek-fun/sqlkit?logo=github)](https://github.com/geek-fun/sqlkit/stargazers) [![CI](https://github.com/geek-fun/sqlkit/actions/workflows/node.yml/badge.svg)](https://github.com/geek-fun/sqlkit/actions/workflows/node.yml) [![MCP Toplist](https://mcptoplist.com/badge/io.github.geek-fun%2Fdata-studio.svg)](https://mcptoplist.com/server/io.github.geek-fun%2Fdata-studio)
 
@@ -23,7 +23,7 @@ Agentic なクロスプラットフォーム SQL データベース GUI クラ�
 
 ### AI エージェント連携（MCP）
 
-[`@geek-fun/data-studio-mcp`](https://github.com/geek-fun/data-studio-agent) を使って、Claude Code、OpenAI Codex、Cursor、Windsurf、OpenCode および任意の MCP クライアントを SqlKit の 70 種類以上のデータベースに接続できます。
+[`@geek-fun/data-studio-mcp`](https://github.com/geek-fun/data-studio-agent) を使って Codex、Claude Code、Cursor、Windsurf、OpenCode から許可した接続にアクセスできます。パッケージはオープンソースです。MCP ブリッジには [Ultimate または 7 日間の無料体験](https://www.geekfun.club/ja/pricing)が必要です。
 
 ```bash
 # Claude Code
@@ -78,13 +78,13 @@ npx -y @geek-fun/data-studio-mcp
 
 ### 軽量でネイティブなパフォーマンス
 
-Rust + Tauri v2 で構築 — Electron も JRE もバンドルされた Chromium もありません。小さなネイティブバイナリとして提供され、macOS、Windows、Linux でネイティブのパフォーマンスを発揮します。他のアプリなら Java ランタイムや JetBrains ライセンスを必要とする処理も、SqlKit なら 1 回のダウンロードで実現します。
+SqlKit は Rust と Tauri v2 を使用します。PostgreSQL、MySQL、SQL Server、SQLite の内蔵ドライバーに Java は不要です。JDBC 接続では必要に応じて Java ランタイムとドライバーを導入します。
 
 <a name="multi-database-support"></a>
 
 ### すべてのデータベースを 1 つのアプリで
 
-SqlKit は **70 以上のデータベース** に対応しています。
+SqlKit は **68 種類の接続プロファイル**に対応しています。[ドライバー一覧（英語）](https://www.geekfun.club/docs/sqlkit/supported-databases)をご覧ください。
 
 <p>
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL-4169E1" />
@@ -265,17 +265,17 @@ npm run tauri dev
 
 <details>
 <summary><strong>SqlKit はデータを外部に送信しますか？</strong></summary>
-いいえ。SqlKit はテレメトリーを収集しません。自動更新機能は GitHub Releases で新しいバージョンを確認します — 設定から無効化できます。認証情報とクエリはあなたのマシンから出ることはありません。
+利用状況のテレメトリーは収集しません。更新の確認は無効にできます。AI の利用時には指示、スキーマ、クエリ結果がモデル提供元に送られる場合があります。データベースのパスワードは MCP で送信しません。
 </details>
 
 <details>
 <summary><strong>インターネット接続なしで SqlKit を使えますか？</strong></summary>
-はい。デスクトップアプリは完全にオフラインで動作します。AI 機能にはモデルエンドポイントへのネットワークアクセス（または Ollama によるローカルモデル）が必要です。
+ドライバーを導入したローカルデータベースはオフラインで利用できます。リモート接続やクラウドモデルにはネットワークが必要です。
 </details>
 
 <details>
 <summary><strong>SqlKit は DBeaver / TablePlus / DataGrip と何が違いますか？</strong></summary>
-SqlKit はネイティブの Tauri アプリ（Rust）です — Java JRE も Electron のオーバーヘッドもありません。AI をプラグインではなくネイティブに搭載し、70 以上のデータベースに対応し、1 つのバイナリで macOS、Windows、Linux 上で動作します。プライバシー第一、認証情報はローカルで暗号化して保存されます。
+SqlKit は SQL エディターと実行計画の可視化に加え、AI と MCP を利用できます。移行前に必要なドライバーと出力形式をご確認ください。
 </details>
 
 <details>

@@ -2,9 +2,9 @@
 
 <img src="docs/images/sqlkit-brand-zh.webp" width="760" alt="SqlKit"/>
 
-Agentic 跨平台 SQL 数据库 GUI 客户端 —— 你的数据库代理，支持 [70+ 种数据库](#multi-database-support)。
+**SqlKit 是 GEEKFUN 开发的开源桌面 SQL 客户端，支持 macOS、Windows 和 Linux。** 通过 [68 种连接配置](#multi-database-support)浏览表、查看执行计划并导出结果。
 
-**[下载](https://www.geekfun.club/download)** · [文档](docs/DISTRIBUTION.md) · [网站](https://www.geekfun.club) · [发布页](https://github.com/geek-fun/sqlkit/releases)
+**[下载](https://www.geekfun.club/zh/download#sqlkit)** · [文档](https://www.geekfun.club/zh/docs/sqlkit/) · [网站](https://www.geekfun.club/zh/products/sqlkit/) · [发布页](https://github.com/geek-fun/sqlkit/releases)
 
 [![Release](https://img.shields.io/github/v/release/geek-fun/sqlkit?color=orange&label=release&logo=github)](https://github.com/geek-fun/sqlkit/releases) [![Downloads](https://img.shields.io/github/downloads/geek-fun/sqlkit/total?color=orange&logo=docusign)](https://github.com/geek-fun/sqlkit/releases) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg?logo=apache)](LICENSE) [![Stars](https://img.shields.io/github/stars/geek-fun/sqlkit?logo=github)](https://github.com/geek-fun/sqlkit/stargazers) [![CI](https://github.com/geek-fun/sqlkit/actions/workflows/node.yml/badge.svg)](https://github.com/geek-fun/sqlkit/actions/workflows/node.yml) [![MCP Toplist](https://mcptoplist.com/badge/io.github.geek-fun%2Fdata-studio.svg)](https://mcptoplist.com/server/io.github.geek-fun%2Fdata-studio)
 
@@ -23,7 +23,7 @@ Agentic 跨平台 SQL 数据库 GUI 客户端 —— 你的数据库代理，支
 
 ### AI 编程助手集成（MCP）
 
-通过 [`@geek-fun/data-studio-mcp`](https://github.com/geek-fun/data-studio-agent) 将 Claude Code、OpenAI Codex、Cursor、Windsurf、OpenCode 或任意 MCP 客户端连接到 SqlKit 中已配置的 70+ 种数据库。
+通过 [`@geek-fun/data-studio-mcp`](https://github.com/geek-fun/data-studio-agent) 将 Codex、Claude Code、Cursor、Windsurf 或 OpenCode 连接到已授权的 SqlKit 连接。该包开源，启用桌面端 MCP Bridge 需要 [GEEKFUN Data Studio 旗舰版或 7 天试用权限](https://www.geekfun.club/zh/pricing)。
 
 ```bash
 # Claude Code
@@ -78,13 +78,13 @@ npx -y @geek-fun/data-studio-mcp
 
 ### 轻量级原生性能
 
-基于 Rust + Tauri v2 构建 —— 无 Electron 臃肿，无需 JRE，无捆绑 Chromium。原生性能，体积小巧，一个安装包即可在 macOS、Windows、Linux 上运行。别人需要 Java 运行时或 JetBrains 授权才能做的事，SqlKit 一个下载就搞定。
+SqlKit 基于 Rust 和 Tauri v2 构建。内置的 PostgreSQL、MySQL、SQL Server 和 SQLite 驱动无需 Java。JDBC 连接需要 Java 运行时和驱动，SqlKit 可按需安装。
 
 <a name="multi-database-support"></a>
 
 ### 所有数据库，一个应用
 
-SqlKit 支持 **70+ 种数据库**。
+SqlKit 提供 **68 种连接配置**，协议、默认值和功能限制见[驱动列表](https://www.geekfun.club/zh/docs/sqlkit/supported-databases)。
 
 <p>
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL" />
@@ -265,17 +265,17 @@ npm run tauri dev
 
 <details>
 <summary><strong>SqlKit 会上传用户数据吗？</strong></summary>
-不会。SqlKit 不收集任何遥测数据。自动更新功能会检查 GitHub 上的新版本 —— 你可以在设置中关闭。你的凭据和查询记录始终留在本地。
+SqlKit 不收集使用遥测数据，可在设置中关闭更新检查。启用 AI 后，模型服务商可能收到提示词、表结构和查询结果。数据库密码不会通过 MCP 发送。
 </details>
 
 <details>
 <summary><strong>SqlKit 可以在离线环境下使用吗？</strong></summary>
-可以。桌面应用完全离线可用。AI 功能需要网络访问模型端点（或通过 Ollama 使用本地模型）。
+驱动安装完成后，可以离线使用本地数据库。远程数据库和云端模型需要网络连接。
 </details>
 
 <details>
 <summary><strong>SqlKit 和 DBeaver、TablePlus、DataGrip 有什么不同？</strong></summary>
-SqlKit 是基于 Tauri（Rust）的原生应用 —— 无需 Java 运行时，没有 Electron 的开销。AI 功能内建而非插件形式，支持 70+ 数据库，一套二进制文件即可在 macOS、Windows 和 Linux 上运行。隐私优先，凭据经本地加密存储。
+SqlKit 使用 Rust 和 Tauri，提供 SQL 编辑器、可视化执行计划以及可选的 AI 与 MCP 工具。迁移前请[核对驱动与导出需求](https://www.geekfun.club/zh/products/sqlkit/)。
 </details>
 
 <details>
