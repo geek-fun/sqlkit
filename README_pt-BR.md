@@ -2,9 +2,9 @@
 
 <img src="docs/images/sqlkit-brand.webp" width="760" alt="SqlKit"/>
 
-Cliente GUI de banco de dados SQL agêntico e multiplataforma — seu agente de banco de dados para [mais de 70 bancos de dados](#multi-database-support).
+**O SqlKit da GEEKFUN é um cliente SQL de código aberto** com [68 perfis de conexão](#multi-database-support) para macOS, Windows e Linux.
 
-**[Baixar](https://www.geekfun.club/download)** · [Documentação](docs/DISTRIBUTION.md) · [Site](https://www.geekfun.club) · [Versões](https://github.com/geek-fun/sqlkit/releases)
+**[Baixar](https://www.geekfun.club/pt-BR/download#sqlkit)** · [Documentação](https://www.geekfun.club/pt-BR/docs/sqlkit/) · [Site](https://www.geekfun.club/pt-BR/products/sqlkit/) · [Versões](https://github.com/geek-fun/sqlkit/releases)
 
 [![Release](https://img.shields.io/github/v/release/geek-fun/sqlkit?color=orange&label=release&logo=github)](https://github.com/geek-fun/sqlkit/releases) [![Downloads](https://img.shields.io/github/downloads/geek-fun/sqlkit/total?color=orange&logo=docusign)](https://github.com/geek-fun/sqlkit/releases) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg?logo=apache)](LICENSE) [![Stars](https://img.shields.io/github/stars/geek-fun/sqlkit?logo=github)](https://github.com/geek-fun/sqlkit/stargazers) [![CI](https://github.com/geek-fun/sqlkit/actions/workflows/node.yml/badge.svg)](https://github.com/geek-fun/sqlkit/actions/workflows/node.yml) [![MCP Toplist](https://mcptoplist.com/badge/io.github.geek-fun%2Fdata-studio.svg)](https://mcptoplist.com/server/io.github.geek-fun%2Fdata-studio)
 
@@ -23,7 +23,7 @@ Baixe o instalador mais recente para **macOS** (Apple Silicon e Intel `.dmg`), *
 
 ### Integração com agentes de IA (MCP)
 
-Conecte Claude Code, OpenAI Codex, Cursor, Windsurf, OpenCode ou qualquer cliente MCP aos seus mais de 70 bancos do SqlKit via [`@geek-fun/data-studio-mcp`](https://github.com/geek-fun/data-studio-agent).
+Conecte o Codex, Claude Code, Cursor, Windsurf ou OpenCode às conexões autorizadas do SqlKit com [`@geek-fun/data-studio-mcp`](https://github.com/geek-fun/data-studio-agent). O pacote é de código aberto. A ponte MCP requer [Ultimate ou o teste de 7 dias](https://www.geekfun.club/pt-BR/pricing).
 
 ```bash
 # Claude Code
@@ -78,13 +78,13 @@ Descreva o que você precisa em linguagem natural — o agente lê seu esquema, 
 
 ### Leve e com desempenho nativo
 
-Construído com Rust + Tauri v2 — sem Electron, sem JRE, sem Chromium embutido. Distribuído como um pequeno binário nativo, com desempenho nativo no macOS, Windows e Linux. O que outros aplicativos precisam de um runtime Java ou de uma licença JetBrains para fazer, o SqlKit faz com um único download.
+O SqlKit usa Rust e Tauri v2. Os drivers integrados de PostgreSQL, MySQL, SQL Server e SQLite funcionam sem Java. Os perfis JDBC precisam de um ambiente Java e de um driver instalados sob demanda.
 
 <a name="multi-database-support"></a>
 
 ### Todos os seus bancos de dados, um só aplicativo
 
-O SqlKit suporta **mais de 70 bancos de dados**.
+O SqlKit oferece **68 perfis de conexão**. Consulte o [catálogo de drivers em inglês](https://www.geekfun.club/docs/sqlkit/supported-databases).
 
 <p>
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL-4169E1" />
@@ -265,17 +265,17 @@ Recursos avançados — agente de IA (traga seu próprio LLM), servidor MCP, dia
 
 <details>
 <summary><strong>O SqlKit envia dados para servidores externos?</strong></summary>
-Não. O SqlKit não coleta telemetria. O recurso de atualização automática verifica novas versões no GitHub Releases — você pode desativá-lo nas configurações. Suas credenciais e consultas ficam na sua máquina.
+O SqlKit não coleta telemetria de uso. É possível desativar a verificação de atualizações. Ao ativar a IA, o provedor pode receber instruções, esquemas e resultados. As senhas não são enviadas pelo MCP.
 </details>
 
 <details>
 <summary><strong>Posso usar o SqlKit sem conexão com a internet?</strong></summary>
-Sim. O aplicativo desktop funciona totalmente offline. Os recursos de IA exigem acesso à rede ao endpoint do modelo (ou um modelo local via Ollama).
+Bancos locais funcionam offline com os drivers instalados. Bancos remotos e modelos hospedados precisam de conexão de rede.
 </details>
 
 <details>
 <summary><strong>Qual é a diferença entre o SqlKit e o DBeaver / TablePlus / DataGrip?</strong></summary>
-O SqlKit é um aplicativo Tauri nativo (Rust) — sem Java JRE, sem a sobrecarga do Electron. Inclui IA nativamente (não como plugin), suporta mais de 70 bancos de dados e roda no macOS, Windows e Linux a partir de um único binário. Privacidade em primeiro lugar, com armazenamento local e criptografado das credenciais.
+O SqlKit reúne um editor SQL, planos de execução visuais e ferramentas opcionais de IA e MCP. Verifique os drivers e os formatos de exportação antes de migrar.
 </details>
 
 <details>
