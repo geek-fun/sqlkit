@@ -139,6 +139,13 @@ const presets = computed<Preset[]>(() => [
     kind: 'llmtr',
   },
   {
+    id: 'atlara',
+    name: 'Atlara',
+    apiCompatibility: 'openai',
+    baseUrl: 'https://api.atlara.ai/v1',
+    kind: 'atlara',
+  },
+  {
     id: 'anthropic',
     name: 'Anthropic',
     apiCompatibility: 'anthropic',
