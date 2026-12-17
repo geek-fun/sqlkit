@@ -12,6 +12,7 @@ import type {
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 import { useAppStore } from '@/store/appStore'
+import { useConnectionStore } from '@/store/connectionStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
 import { useTabStore } from '@/store/tabStore'
 import { clearSessionRuntime } from './agentRuntime'
@@ -68,7 +69,7 @@ export function useSidebarChatAgent() {
       context.connections = {
         [activeTab.name || 'active']: {
           connectionId: activeTab.connectionId,
-          dbType: 'SQL',
+          dbType: useConnectionStore().getConnectionById(activeTab.connectionId)?.type ?? 'SQL',
         },
       }
     }

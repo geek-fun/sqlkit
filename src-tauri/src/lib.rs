@@ -219,7 +219,7 @@ pub fn run() {
             db::migrate_conversations(&agent_db)?;
             {
                 let conn = agent_db.0.lock().map_err(|e| e.to_string())?;
-                recover_stuck_sessions_inner(&conn)?;
+                agent::session_store::recover_stuck_sessions(&conn)?;
             }
             app.manage(agent_db);
 
@@ -452,13 +452,4 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(handle_run_event);
-}
-
-fn recover_stuck_sessions_inner(conn: &rusqlite::Connection) -> Result<(), String> {
-    conn.execute(
-        "UPDATE agent_sessions SET status = 'idle' WHERE status IN ('running', 'waiting_confirmation')",
-        [],
-    )
-    .map_err(|e| format!("Failed to recover sessions: {}", e))?;
-    Ok(())
 }

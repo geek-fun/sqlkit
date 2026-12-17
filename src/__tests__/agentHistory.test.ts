@@ -6,6 +6,8 @@ import { useDataStudioStore } from '@/store/dataStudioStore'
 jest.mock('@/datasources/agentApi', () => ({
   agentApi: {
     loadSessionMessages: jest.fn(),
+    updateSessionMeta: jest.fn(),
+    loadConfirmationRules: jest.fn(),
     loadAgentSessions: jest.fn(),
     purgeExpiredArchivedSessions: jest.fn(),
   },
@@ -117,10 +119,77 @@ describe('agent history outcomes', () => {
     expect(session.messages[0].toolCalls?.[3].denial?.kind).toBe('user')
     expect(session.messages[1].toolCallId).toBe('blocked')
     expect(session.messages[1].content).toBe(denial.message)
+    expect(store.toolResultFullBodies.success).toBe('One row')
+    store.toolResultFullBodies = {}
     const timestamp = store.sessions[0].updated_at
     await store.reloadSessionMessages('chat')
     expect(store.sessions[0].messages[0].toolCalls?.[2].denial).toEqual(denial)
     expect(store.sessions[0].updated_at).toBe(timestamp)
+    expect(store.toolResultFullBodies.success).toBe('One row')
+  })
+
+  it('keeps other sessions’ rules and treats unrecognized actions as denials', async () => {
+    const store = useDataStudioStore()
+    store.confirmationRules = [
+      { sessionId: 'other', toolName: 'read', action: 'allow' },
+    ]
+    jest.mocked(agentApi.loadConfirmationRules).mockResolvedValueOnce([
+      {
+        id: 'r',
+        session_id: 'chat',
+        tool_name: 'read',
+        action: 'unexpected',
+        created_at: 1,
+      },
+    ])
+    await store.loadConfirmationRulesFromDb('chat')
+    expect(store.findConfirmationRule('chat', 'read')?.action).toBe('deny')
+    expect(store.findConfirmationRule('other', 'read')?.action).toBe('allow')
+  })
+
+  it('serializes source edits against the original conversation and recovers from a failed write', async () => {
+    const store = useDataStudioStore()
+    await store.loadSessions()
+    store.sessions = [
+      ...store.sessions,
+      { ...store.sessions[0], id: 'other' },
+    ]
+    store.activeSessionId = 'chat'
+    store.attachedSources = ['a', 'b'].map(sourceId => ({
+      sourceId,
+      name: sourceId,
+      databaseType: 'MYSQL',
+      kind: 'database',
+      connectionId: sourceId,
+      permissions: {
+        read: true,
+        create: false,
+        update: false,
+        delete: false,
+      },
+    }))
+    let finish!: () => void
+    const write = jest.mocked(agentApi.updateSessionMeta)
+    write.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finish = resolve
+    }))
+    const first = store.attachSourceToActiveSession('a')
+    const second = store.attachSourceToActiveSession('b')
+    store.activeSessionId = 'other'
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(store.sessions[0].sources).toEqual([])
+    finish()
+    await Promise.all([first, second])
+    expect(write.mock.calls.map(([id]) => id)).toEqual(['chat', 'chat'])
+    expect(store.sessions[0].sources.map(s => s.sourceId)).toEqual(['a', 'b'])
+    expect(store.sessions[1].sources).toEqual([])
+    store.activeSessionId = 'chat'
+    write.mockRejectedValueOnce(new Error('storage busy'))
+    await expect(store.detachSourceFromSession('a')).rejects.toThrow('storage busy')
+    expect(store.sessions[0].sources[0].detached).toBeUndefined()
+    await store.detachSourceFromSession('a')
+    expect(store.sessions[0].sources[0].detached).toBe(true)
   })
 
   it('skips automatic deletion when the saved policy is Never or settings cannot be read', async () => {

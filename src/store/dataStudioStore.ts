@@ -108,6 +108,8 @@ export type AgentSessionStatus = 'idle' | 'running' | 'waiting_confirmation' | '
 export type AgentSessionStopReason = 'iteration_cap' | 'wall_clock_budget' | 'token_budget' | 'llm_error'
 
 export type AgentSession = {
+  providerUsage?: import('@/datasources/agentApi').ProviderUsage
+  outputTruncated?: boolean
   id: string
   title: string
   title_customized: boolean
@@ -170,6 +172,17 @@ function toAttachedSourceFields(source: AttachedSource): Parameters<typeof agent
     source.connectionId,
   ]
   return fields
+}
+
+const sourceWrites = new Map<string, Promise<unknown>>()
+
+function serializeSourceWrite<T>(key: string, write: () => Promise<T>) {
+  const next = (sourceWrites.get(key) ?? Promise.resolve()).catch(() => {}).then(write)
+  sourceWrites.set(key, next)
+  return next.finally(() => {
+    if (sourceWrites.get(key) === next)
+      sourceWrites.delete(key)
+  })
 }
 
 async function saveAttachedSourceWithFields(source: AttachedSource) {
@@ -301,12 +314,24 @@ function dedupAdjacentCompactions(messages: AgentMessage[]): AgentMessage[] {
   }, [] as AgentMessage[])
 }
 
+function fullToolResults(messages: AgentMessage[]): Record<string, string> {
+  return Object.fromEntries(messages.flatMap(message =>
+    (message.toolCalls ?? []).flatMap(call => call.result == null
+      ? []
+      : [
+          [call.id, call.result],
+        ]),
+  ))
+}
+
 function fromConfirmationRuleRow(row: ConfirmationRuleRow): ConfirmationRule {
   return {
     id: row.id,
     sessionId: row.session_id,
     toolName: row.tool_name,
-    action: row.action as 'allow' | 'deny',
+    action: row.action === 'allow'
+      ? 'allow'
+      : 'deny',
   }
 }
 
@@ -371,22 +396,32 @@ export const useDataStudioStore = defineStore('dataStudio', {
     // ── Source Management ──────────────────────────────────────────────────
 
     async addAttachedSource(source: AttachedSource) {
-      await saveAttachedSourceWithFields(source)
-      this.attachedSources = [...this.attachedSources, source]
+      await serializeSourceWrite('attached', async () => {
+        if (this.attachedSources.some(s => s.sourceId === source.sourceId))
+          return
+        await saveAttachedSourceWithFields(source)
+        this.attachedSources = [...this.attachedSources, source]
+      })
     },
 
     async updateAttachedSource(source: AttachedSource) {
-      await saveAttachedSourceWithFields(source)
-      this.attachedSources = this.attachedSources.map(s =>
-        s.sourceId === source.sourceId
+      await serializeSourceWrite('attached', async () => {
+        if (!this.attachedSources.some(s => s.sourceId === source.sourceId))
+          return
+        await saveAttachedSourceWithFields(source)
+        this.attachedSources = this.attachedSources.map(s => s.sourceId === source.sourceId
           ? source
-          : s,
-      )
+          : s)
+      })
     },
 
     async removeAttachedSource(sourceId: string) {
-      await agentApi.deleteAttachedSource(sourceId)
-      this.attachedSources = this.attachedSources.filter(s => s.sourceId !== sourceId)
+      await serializeSourceWrite('attached', async () => {
+        if (!this.attachedSources.some(s => s.sourceId === sourceId))
+          return
+        await agentApi.deleteAttachedSource(sourceId)
+        this.attachedSources = this.attachedSources.filter(s => s.sourceId !== sourceId)
+      })
     },
 
     getAttachedSourceById(sourceId: string): AttachedSource | undefined {
@@ -410,160 +445,97 @@ export const useDataStudioStore = defineStore('dataStudio', {
       databaseType: DatabaseSource['databaseType']
       permissions: DataSourcePermissions
     }): Promise<DatabaseSource> {
-      const existing = this.attachedSources.find(
-        s => s.kind === 'database' && (s as DatabaseSource).connectionId === params.connectionId,
-      ) as DatabaseSource | undefined
-      if (existing) {
-        const updated = { ...existing, permissions: params.permissions }
-        this.attachedSources = this.attachedSources.map(s =>
-          s.sourceId === existing.sourceId
-            ? updated
-            : s,
-        )
-        return updated
-      }
-
-      const source: DatabaseSource = {
-        kind: 'database',
-        sourceId: ulid(),
-        ...params,
-      }
-      await this.addAttachedSource(source)
-      return source
+      return serializeSourceWrite('attached', async () => {
+        const existing = this.attachedSources.find(s => s.connectionId === params.connectionId)
+        const source: DatabaseSource = { kind: 'database', sourceId: existing?.sourceId ?? ulid(), ...params }
+        if (!existing) {
+          await saveAttachedSourceWithFields(source)
+          this.attachedSources = [...this.attachedSources, source]
+        }
+        return source
+      })
     },
 
-    async _persistSessionSources(sessionId: string) {
-      const session = this.sessions.find(s => s.id === sessionId)
-      if (!session)
+    async _changeSessionSources(sessionId: string | undefined, update: (sources: SessionSource[]) => SessionSource[]) {
+      if (!sessionId)
         return
-      const sourcesJson = JSON.stringify(session.sources)
-      await agentApi.updateSessionMeta(sessionId, sourcesJson).catch(e =>
-        console.warn('[persist] Failed to save session sources:', e),
-      )
+      await serializeSourceWrite(`session:${sessionId}`, async () => {
+        const session = this.sessions.find(s => s.id === sessionId)
+        if (!session || session.archived_at != null)
+          return
+        const sources = update(session.sources)
+        if (sources === session.sources)
+          return
+        await agentApi.updateSessionMeta(sessionId, JSON.stringify(sources))
+        this.sessions = this.sessions.map(s => s.id === sessionId
+          ? { ...s, sources }
+          : s)
+      })
     },
 
-    async attachSourceToActiveSession(sourceId: string) {
-      const session = this.activeSession
-      if (!session)
-        return
-
+    async attachSourceToActiveSession(sourceId: string, sessionId?: string, permissionsMode: SourcePermissionsMode = 'inherit') {
       const source = this.attachedSources.find(s => s.sourceId === sourceId)
       if (!source)
         return
-
-      const alreadyAttached = session.sources.some(s => s.sourceId === sourceId)
-      if (alreadyAttached)
-        return
-
-      const sessionSource: SessionSource = {
-        sourceId: source.sourceId,
-        alias: source.name,
-        kind: source.kind,
-        databaseType: source.databaseType,
-        permissions: { ...source.permissions },
-        permissionsMode: 'inherit',
-      }
-
-      this.sessions = this.sessions.map(s =>
-        s.id === session.id
-          ? {
-              ...s,
-              sources: [...s.sources, sessionSource],
-            }
-          : s,
-      )
-
-      await this._persistSessionSources(session.id)
+      await this._changeSessionSources(sessionId ?? this.activeSession?.id, (sources) => {
+        if (sources.some(s => s.sourceId === sourceId && !s.detached))
+          return sources
+        return [
+          ...sources.filter(s => s.sourceId !== sourceId),
+          {
+            sourceId,
+            alias: source.name,
+            kind: source.kind,
+            databaseType: source.databaseType,
+            permissions: { ...source.permissions },
+            permissionsMode,
+          },
+        ]
+      })
     },
 
     async detachSourceFromSession(sourceId: string) {
-      const session = this.activeSession
-      if (!session)
-        return
-
-      this.sessions = this.sessions.map(s =>
-        s.id === session.id
+      await this._changeSessionSources(this.activeSession?.id, sources => sources.map(src =>
+        src.sourceId === sourceId && !src.detached
           ? {
-              ...s,
-              sources: s.sources.map(src =>
-                src.sourceId === sourceId
-                  ? {
-                      ...src,
-                      detached: true,
-                      detachedAt: Date.now(),
-                    }
-                  : src,
-              ),
+              ...src,
+              detached: true,
+              detachedAt: Date.now(),
             }
-          : s,
-      )
-
-      await this._persistSessionSources(session.id)
+          : src,
+      ))
     },
 
     async setSessionPermissionsMode(mode: PermissionsMode) {
-      const session = this.activeSession
-      if (!session)
+      const sessionId = this.activeSession?.id
+      if (!sessionId)
         return
-
-      this.sessions = this.sessions.map(s =>
-        s.id === session.id
-          ? {
-              ...s,
-              permissionsMode: mode,
-            }
-          : s,
-      )
-
-      await agentApi.updateSessionMeta(session.id, undefined, mode).catch(e =>
-        console.warn('[persist] Failed to save permissions mode:', e),
-      )
+      await serializeSourceWrite(`session:${sessionId}`, async () => {
+        await agentApi.updateSessionMeta(sessionId, undefined, mode)
+        this.sessions = this.sessions.map(s => s.id === sessionId
+          ? { ...s, permissionsMode: mode }
+          : s)
+      })
     },
 
     async updateSessionSourcePermissions(sourceId: string, permissions: DataSourcePermissions) {
-      const session = this.activeSession
-      if (!session)
-        return
-
-      this.sessions = this.sessions.map(s =>
-        s.id === session.id
+      await this._changeSessionSources(this.activeSession?.id, sources => sources.map(src =>
+        src.sourceId === sourceId && !src.detached
           ? {
-              ...s,
-              sources: s.sources.map(src =>
-                src.sourceId === sourceId
-                  ? {
-                      ...src,
-                      permissions: { ...permissions },
-                      permissionsMode: 'custom' as const,
-                    }
-                  : src,
-              ),
+              ...src,
+              permissions: { ...permissions },
+              permissionsMode: 'custom',
             }
-          : s,
-      )
-      const updated = this.sessions.find(s => s.id === session.id)
-      await agentApi.updateSessionMeta(session.id, JSON.stringify(updated?.sources ?? []))
+          : src,
+      ))
     },
 
     async updateSessionSourceMode(sourceId: string, permissionsMode: SourcePermissionsMode) {
-      const session = this.activeSession
-      if (!session)
-        return
-
-      this.sessions = this.sessions.map(s =>
-        s.id === session.id
-          ? {
-              ...s,
-              sources: s.sources.map(src =>
-                src.sourceId === sourceId
-                  ? { ...src, permissionsMode }
-                  : src,
-              ),
-            }
-          : s,
-      )
-      const updated = this.sessions.find(s => s.id === session.id)
-      await agentApi.updateSessionMeta(session.id, JSON.stringify(updated?.sources ?? []))
+      await this._changeSessionSources(this.activeSession?.id, sources => sources.map(src =>
+        src.sourceId === sourceId && !src.detached
+          ? { ...src, permissionsMode }
+          : src,
+      ))
     },
 
     // ── Session Management ─────────────────────────────────────────────────
@@ -927,7 +899,7 @@ export const useDataStudioStore = defineStore('dataStudio', {
                 ...s.messages,
                 {
                   id: ulid(),
-                  role: 'assistant' as const,
+                  role: 'system' as const,
                   content: '',
                   status: 'pending' as const,
                   timestamp: Date.now(),
@@ -1049,6 +1021,7 @@ export const useDataStudioStore = defineStore('dataStudio', {
         s.id === sessionId
           ? {
               ...s,
+              outputTruncated: false,
               stopReason: undefined,
               stopMessage: undefined,
             }
@@ -1076,6 +1049,10 @@ export const useDataStudioStore = defineStore('dataStudio', {
       try {
         const rows = await agentApi.loadSessionMessages(sessionId)
         const messages = dedupAdjacentCompactions(rows.map(fromBackendMessage))
+        this.toolResultFullBodies = {
+          ...this.toolResultFullBodies,
+          ...fullToolResults(messages),
+        }
         this.sessions = this.sessions.map(s =>
           s.id === sessionId
             ? {
@@ -1093,11 +1070,14 @@ export const useDataStudioStore = defineStore('dataStudio', {
     async loadConfirmationRulesFromDb(sessionId: string) {
       try {
         const rows = await agentApi.loadConfirmationRules(sessionId)
-        this.confirmationRules = rows.map(fromConfirmationRuleRow)
+        this.confirmationRules = [
+          ...this.confirmationRules.filter(rule => rule.sessionId !== sessionId),
+          ...rows.map(fromConfirmationRuleRow),
+        ]
       }
       catch (error) {
         console.error('Failed to load confirmation rules:', error)
-        this.confirmationRules = []
+        this.confirmationRules = this.confirmationRules.filter(rule => rule.sessionId !== sessionId)
       }
     },
 
@@ -1114,7 +1094,7 @@ export const useDataStudioStore = defineStore('dataStudio', {
         rule.action,
       )
       this.confirmationRules = [
-        ...this.confirmationRules,
+        ...this.confirmationRules.filter(r => r.sessionId !== rule.sessionId || r.toolName !== rule.toolName),
         fromConfirmationRuleRow(row),
       ]
     },
@@ -1155,6 +1135,8 @@ export const useDataStudioStore = defineStore('dataStudio', {
           ? {
               ...s,
               messages: [],
+              providerUsage: undefined,
+              outputTruncated: false,
               title: s.title_customized ? s.title : '',
               updated_at: Date.now(),
               status: 'idle',
@@ -1318,6 +1300,7 @@ export const useDataStudioStore = defineStore('dataStudio', {
         const canKeepArchive = this.activeSession?.archived_at != null
         this.sessionHistoryRevision += 1
         this.sessions = loaded.filter(s => s.id !== '')
+        this.toolResultFullBodies = fullToolResults(this.sessions.flatMap(session => session.messages))
         const stillValid = this.sessions.some(s =>
           s.id === this.activeSessionId && (s.archived_at == null || canKeepArchive),
         )

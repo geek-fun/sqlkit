@@ -149,14 +149,14 @@ describe('permission recovery', () => {
         session_id: 'chat',
         tool_name: 'read',
         action: 'deny',
-        created_at: '0',
+        created_at: 0,
       },
       {
         id: 'target',
         session_id: 'chat',
         tool_name: 'ddl',
         action: 'deny',
-        created_at: '0',
+        created_at: 0,
       },
     ])
     const wrapper = openReview('rule')
