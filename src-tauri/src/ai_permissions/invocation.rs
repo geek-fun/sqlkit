@@ -23,7 +23,9 @@ fn authorize(
     access: Option<&AgentAccess>,
 ) -> Result<Authorization, String> {
     let app = crate::APP_HANDLE.get().ok_or("App not initialized")?;
-    let cap = registry::registry().get(name).ok_or("Unknown capability")?;
+    let cap = registry::registry().get(name).ok_or_else(|| {
+        super::AccessDenial::other("invalid_input", "unknown", "Unknown capability").encode()
+    })?;
     let app_local = matches!(cap.source_kind, SourceKind::AppLocal);
     if !app_local {
         if let Some(id) = config.get("connectionId").and_then(Value::as_str) {
@@ -70,7 +72,13 @@ fn evaluate(
         ),
         _ => None,
     };
-    let decision = policy.authorize(cap, args, id, restriction)?;
+    let decision = policy
+        .authorize(cap, args, id, restriction)
+        .map_err(|error| {
+            super::AccessDenial::decode(&error)
+                .unwrap_or_else(|| super::AccessDenial::other("invalid_input", "unknown", &error))
+                .encode()
+        })?;
     let risk = if decision == PolicyAction::Ask {
         RiskLevel::Destructive
     } else {

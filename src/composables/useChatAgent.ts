@@ -1,6 +1,6 @@
 import type { ComputedRef, Ref } from 'vue'
 import type { ToolDefinition, ToolMetadata } from '@/datasources/agentApi'
-import type { LlmProvider, ModelRef } from '@/store/appStore'
+import type { ChatRuntimeConfig, LlmProvider, ModelRef } from '@/store/appStore'
 import type { AgentToolCall, AgentToolCallStatus, ConfirmationRule } from '@/store/dataStudioStore'
 import type { ChatContextConfig, ChatMessage, ChatMessageStatus, ChatPermissions, ChatSession, ChatSessionStatus, SendMessageOptions } from '@/types/chat'
 import { ulid } from 'ulidx'
@@ -43,9 +43,26 @@ export type UseChatAgentConfig = {
   }
   contextProvider?: () => ChatContextConfig
   confirmationRules?: Ref<Array<ConfirmationRule>>
-  addConfirmationRule?: (rule: ConfirmationRule) => void
+  addConfirmationRule?: (rule: ConfirmationRule) => Promise<void> | void
   findConfirmationRule?: (sessionId: string, toolName: string) => ConfirmationRule | undefined
   autoMode?: Ref<boolean>
+}
+
+function providerSettings(provider: LlmProvider, model: ModelRef, chat: ChatRuntimeConfig) {
+  return {
+    provider: provider.kind || provider.name,
+    apiCompatibility: provider.apiCompatibility,
+    model: model.label,
+    apiKey: provider.apiKey ?? '',
+    baseUrl: provider.baseUrl,
+    httpProxy: provider.proxy || undefined,
+    proxyMode: provider.proxyMode ?? 'none',
+    contextWindowOverride: provider.contextWindowOverride,
+    maxIterations: chat.maxIterations,
+    autoCompact: chat.autoCompact,
+    wallClockBudgetMin: chat.wallClockBudgetMin,
+    tokenBudget: chat.tokenBudget,
+  }
 }
 
 // ─── Module-level Runtime Cache ──────────────────────────────────────────────
@@ -377,18 +394,11 @@ export function useChatAgent(config: UseChatAgentConfig) {
       const settings: Record<string, unknown> = {
         contextKind: config.feature,
         systemPrompt: assembledSystemPrompt,
-        provider: modelConfig.provider.name,
-        model: modelConfig.model.label,
-        baseUrl: modelConfig.provider.baseUrl,
-        apiKey: modelConfig.provider.apiKey,
-        httpProxy: modelConfig.provider.proxy,
-        proxyMode: modelConfig.provider.proxyMode ?? 'none',
+        ...providerSettings(modelConfig.provider, modelConfig.model, appStore.llmSettings.chat),
         tools: runtime?.tools ?? [],
         toolMetadata: runtime?.toolMetadata ?? {},
-        maxIterations: appStore.llmSettings.chat.maxIterations,
         attachedSources: sources,
         connectionConfig,
-        apiCompatibility: modelConfig.provider.apiCompatibility,
       }
       // Pass connections for loop_runner to resolve tool connection_ids
       if (connectionConfig && Object.keys(connectionConfig).length > 0) {
@@ -582,6 +592,7 @@ export function useChatAgent(config: UseChatAgentConfig) {
 
   const cancelSession = cancelSessionHandler
 
+  const pendingDecisions = new Set<string>()
   const handleConfirmation = async (
     assistantMsgId: string,
     toolCallId: string,
@@ -604,7 +615,7 @@ export function useChatAgent(config: UseChatAgentConfig) {
     }
 
     const markRejected = () => {
-      const message = config.sessionStore.activeSession.value?.messages.find(item => item.id === assistantMsgId)
+      const message = config.sessionStore.sessions.value.find(s => s.id === sessionId)?.messages.find(item => item.id === assistantMsgId)
       if (message) {
         config.sessionStore.setMessageToolCalls(sessionId, assistantMsgId, (message.toolCalls ?? []).map(call => call.id === toolCallId
           ? {
@@ -617,61 +628,52 @@ export function useChatAgent(config: UseChatAgentConfig) {
       }
     }
 
-    switch (action) {
-      case 'allow_once': {
-        config.sessionStore.setSessionStatus(sessionId, 'running')
-        config.sessionStore.updateToolCallStatus(assistantMsgId, toolCallId, 'confirmed', undefined, undefined, sessionId)
-        await agentApi.confirmToolCall(toolCallId, true)
-        break
-      }
-
-      case 'allow_always': {
-        const toolName = resolveToolName()
-        const rule: ConfirmationRule = {
-          id: ulid(),
-          sessionId,
-          toolName,
-          action: 'allow',
-        }
-        config.addConfirmationRule?.(rule)
-        config.sessionStore.setSessionStatus(sessionId, 'running')
-        config.sessionStore.updateToolCallStatus(assistantMsgId, toolCallId, 'confirmed', undefined, undefined, sessionId)
-        await agentApi.confirmToolCall(toolCallId, true)
-        break
-      }
-
-      case 'deny': {
-        config.sessionStore.setSessionStatus(sessionId, 'running')
-        config.sessionStore.updateToolCallStatus(assistantMsgId, toolCallId, 'denied', undefined, undefined, sessionId)
-        markRejected()
-        await agentApi.confirmToolCall(toolCallId, false)
-        break
-      }
-
-      case 'deny_always': {
-        const toolName = resolveToolName()
-        const denyRule: ConfirmationRule = {
-          id: ulid(),
-          sessionId,
-          toolName,
-          action: 'deny',
-        }
-        config.addConfirmationRule?.(denyRule)
-        config.sessionStore.setSessionStatus(sessionId, 'running')
-        config.sessionStore.updateToolCallStatus(assistantMsgId, toolCallId, 'denied', undefined, undefined, sessionId)
-        markRejected()
-        await agentApi.confirmToolCall(toolCallId, false)
-        break
-      }
-
-      case 'cancel': {
-        // Mark tool call as denied first, then cancel the loop
-        config.sessionStore.updateToolCallStatus(assistantMsgId, toolCallId, 'denied', undefined, undefined, sessionId)
-        markRejected()
-        config.sessionStore.setSessionStatus(sessionId, 'idle')
+    const stillPending = () => config.sessionStore.sessions.value.find(s => s.id === sessionId)
+      ?.messages
+      .find(m => m.id === assistantMsgId)
+      ?.toolCalls
+      ?.some(tc => tc.id === toolCallId && tc.status === 'pending')
+    if (pendingDecisions.has(toolCallId) || !stillPending())
+      return
+    pendingDecisions.add(toolCallId)
+    try {
+      if (action === 'cancel') {
         await cancelSessionHandler()
-        break
+        return
       }
+
+      const allowed = action === 'allow_once' || action === 'allow_always'
+      if (action === 'allow_always' || action === 'deny_always') {
+        const toolName = resolveToolName()
+        if (!toolName || !config.addConfirmationRule)
+          throw new Error('Cannot save a confirmation rule for this tool')
+        await config.addConfirmationRule({
+          id: ulid(),
+          sessionId,
+          toolName,
+          action: allowed ? 'allow' : 'deny',
+        })
+      }
+      if (!isOpen(sessionId) || !stillPending())
+        return
+      await agentApi.confirmToolCall(toolCallId, allowed)
+      const session = config.sessionStore.sessions.value.find(s => s.id === sessionId)
+      const call = session?.messages.find(m => m.id === assistantMsgId)?.toolCalls?.find(tc => tc.id === toolCallId)
+      if (!session || !call || call.status !== 'pending')
+        return
+      if (allowed)
+        config.sessionStore.updateToolCallStatus(assistantMsgId, toolCallId, 'confirmed', undefined, undefined, sessionId)
+      else
+        markRejected()
+      const pending = session.messages.some(m => m.toolCalls?.some(tc => tc.id !== toolCallId && tc.status === 'pending' && tc.requiresConfirmation))
+      if (session.status === 'waiting_confirmation')
+        config.sessionStore.setSessionStatus(sessionId, pending ? 'waiting_confirmation' : 'running')
+    }
+    catch (error) {
+      dataStudioStore.setSessionError(sessionId, String(error))
+    }
+    finally {
+      pendingDecisions.delete(toolCallId)
     }
   }
 
@@ -707,16 +709,7 @@ export function useChatAgent(config: UseChatAgentConfig) {
         : await appStore.getFeatureModelConfig(config.feature)
       if (revision !== contextSettingsRevision)
         return
-      lastSettings.value = {
-        provider: provider.name,
-        apiCompatibility: provider.apiCompatibility,
-        model: model.label,
-        apiKey: provider.apiKey ?? '',
-        baseUrl: provider.baseUrl,
-        httpProxy: provider.proxy || undefined,
-        proxyMode: provider.proxyMode ?? 'none',
-        contextWindowOverride: provider.contextWindowOverride,
-      }
+      lastSettings.value = providerSettings(provider, model, appStore.llmSettings.chat)
     }
     catch {
       if (revision === contextSettingsRevision)

@@ -104,6 +104,25 @@ const initAgentRuntime = (): Promise<void> => {
   return ready
 }
 
+function finishSessionTools(session_id: string, status: 'done' | 'error') {
+  const store = useDataStudioStore()
+  const session = getSessionById(store.sessions, session_id)
+  store.removePreparingPlaceholder(session_id)
+  session?.messages.forEach((message) => {
+    const unresolved = message.toolCalls?.some(call => ['pending', 'confirmed', 'executing'].includes(call.status))
+    if (unresolved) {
+      store.setMessageToolCalls(message.id, (message.toolCalls ?? []).map((call) => {
+        if (!['pending', 'confirmed', 'executing'].includes(call.status))
+          return call
+        clearToolTimeout(call.id)
+        return { ...call, status: 'interrupted', requiresConfirmation: false }
+      }), session_id)
+    }
+    if (message.status === 'streaming')
+      store.setMessageStatus(message.id, status, session_id)
+  })
+}
+
 async function registerAgentEvents(register: (registration: Promise<Unlisten>) => Promise<void>): Promise<void> {
   await register(
     agentApi.onAgentLoopDelta(({ session_id, content }) => {
@@ -203,6 +222,7 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
         = existingAssistant ?? streamingAssistant
           ?? [...session.messages].reverse().find(message => message.role === 'assistant')
 
+      const messageId = lastAssistant?.id ?? ulid()
       if (lastAssistant) {
         store.setMessageToolCalls(lastAssistant.id, [
           ...(lastAssistant.toolCalls ?? []).filter(call => call.id !== tool_call_id),
@@ -211,7 +231,7 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
       }
       else {
         store.addMessage({
-          id: ulid(),
+          id: messageId,
           role: 'assistant',
           content: '',
           status: 'streaming',
@@ -227,9 +247,7 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
 
       if (!needsConfirmation) {
         // Tool about to execute — set timeout in case it never returns
-        const aid = lastAssistant?.id
-        if (aid)
-          setToolTimeout(tool_call_id, session_id, aid)
+        setToolTimeout(tool_call_id, session_id, messageId)
         agentApi.confirmToolCall(tool_call_id, true).catch(() => undefined)
       }
       else {
@@ -255,14 +273,14 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
             && message.toolCalls?.some(toolCall => toolCall.id === tool_call_id),
         )
 
-      if (!assistantMsg && denied && tool_name) {
+      if (!assistantMsg && (denied || error) && tool_name) {
         const target = [...session.messages].reverse().find(message => message.role === 'assistant')
         if (target) {
           const rejected: AgentToolCall = {
             id: tool_call_id,
             toolName: tool_name,
             args: parseToolArguments(args),
-            status: 'denied',
+            status: denied ? 'denied' : 'error',
             riskLevel: 'safe',
             requiresConfirmation: false,
             result: envelope.summary,
@@ -290,7 +308,7 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
         if (denial) {
           const updated = getSessionById(store.sessions, session_id)?.messages.find(message => message.id === assistantMsg.id)
           store.setMessageToolCalls(assistantMsg.id, (updated?.toolCalls ?? []).map(call => call.id === tool_call_id
-            ? { ...call, denial }
+            ? { ...call, denial, requiresConfirmation: false }
             : call), session_id)
         }
 
@@ -307,20 +325,7 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
   await register(
     agentApi.onAgentLoopBlocked(({ session_id }) => {
       const store = useDataStudioStore()
-      const session = getSessionById(store.sessions, session_id)
-      session?.messages.forEach((message) => {
-        const unresolved = message.toolCalls?.some(call => ['pending', 'confirmed', 'executing'].includes(call.status))
-        if (unresolved) {
-          store.setMessageToolCalls(message.id, (message.toolCalls ?? []).map((call) => {
-            if (!['pending', 'confirmed', 'executing'].includes(call.status))
-              return call
-            clearToolTimeout(call.id)
-            return { ...call, status: 'interrupted', requiresConfirmation: false }
-          }), session_id)
-        }
-        if (message.status === 'streaming')
-          store.setMessageStatus(message.id, 'done', session_id)
-      })
+      finishSessionTools(session_id, 'done')
       store.setSessionStatus(session_id, 'blocked')
       store.clearSessionProgress(session_id)
       store.setSessionActiveTool(session_id, null)
@@ -364,6 +369,12 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
   await register(
     agentApi.onAgentLoopStopped(({ session_id, reason, message }) => {
       const store = useDataStudioStore()
+      if (reason === 'cancelled') {
+        finishSessionTools(session_id, 'done')
+        store.clearSessionStop(session_id)
+        store.setSessionStatus(session_id, 'idle')
+        return
+      }
       const normalized = ([
         'iteration_cap',
         'wall_clock_budget',
@@ -382,8 +393,9 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
   await register(
     agentApi.onAgentLoopError(({ session_id, error }) => {
       const store = useDataStudioStore()
-      const session = getSessionById(store.sessions, session_id)
-
+      finishSessionTools(session_id, error === 'cancelled'
+        ? 'done'
+        : 'error')
       if (error === 'cancelled') {
         store.setSessionStatus(session_id, 'idle')
         store.removeOrphanedStreamingMessages(session_id)
@@ -392,15 +404,6 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
       store.setSessionStatus(session_id, 'error')
       store.setSessionError(session_id, error)
       store.clearSessionProgress(session_id)
-
-      if (!session)
-        return
-
-      const streamingMsgs = session.messages
-        .filter(message => message.role === 'assistant' && message.status === 'streaming')
-
-      for (const msg of streamingMsgs)
-        store.setMessageStatus(msg.id, 'error', session_id)
     }),
   )
 
@@ -479,6 +482,20 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
   )
 
   await register(
+    agentApi.onAgentLoopUsage(({ session_id, usage }) => {
+      const session = getSessionById(useDataStudioStore().sessions, session_id)
+      if (session)
+        session.providerUsage = usage
+    }),
+  )
+  await register(
+    agentApi.onAgentOutputTruncated(({ session_id }) => {
+      const session = getSessionById(useDataStudioStore().sessions, session_id)
+      if (session)
+        session.outputTruncated = true
+    }),
+  )
+  await register(
     agentApi.onAgentLoopWarning(({ session_id, warning }) => {
       console.warn(`[AgentRuntime] Session ${session_id}: ${warning}`)
     }),
@@ -501,6 +518,7 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
         m => m.role === 'assistant' && m.toolCalls?.some(tc => tc.id === tool_call_id),
       )
       if (assistantMsg) {
+        setToolTimeout(tool_call_id, session_id, assistantMsg.id)
         store.updateToolCallStatus(
           assistantMsg.id,
           tool_call_id,

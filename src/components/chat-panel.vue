@@ -18,9 +18,9 @@ import ChatHistoryMinimap from '@/components/chat-history-minimap.vue'
 import ContextIndicator from '@/components/context-indicator.vue'
 import ModelPicker from '@/components/model-picker.vue'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Spinner } from '@/components/ui/spinner'
 import { toast } from '@/composables/useNotifications'
 import { useAppStore } from '@/store'
+import { useDataStudioStore } from '@/store/dataStudioStore'
 import ToolConfirmationCard from '@/views/data-studio/components/tool-confirmation-card.vue'
 
 const props = withDefaults(
@@ -66,6 +66,8 @@ const emit = defineEmits<{
   modelPickerOpen: []
   dismissError: []
 }>()
+const chatStore = useDataStudioStore()
+const currentChat = computed(() => chatStore.sessions.find(session => session.id === props.sessionId))
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -420,42 +422,15 @@ onBeforeUnmount(() => {
       </ScrollArea>
     </div>
 
-    <!-- Stop banner -->
-    <div v-if="!readOnly && stopReason && stopMessage" class="chat-thread-column mb-2">
-      <div class="p-3 border rounded-xl flex gap-2 items-center justify-between" style="border-color: hsl(38 92% 50% / 0.35); background: hsl(38 92% 50% / 0.08);">
-        <div class="flex gap-2 items-start">
-          <span class="i-carbon-pause-filled shrink-0 h-4 w-4" style="color: hsl(38 92% 50%);" />
-          <div class="flex flex-col gap-0.5">
-            <span class="text-xs font-medium">{{ stopMessage }}</span>
-          </div>
-        </div>
-        <div class="flex shrink-0 gap-1.5">
-          <button
-            class="text-xs font-semibold px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            style="border: 1px solid transparent; background: transparent; color: hsl(var(--muted-foreground));"
-            :disabled="isLoading"
-            @click="emit('stopLoop')"
-          >
-            {{ t('dataStudio.agent.stop') }}
-          </button>
-          <button
-            class="text-xs font-semibold px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            style="border: 1px solid hsl(38 92% 50% / 0.5); background: hsl(38 92% 50% / 0.15);"
-            :disabled="isLoading"
-            @click="handleContinue"
-          >
-            {{ t('dataStudio.agent.continue') }}
-          </button>
-        </div>
-      </div>
-    </div>
-
     <!-- Input area -->
     <div class="chat-input-area">
       <div class="chat-thread-column">
         <p v-if="!readOnly && awaitingDecision" role="status" class="text-xs text-warning mb-2 px-1 flex gap-2 items-center">
           <span aria-hidden="true" class="i-carbon-pause shrink-0 h-4 w-4" />
           {{ t('dataStudio.agent.message.awaitingPermissionDecision') }}
+        </p>
+        <p v-if="currentChat?.outputTruncated" role="status" class="text-xs text-muted-foreground mb-2">
+          {{ t('dataStudio.contextIndicator.outputTruncated') }}
         </p>
         <div v-if="!readOnly && stopReason && stopMessage" class="loop-stopped-banner" role="status">
           <div class="loop-stopped-banner__body">
@@ -525,9 +500,10 @@ onBeforeUnmount(() => {
               class="send-button"
               :class="{ 'send-button--stop': isLoading }"
               :disabled="readOnly || (!canSend && !isLoading)"
+              :aria-label="isLoading ? t('dataStudio.agent.stop') : t('dataStudio.contextIndicator.sendMessage')"
               @click="isLoading ? emit('stopLoop') : sendMessage()"
             >
-              <Spinner v-if="isLoading" size="sm" />
+              <span v-if="isLoading" aria-hidden="true" class="i-carbon-stop-filled h-4 w-4" />
               <span v-else class="i-carbon-arrow-up h-4 w-4" />
             </button>
           </div>

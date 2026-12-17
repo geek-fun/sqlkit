@@ -80,7 +80,14 @@ export type ConfirmationRuleRow = {
   session_id: string
   tool_name: string
   action: string
-  created_at: string
+  created_at: number
+}
+
+export type ProviderUsage = {
+  input_tokens: number
+  output_tokens: number
+  cached_tokens?: number
+  reasoning_tokens?: number
 }
 
 export type ContextUsage = {
@@ -191,8 +198,7 @@ export const agentApi = {
     invoke('confirm_tool_call', { toolCallId, allowed }),
 
   getToolFullResult: async (toolCallId: string): Promise<string> => {
-    const result = await invoke<string>('get_tool_full_result', { toolCallId })
-    return parseStringResult<string>(result)
+    return invoke<string>('get_tool_full_result', { toolCallId })
   },
 
   validateLlmConfig: async (params: {
@@ -214,8 +220,7 @@ export const agentApi = {
       args.proxyMode = params.proxyMode
     if (params.baseUrl !== undefined)
       args.baseUrl = params.baseUrl
-    const result = await invoke<string>('validate_llm_config', args)
-    return parseStringResult<boolean>(result)
+    return invoke<boolean>('validate_llm_config', args)
   },
 
   // Confirmation rules — typed struct returns
@@ -364,6 +369,12 @@ export const agentApi = {
   ): Promise<() => void> =>
     listen('agent-loop-compacting', e => handler(e.payload as any)),
 
+  onAgentLoopUsage: (handler: (payload: { session_id: string, usage: ProviderUsage }) => void) =>
+    listen<{ session_id: string, usage: ProviderUsage }>('agent-loop-usage', e => handler(e.payload)),
+
+  onAgentOutputTruncated: (handler: (payload: { session_id: string }) => void) =>
+    listen<{ session_id: string }>('agent-loop-output-truncated', e => handler(e.payload)),
+
   onAgentLoopWarning: (
     handler: (payload: { session_id: string, warning: string }) => void,
   ): Promise<() => void> =>
@@ -383,16 +394,11 @@ export const agentApi = {
   ): Promise<() => void> =>
     listen('agent-context-usage', e => handler(e.payload as any)),
 
-  // Compact — returns JSON string
-  compactAgentSession: async (sessionId: string, settings: unknown): Promise<any> => {
-    const result = await invoke<string>('compact_agent_session', { sessionId, settings })
-    return parseStringResult<any>(result)
-  },
+  compactAgentSession: (sessionId: string, settings: unknown): Promise<ContextUsage> =>
+    invoke<ContextUsage>('compact_agent_session', { sessionId, settings }),
 
-  getAgentContextUsage: async (sessionId: string, settings: unknown): Promise<any> => {
-    const result = await invoke<string>('get_agent_context_usage', { sessionId, settings })
-    return parseStringResult<any>(result)
-  },
+  getAgentContextUsage: (sessionId: string, settings: unknown): Promise<ContextUsage> =>
+    invoke<ContextUsage>('get_agent_context_usage', { sessionId, settings }),
 
   getAiContext: (sessionId: string, connections: Record<string, unknown>, contextKind: string): Promise<{ readableConnectionIds: string[], schema: string, effectivePermissions: Record<string, Required<AiPermissions>> }> =>
     invoke('get_ai_context', { sessionId, connections, contextKind }),
