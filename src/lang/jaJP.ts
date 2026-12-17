@@ -1223,6 +1223,9 @@ export const jaJP = {
       },
     },
     contextIndicator: {
+      sendMessage: 'メッセージを送信',
+      lastRequest: '直近のリクエスト · 入力 / 出力',
+      outputTruncated: '出力上限に達しました。続きをリクエストしてください。',
       offBadgeTitle: '自動圧縮はオフです — コンテキストは自動的に縮小されません',
       popoverTitle: 'コンテキストウィンドウ',
       warningText: '自動圧縮がオフのままコンテキストがしきい値を超えています。今すぐ圧縮しないと、次のリクエストが失敗する可能性があります。',

@@ -470,7 +470,7 @@ function toolVerb(toolName: string, tc: AgentToolCall): string {
             v-if="tc.status === 'denied' || tc.status === 'error' || tc.status === 'interrupted'"
             class="tool-outcome-notice"
             :class="{ 'tool-outcome-notice--rejected': tc.denial?.kind === 'user' || tc.status === 'interrupted' }"
-            role="alert"
+            :role="historical ? 'note' : 'alert'"
           >
             <span aria-hidden="true" class="i-carbon-warning shrink-0 h-4 w-4" />
             <div class="min-w-0 space-y-2">

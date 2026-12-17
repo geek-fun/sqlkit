@@ -365,7 +365,7 @@ describe('aI permission chain', () => {
 
   it('keeps conversation edits after a failed save and retries the same draft', async () => {
     const wrapper = mount(SourcePermissionModal, {
-      props: { open: true, sourceIdx: 0 },
+      props: { open: true, sessionId: 'session', sourceId: 'source' },
     })
     await flushPromises()
     expect(wrapper.get('#conversation-create').attributes('disabled')).toBeDefined()
@@ -391,7 +391,7 @@ describe('aI permission chain', () => {
 
   it('requires a separate detach confirmation and lets the user cancel it', async () => {
     const wrapper = mount(SourcePermissionModal, {
-      props: { open: true, sourceIdx: 0 },
+      props: { open: true, sessionId: 'session', sourceId: 'source' },
     })
     await flushPromises()
     await wrapper.findAll('button').find(button => button.text() === 'dataStudio.detachSource.title')!.trigger('click')

@@ -147,7 +147,12 @@ impl AiPolicy {
         }
         if matches!(cap.source_kind, SourceKind::File) {
             return if restriction.and_then(|r| r.read) == Some(false) {
-                Err("Read access to this source is denied".into())
+                Err(AccessDenial::other(
+                    "permission",
+                    "conversation",
+                    "Read access to this source is denied",
+                )
+                .encode())
             } else {
                 Ok(PolicyAction::Allow)
             };

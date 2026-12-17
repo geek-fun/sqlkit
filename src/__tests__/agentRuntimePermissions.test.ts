@@ -16,6 +16,10 @@ const mockSession = {
   ],
 }
 const mockStore = {
+  clearSessionStop: jest.fn(),
+  setSessionStopped: jest.fn(),
+  clearSessionError: jest.fn(),
+  setSessionError: jest.fn(),
   sessions: [mockSession],
   removePreparingPlaceholder: jest.fn(),
   setSessionActiveTool: jest.fn(),
@@ -56,6 +60,8 @@ jest.mock('@/datasources/agentApi', () => {
     onAgentLoopBlocked: register('onAgentLoopBlocked'),
     onAgentLoopToolRetry: register('onAgentLoopToolRetry'),
     onAgentLoopWaitingLlm: register('onAgentLoopWaitingLlm'),
+    onAgentLoopUsage: register('onAgentLoopUsage'),
+    onAgentOutputTruncated: register('onAgentOutputTruncated'),
     onAgentLoopWarning: register('onAgentLoopWarning'),
     confirmToolCall: (...args: unknown[]) => mockConfirm(...args),
   }
@@ -89,6 +95,31 @@ describe('agent permission events', () => {
   afterEach(() => {
     disposeAgentRuntime()
     jest.useRealTimers()
+  })
+
+  it('clears preparing and interrupts outstanding tool calls on error', () => {
+    mockHandlers.onAgentLoopToolCall(call(false))
+    mockHandlers.onAgentLoopError({ session_id: 'chat', error: 'offline' })
+    expect(mockStore.removePreparingPlaceholder).toHaveBeenCalledWith('chat')
+    expect(mockSession.messages[0].toolCalls[0].status).toBe('interrupted')
+    expect(mockStore.setSessionError).toHaveBeenCalledWith('chat', 'offline')
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  it('separates user cancellation from a budget stop', () => {
+    mockHandlers.onAgentLoopToolCall(call(true))
+    mockHandlers.onAgentLoopStopped({ session_id: 'chat', reason: 'cancelled', message: 'Stopped by user.' })
+    mockHandlers.onAgentLoopDone({ session_id: 'chat' })
+    expect(mockStore.setSessionStopped).not.toHaveBeenCalled()
+    expect(mockStore.clearSessionStop).toHaveBeenCalledWith('chat')
+    expect(mockSession.messages[0].toolCalls[0].status).toBe('interrupted')
+  })
+
+  it('records provider usage and truncation for the addressed session', () => {
+    const usage = { input_tokens: 23, output_tokens: 9 }
+    mockHandlers.onAgentLoopUsage({ session_id: 'chat', usage })
+    mockHandlers.onAgentOutputTruncated({ session_id: 'chat' })
+    expect(mockSession).toMatchObject({ providerUsage: usage, outputTruncated: true })
   })
 
   it('honors current host confirmation requirements over stale frontend Auto and allow rules', () => {

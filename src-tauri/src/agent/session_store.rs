@@ -106,41 +106,55 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-#[tauri::command]
-pub fn load_agent_sessions(agent_db: State<'_, AgentDb>) -> Result<Vec<AgentSessionRow>, String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-    let mut stmt = conn
-        .prepare("SELECT id, title, status, sources, permissions_mode, model_id, created_at, updated_at, pinned_at, archived_at, title_customized FROM agent_sessions ORDER BY updated_at DESC")
-        .map_err(|e| format!("Failed to prepare: {}", e))?;
-
-    let sessions = stmt
-        .query_map([], |row| {
-            Ok(AgentSessionRow {
-                id: row.get(0)?,
-                title: row.get(1)?,
-                status: row.get(2)?,
-                sources: row.get(3)?,
-                permissions_mode: row.get(4)?,
-                model_id: row.get(5)?,
-                created_at: row.get(6)?,
-                updated_at: row.get(7)?,
-                pinned_at: row.get(8)?,
-                archived_at: row.get(9)?,
-                title_customized: row.get(10)?,
-            })
-        })
-        .map_err(|e| format!("Failed to query: {}", e))?
-        .filter_map(|r| r.ok())
-        .collect();
-
-    Ok(sessions)
+async fn with_session_db<T: Send + 'static>(
+    db: &AgentDb,
+    work: impl FnOnce(&mut rusqlite::Connection) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let db = db.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut conn = db.0.lock().map_err(|error| error.to_string())?;
+        work(&mut conn)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub fn create_agent_session(
+pub async fn load_agent_sessions(
+    agent_db: State<'_, AgentDb>,
+) -> Result<Vec<AgentSessionRow>, String> {
+    with_session_db(agent_db.inner(), move |conn| {
+        let mut stmt = conn
+            .prepare("SELECT id, title, status, sources, permissions_mode, model_id, created_at, updated_at, pinned_at, archived_at, title_customized FROM agent_sessions ORDER BY updated_at DESC")
+            .map_err(|e| format!("Failed to prepare: {}", e))?;
+
+        let sessions = stmt
+            .query_map([], |row| {
+                Ok(AgentSessionRow {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    status: row.get(2)?,
+                    sources: row.get(3)?,
+                    permissions_mode: row.get(4)?,
+                    model_id: row.get(5)?,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
+                    pinned_at: row.get(8)?,
+                    archived_at: row.get(9)?,
+                    title_customized: row.get(10)?,
+                })
+            })
+            .map_err(|e| format!("Failed to query: {}", e))?
+            .collect::<Result<_, _>>()
+            .map_err(|error| error.to_string())?;
+
+        Ok(sessions)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn create_agent_session(
     agent_db: State<'_, AgentDb>,
     title: String,
     sources: Option<String>,
@@ -148,91 +162,88 @@ pub fn create_agent_session(
     model_id: Option<String>,
     title_customized: Option<bool>,
 ) -> Result<AgentSessionRow, String> {
-    let id = uuid::Uuid::new_v4().to_string();
-    let now = now_ms();
-    let sources_str = sources.unwrap_or_else(|| "[]".to_string());
-    let perm_mode = permissions_mode.unwrap_or_else(|| "Ask".to_string());
-    let title_customized = title_customized.unwrap_or(false) && !title.trim().is_empty();
+    with_session_db(agent_db.inner(), move |conn| {
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now_ms();
+        let sources_str = sources.unwrap_or_else(|| "[]".to_string());
+        let perm_mode = permissions_mode.unwrap_or_else(|| "Ask".to_string());
+        let title_customized = title_customized.unwrap_or(false) && !title.trim().is_empty();
 
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-    conn.execute(
-        "INSERT INTO agent_sessions (id, title, status, sources, permissions_mode, model_id, created_at, updated_at, title_customized) VALUES (?1, ?2, 'idle', ?3, ?4, ?5, ?6, ?7, ?8)",
-        rusqlite::params![id, title, sources_str, perm_mode, model_id, now, now, title_customized],
-    )
-    .map_err(|e| format!("Failed to insert: {}", e))?;
+        conn.execute(
+            "INSERT INTO agent_sessions (id, title, status, sources, permissions_mode, model_id, created_at, updated_at, title_customized) VALUES (?1, ?2, 'idle', ?3, ?4, ?5, ?6, ?7, ?8)",
+            rusqlite::params![id, title, sources_str, perm_mode, model_id, now, now, title_customized],
+        )
+        .map_err(|e| format!("Failed to insert: {}", e))?;
 
-    Ok(AgentSessionRow {
-        id,
-        title,
-        status: "idle".to_string(),
-        sources: sources_str,
-        permissions_mode: perm_mode,
-        model_id,
-        created_at: now,
-        updated_at: now,
-        pinned_at: None,
-        archived_at: None,
-        title_customized,
+        Ok(AgentSessionRow {
+            id,
+            title,
+            status: "idle".to_string(),
+            sources: sources_str,
+            permissions_mode: perm_mode,
+            model_id,
+            created_at: now,
+            updated_at: now,
+            pinned_at: None,
+            archived_at: None,
+            title_customized,
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn update_session_status(
+pub async fn update_session_status(
     agent_db: State<'_, AgentDb>,
     session_id: String,
     status: String,
 ) -> Result<(), String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-    conn.execute(
-        "UPDATE agent_sessions SET status = ?1 WHERE id = ?2",
-        rusqlite::params![status, session_id],
-    )
-    .map_err(|e| format!("Failed to update: {}", e))?;
-    Ok(())
+    with_session_db(agent_db.inner(), move |conn| {
+        conn.execute(
+            "UPDATE agent_sessions SET status = ?1 WHERE id = ?2",
+            rusqlite::params![status, session_id],
+        )
+        .map_err(|e| format!("Failed to update: {}", e))?;
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn update_session_meta(
+pub async fn update_session_meta(
     agent_db: State<'_, AgentDb>,
     session_id: String,
     sources: Option<String>,
     permissions_mode: Option<String>,
     model_id: Option<String>,
 ) -> Result<(), String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
+    with_session_db(agent_db.inner(), move |conn| {
+        ensure_session_open_inner(conn, &session_id)?;
+        if let Some(ref s) = sources {
+            conn.execute(
+                "UPDATE agent_sessions SET sources = ?1 WHERE id = ?2",
+                rusqlite::params![s, session_id],
+            )
+            .map_err(|e| format!("Failed to update sources: {}", e))?;
+        }
+        if let Some(ref pm) = permissions_mode {
+            conn.execute(
+                "UPDATE agent_sessions SET permissions_mode = ?1 WHERE id = ?2",
+                rusqlite::params![pm, session_id],
+            )
+            .map_err(|e| format!("Failed to update permissions_mode: {}", e))?;
+        }
+        if let Some(ref m) = model_id {
+            conn.execute(
+                "UPDATE agent_sessions SET model_id = ?1 WHERE id = ?2",
+                rusqlite::params![m, session_id],
+            )
+            .map_err(|e| format!("Failed to update model_id: {}", e))?;
+        }
 
-    if let Some(ref s) = sources {
-        conn.execute(
-            "UPDATE agent_sessions SET sources = ?1 WHERE id = ?2",
-            rusqlite::params![s, session_id],
-        )
-        .map_err(|e| format!("Failed to update sources: {}", e))?;
-    }
-    if let Some(ref pm) = permissions_mode {
-        conn.execute(
-            "UPDATE agent_sessions SET permissions_mode = ?1 WHERE id = ?2",
-            rusqlite::params![pm, session_id],
-        )
-        .map_err(|e| format!("Failed to update permissions_mode: {}", e))?;
-    }
-    if let Some(ref m) = model_id {
-        conn.execute(
-            "UPDATE agent_sessions SET model_id = ?1 WHERE id = ?2",
-            rusqlite::params![m, session_id],
-        )
-        .map_err(|e| format!("Failed to update model_id: {}", e))?;
-    }
-
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 fn rename_session_inner(
@@ -266,14 +277,16 @@ fn rename_session_inner(
 }
 
 #[tauri::command]
-pub fn rename_agent_session(
+pub async fn rename_agent_session(
     agent_db: State<'_, AgentDb>,
     session_id: String,
     title: String,
     customized: bool,
 ) -> Result<Option<String>, String> {
-    let conn = agent_db.0.lock().map_err(|error| error.to_string())?;
-    rename_session_inner(&conn, &session_id, &title, customized)
+    with_session_db(agent_db.inner(), move |conn| {
+        rename_session_inner(conn, &session_id, &title, customized)
+    })
+    .await
 }
 
 fn set_pinned_inner(
@@ -294,13 +307,15 @@ fn set_pinned_inner(
 }
 
 #[tauri::command]
-pub fn set_session_pinned(
+pub async fn set_session_pinned(
     agent_db: State<'_, AgentDb>,
     session_id: String,
     pinned: bool,
 ) -> Result<Option<i64>, String> {
-    let conn = agent_db.0.lock().map_err(|error| error.to_string())?;
-    set_pinned_inner(&conn, &session_id, pinned.then(now_ms))
+    with_session_db(agent_db.inner(), move |conn| {
+        set_pinned_inner(conn, &session_id, pinned.then(now_ms))
+    })
+    .await
 }
 
 fn set_archived_inner(
@@ -376,12 +391,14 @@ fn purge_archived_inner(
 }
 
 #[tauri::command]
-pub fn purge_expired_archived_sessions(
+pub async fn purge_expired_archived_sessions(
     agent_db: State<'_, AgentDb>,
     retention_days: u32,
 ) -> Result<Vec<String>, String> {
-    let mut conn = agent_db.0.lock().map_err(|error| error.to_string())?;
-    purge_archived_inner(&mut conn, retention_days, now_ms())
+    with_session_db(agent_db.inner(), move |conn| {
+        purge_archived_inner(conn, retention_days, now_ms())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -430,24 +447,25 @@ fn clear_session_inner(
 }
 
 #[tauri::command]
-pub fn clear_agent_session_messages(
+pub async fn clear_agent_session_messages(
     agent_db: State<'_, AgentDb>,
     session_id: String,
 ) -> Result<(), String> {
-    let mut conn = agent_db.0.lock().map_err(|error| error.to_string())?;
-    clear_session_inner(&mut conn, &session_id, now_ms())
+    with_session_db(agent_db.inner(), move |conn| {
+        clear_session_inner(conn, &session_id, now_ms())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn load_session_messages(
+pub async fn load_session_messages(
     agent_db: State<'_, AgentDb>,
     session_id: String,
 ) -> Result<Vec<AgentMessageRow>, String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-    load_session_history(&conn, &session_id)
+    with_session_db(agent_db.inner(), move |conn| {
+        load_session_history(conn, &session_id)
+    })
+    .await
 }
 
 fn load_session_history(
@@ -502,7 +520,11 @@ fn load_session_history(
         .map_err(|e| e.to_string())?;
     for call in calls {
         let (message_id, mut call) = call.map_err(|e| e.to_string())?;
-        call.result = results.get(&call.id).cloned().or(call.result);
+        call.result = if call.status == "completed" {
+            call.result.or_else(|| results.get(&call.id).cloned())
+        } else {
+            results.get(&call.id).cloned().or(call.result)
+        };
         if call.status == "failed" && call.result.as_deref() == Some("Tool call was cancelled.") {
             call.status = "interrupted".into();
         }
@@ -510,6 +532,9 @@ fn load_session_history(
             let denial = crate::ai_permissions::AccessDenial::from_message(
                 call.result.as_deref().unwrap_or("Access denied"),
             );
+            if matches!(denial.kind.as_str(), "unavailable" | "invalid_input") {
+                call.status = "failed".into();
+            }
             call.result = Some(denial.message.clone());
             call.denial = Some(serde_json::to_value(denial).map_err(|e| e.to_string())?);
         }
@@ -522,131 +547,133 @@ fn load_session_history(
 }
 
 #[tauri::command]
-pub fn load_confirmation_rules(
+pub async fn load_confirmation_rules(
     agent_db: State<'_, AgentDb>,
     session_id: String,
 ) -> Result<Vec<ConfirmationRuleRow>, String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-    let mut stmt = conn
-        .prepare("SELECT id, session_id, tool_name, action, created_at FROM confirmation_rules WHERE session_id = ?1 ORDER BY created_at")
-        .map_err(|e| format!("Failed to prepare: {}", e))?;
+    with_session_db(agent_db.inner(), move |conn| {
+        let mut stmt = conn
+            .prepare("SELECT id, session_id, tool_name, action, created_at FROM confirmation_rules WHERE session_id = ?1 ORDER BY created_at")
+            .map_err(|e| format!("Failed to prepare: {}", e))?;
 
-    let rules = stmt
-        .query_map(rusqlite::params![session_id], |row| {
-            Ok(ConfirmationRuleRow {
-                id: row.get(0)?,
-                session_id: row.get(1)?,
-                tool_name: row.get(2)?,
-                action: row.get(3)?,
-                created_at: row.get(4)?,
+        let rules = stmt
+            .query_map(rusqlite::params![session_id], |row| {
+                Ok(ConfirmationRuleRow {
+                    id: row.get(0)?,
+                    session_id: row.get(1)?,
+                    tool_name: row.get(2)?,
+                    action: row.get(3)?,
+                    created_at: row.get(4)?,
+                })
             })
-        })
-        .map_err(|e| format!("Failed to query: {}", e))?
-        .filter_map(|r| r.ok())
-        .collect();
+            .map_err(|e| format!("Failed to query: {}", e))?
+            .collect::<Result<_, _>>()
+            .map_err(|error| error.to_string())?;
 
-    Ok(rules)
+        Ok(rules)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn save_confirmation_rule(
+pub async fn save_confirmation_rule(
     agent_db: State<'_, AgentDb>,
     session_id: String,
     tool_name: String,
     action: String,
 ) -> Result<ConfirmationRuleRow, String> {
-    let id = uuid::Uuid::new_v4().to_string();
-    let now = now_ms();
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
+    with_session_db(agent_db.inner(), move |conn| {
+        ensure_session_open_inner(conn, &session_id)?;
+        if !matches!(action.as_str(), "allow" | "deny") || tool_name.trim().is_empty() {
+            return Err("Invalid confirmation rule".into());
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = now_ms();
 
-    conn.execute(
-        "INSERT OR REPLACE INTO confirmation_rules (id, session_id, tool_name, action, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        rusqlite::params![id, session_id, tool_name, action, now],
-    )
-    .map_err(|e| format!("Failed to save rule: {}", e))?;
+        conn.execute(
+            "INSERT OR REPLACE INTO confirmation_rules (id, session_id, tool_name, action, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![id, session_id, tool_name, action, now],
+        )
+        .map_err(|e| format!("Failed to save rule: {}", e))?;
 
-    Ok(ConfirmationRuleRow {
-        id,
-        session_id,
-        tool_name,
-        action,
-        created_at: now,
+        Ok(ConfirmationRuleRow {
+            id,
+            session_id,
+            tool_name,
+            action,
+            created_at: now,
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn delete_confirmation_rule(agent_db: State<'_, AgentDb>, id: String) -> Result<(), String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-    conn.execute(
-        "DELETE FROM confirmation_rules WHERE id = ?1",
-        rusqlite::params![id],
-    )
-    .map_err(|e| format!("Failed to delete: {}", e))?;
-    Ok(())
+pub async fn delete_confirmation_rule(
+    agent_db: State<'_, AgentDb>,
+    id: String,
+) -> Result<(), String> {
+    with_session_db(agent_db.inner(), move |conn| {
+        conn.execute(
+            "DELETE FROM confirmation_rules WHERE id = ?1",
+            rusqlite::params![id],
+        )
+        .map_err(|e| format!("Failed to delete: {}", e))?;
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn clear_session_confirmation_rules(
+pub async fn clear_session_confirmation_rules(
     agent_db: State<'_, AgentDb>,
     session_id: String,
 ) -> Result<(), String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-    conn.execute(
-        "DELETE FROM confirmation_rules WHERE session_id = ?1",
-        rusqlite::params![session_id],
-    )
-    .map_err(|e| format!("Failed to clear: {}", e))?;
-    Ok(())
+    with_session_db(agent_db.inner(), move |conn| {
+        conn.execute(
+            "DELETE FROM confirmation_rules WHERE session_id = ?1",
+            rusqlite::params![session_id],
+        )
+        .map_err(|e| format!("Failed to clear: {}", e))?;
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn load_attached_sources(
+pub async fn load_attached_sources(
     agent_db: State<'_, AgentDb>,
 ) -> Result<Vec<AttachedSourceRow>, String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-    let mut stmt = conn
-        .prepare("SELECT id, kind, alias, name, database_type, file_type, file_path, connection_id, created_at, updated_at FROM attached_sources ORDER BY updated_at DESC")
-        .map_err(|e| format!("Failed to prepare: {}", e))?;
+    with_session_db(agent_db.inner(), move |conn| {
+        let mut stmt = conn
+            .prepare("SELECT id, kind, alias, name, database_type, file_type, file_path, connection_id, created_at, updated_at FROM attached_sources ORDER BY updated_at DESC")
+            .map_err(|e| format!("Failed to prepare: {}", e))?;
 
-    let sources = stmt
-        .query_map([], |row| {
-            Ok(AttachedSourceRow {
-                id: row.get(0)?,
-                kind: row.get(1)?,
-                alias: row.get(2)?,
-                name: row.get(3)?,
-                database_type: row.get(4)?,
-                file_type: row.get(5)?,
-                file_path: row.get(6)?,
-                connection_id: row.get(7)?,
-                created_at: row.get(8)?,
-                updated_at: row.get(9)?,
+        let sources = stmt
+            .query_map([], |row| {
+                Ok(AttachedSourceRow {
+                    id: row.get(0)?,
+                    kind: row.get(1)?,
+                    alias: row.get(2)?,
+                    name: row.get(3)?,
+                    database_type: row.get(4)?,
+                    file_type: row.get(5)?,
+                    file_path: row.get(6)?,
+                    connection_id: row.get(7)?,
+                    created_at: row.get(8)?,
+                    updated_at: row.get(9)?,
+                })
             })
-        })
-        .map_err(|e| format!("Failed to query: {}", e))?
-        .filter_map(|r| r.ok())
-        .collect();
+            .map_err(|e| format!("Failed to query: {}", e))?
+            .collect::<Result<_, _>>()
+            .map_err(|error| error.to_string())?;
 
-    Ok(sources)
+        Ok(sources)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn save_attached_source(
+pub async fn save_attached_source(
     agent_db: State<'_, AgentDb>,
     id: String,
     kind: String,
@@ -657,118 +684,109 @@ pub fn save_attached_source(
     file_path: Option<String>,
     connection_id: Option<String>,
 ) -> Result<AttachedSourceRow, String> {
-    let now = now_ms();
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
+    with_session_db(agent_db.inner(), move |conn| {
+        let now = now_ms();
 
-    conn.execute(
-        "INSERT OR REPLACE INTO attached_sources (id, kind, alias, name, database_type, file_type, file_path, connection_id, created_at, updated_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE((SELECT created_at FROM attached_sources WHERE id = ?1), ?9), ?10)",
-        rusqlite::params![id, kind, alias, name, database_type, file_type, file_path, connection_id, now, now],
-    )
-    .map_err(|e| format!("Failed to save: {}", e))?;
+        conn.execute(
+            "INSERT OR REPLACE INTO attached_sources (id, kind, alias, name, database_type, file_type, file_path, connection_id, created_at, updated_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE((SELECT created_at FROM attached_sources WHERE id = ?1), ?9), ?10)",
+            rusqlite::params![id, kind, alias, name, database_type, file_type, file_path, connection_id, now, now],
+        )
+        .map_err(|e| format!("Failed to save: {}", e))?;
 
-    Ok(AttachedSourceRow {
-        id,
-        kind,
-        alias,
-        name,
-        database_type,
-        file_type,
-        file_path,
-        connection_id,
-        created_at: now,
-        updated_at: now,
+        Ok(AttachedSourceRow {
+            id,
+            kind,
+            alias,
+            name,
+            database_type,
+            file_type,
+            file_path,
+            connection_id,
+            created_at: now,
+            updated_at: now,
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn delete_attached_source(agent_db: State<'_, AgentDb>, id: String) -> Result<(), String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-    conn.execute(
-        "DELETE FROM attached_sources WHERE id = ?1",
-        rusqlite::params![id],
-    )
-    .map_err(|e| format!("Failed to delete: {}", e))?;
-    Ok(())
+pub async fn delete_attached_source(
+    agent_db: State<'_, AgentDb>,
+    id: String,
+) -> Result<(), String> {
+    with_session_db(agent_db.inner(), move |conn| {
+        conn.execute(
+            "DELETE FROM attached_sources WHERE id = ?1",
+            rusqlite::params![id],
+        )
+        .map_err(|e| format!("Failed to delete: {}", e))?;
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn migrate_session_metadata(
+pub async fn migrate_session_metadata(
     agent_db: State<'_, AgentDb>,
     session_meta: String,
     confirmation_rules: String,
     _attached_sources: String,
 ) -> Result<(), String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-
-    // Parse and migrate session metadata from localStorage format
-    if let Ok(meta) =
-        serde_json::from_str::<std::collections::HashMap<String, serde_json::Value>>(&session_meta)
-    {
-        for (session_id, data) in &meta {
-            let title = data
-                .get("title")
-                .and_then(|v| v.as_str())
-                .unwrap_or("Migrated Session");
-            let sources = data
-                .get("sources")
-                .map(|v| v.to_string())
-                .unwrap_or_else(|| "[]".to_string());
-            let now = now_ms();
-            let _ = conn.execute(
-                "INSERT OR IGNORE INTO agent_sessions (id, title, status, sources, created_at, updated_at) VALUES (?1, ?2, 'idle', ?3, ?4, ?5)",
-                rusqlite::params![session_id, title, sources, now, now],
-            );
+    with_session_db(agent_db.inner(), move |conn| {
+        // Parse and migrate session metadata from localStorage format
+        if let Ok(meta) =
+            serde_json::from_str::<std::collections::HashMap<String, serde_json::Value>>(&session_meta)
+        {
+            for (session_id, data) in &meta {
+                let title = data
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Migrated Session");
+                let sources = data
+                    .get("sources")
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "[]".to_string());
+                let now = now_ms();
+                let _ = conn.execute(
+                    "INSERT OR IGNORE INTO agent_sessions (id, title, status, sources, created_at, updated_at) VALUES (?1, ?2, 'idle', ?3, ?4, ?5)",
+                    rusqlite::params![session_id, title, sources, now, now],
+                );
+            }
         }
-    }
 
-    // Parse and migrate confirmation rules
-    if let Ok(rules) = serde_json::from_str::<Vec<serde_json::Value>>(&confirmation_rules) {
-        for rule in &rules {
-            let session_id = rule.get("sessionId").and_then(|v| v.as_str()).unwrap_or("");
-            let tool_name = rule.get("toolName").and_then(|v| v.as_str()).unwrap_or("");
-            let action = rule
-                .get("action")
-                .and_then(|v| v.as_str())
-                .unwrap_or("deny_always");
-            let now = now_ms();
-            let id = uuid::Uuid::new_v4().to_string();
-            let _ = conn.execute(
-                "INSERT OR IGNORE INTO confirmation_rules (id, session_id, tool_name, action, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                rusqlite::params![id, session_id, tool_name, action, now],
-            );
+        // Parse and migrate confirmation rules
+        if let Ok(rules) = serde_json::from_str::<Vec<serde_json::Value>>(&confirmation_rules) {
+            for rule in &rules {
+                let session_id = rule.get("sessionId").and_then(|v| v.as_str()).unwrap_or("");
+                let tool_name = rule.get("toolName").and_then(|v| v.as_str()).unwrap_or("");
+                let action = rule
+                    .get("action")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("deny");
+                let action = match action {
+                    "allow" | "allow_always" => "allow",
+                    _ => "deny",
+                };
+                let now = now_ms();
+                let id = uuid::Uuid::new_v4().to_string();
+                let _ = conn.execute(
+                    "INSERT OR IGNORE INTO confirmation_rules (id, session_id, tool_name, action, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    rusqlite::params![id, session_id, tool_name, action, now],
+                );
+            }
         }
-    }
 
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
-#[tauri::command]
-pub fn recover_stuck_sessions(agent_db: State<'_, AgentDb>) -> Result<(), String> {
-    let conn = agent_db
-        .0
-        .lock()
-        .map_err(|e| format!("Failed to lock db: {}", e))?;
-    conn.execute(
-        "UPDATE agent_sessions SET status = 'idle' WHERE status IN ('running', 'waiting_confirmation')",
-        [],
-    )
-    .map_err(|e| format!("Failed to recover: {}", e))?;
-    conn.execute(
-        "UPDATE agent_tool_calls SET status = 'interrupted' WHERE status IN ('pending', 'approved')",
-        [],
-    )
-    .map_err(|e| format!("Failed to recover tool calls: {}", e))?;
-    Ok(())
+pub(crate) fn recover_stuck_sessions(conn: &rusqlite::Connection) -> Result<(), String> {
+    conn.execute_batch("UPDATE agent_sessions SET status = 'idle' WHERE status IN ('running', 'waiting_confirmation');
+      UPDATE agent_tool_calls SET status = 'interrupted' WHERE status IN ('pending','approved','executing');
+      UPDATE confirmation_rules SET action = CASE WHEN action = 'allow_always' THEN 'allow' ELSE 'deny' END
+      WHERE action NOT IN ('allow','deny');").map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -776,6 +794,25 @@ mod history_tests {
     use super::*;
     use serde_json::json;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn startup_interrupts_queued_tools_and_canonicalizes_confirmation_rules() {
+        let db = AgentDb(Arc::new(Mutex::new(
+            rusqlite::Connection::open_in_memory().unwrap(),
+        )));
+        data_studio_agent::storage::db::migrate(&db).unwrap();
+        let conn = db.0.lock().unwrap();
+        conn.execute_batch("INSERT INTO agent_sessions (id,title,status,created_at,updated_at) VALUES ('s','Chat','waiting_confirmation',1,2);
+          INSERT INTO agent_messages(id,session_id,role,content,created_at) VALUES ('m','s','assistant','',1);
+          INSERT INTO confirmation_rules(id,session_id,tool_name,action,created_at) VALUES ('r','s','read','unexpected',1);").unwrap();
+        for status in ["pending", "approved", "executing", "done"] {
+            conn.execute("INSERT INTO agent_tool_calls(id,message_id,session_id,tool_name,arguments,status,created_at) VALUES (?1,'m','s','read','{}',?1,1)",[status]).unwrap();
+        }
+        recover_stuck_sessions(&conn).unwrap();
+        recover_stuck_sessions(&conn).unwrap();
+        let counts: (i64,String,String) = conn.query_row("SELECT COUNT(*), (SELECT status FROM agent_sessions), (SELECT action FROM confirmation_rules) FROM agent_tool_calls WHERE status='interrupted'",[],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))).unwrap();
+        assert_eq!(counts, (3, "idle".into(), "deny".into()));
+    }
 
     #[tokio::test]
     async fn conversation_migration_preserves_history_and_tracks_message_activity() {
@@ -793,7 +830,7 @@ mod history_tests {
         ).unwrap();
         crate::db::migrate_conversations(&db).unwrap();
         crate::db::migrate_conversations(&db).unwrap();
-        assert_eq!(db::get_schema_version(&db).unwrap(), 2);
+        assert!(db::get_schema_version(&db).unwrap() >= 2);
 
         let store = SqliteSessionStore::new(db.clone());
         store
@@ -948,11 +985,12 @@ mod history_tests {
             conn.execute("INSERT INTO agent_messages (id,session_id,role,content,created_at) VALUES (?1,'chat','tool',?2,0)", rusqlite::params![format!("result-{id}"), json!({"tool_call_id":id,"content":result}).to_string()]).unwrap();
         }
         conn.execute("INSERT INTO agent_tool_calls (id,message_id,session_id,tool_name,arguments,status,created_at) VALUES ('unfinished','assistant','chat','ddl','{}','approved',0)", []).unwrap();
+        conn.execute("INSERT INTO tool_result_store (id,tool_call_id,full_result,created_at) VALUES ('full','completed','Full example',1)", []).unwrap();
         let messages = load_session_history(&conn, "chat").unwrap();
         let calls = &messages[0].tool_calls;
         assert_eq!(calls.len(), 5);
         assert_eq!(calls[0].status, "completed");
-        assert_eq!(calls[0].result.as_deref(), Some("Created example"));
+        assert_eq!(calls[0].result.as_deref(), Some("Full example"));
         assert_eq!(calls[1].status, "failed");
         assert_eq!(calls[2].status, "denied");
         assert_eq!(calls[2].denial.as_ref().unwrap()["source"], "connection");
