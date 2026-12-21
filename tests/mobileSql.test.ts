@@ -1,7 +1,21 @@
+import { readEditorPreferences } from '@/common/editorPreferences'
 import { activeTab, addTab, clearWorkspace, closeTab, databaseState, drafts, newSession, openQuery, selectTab } from '@/mobile/session'
 import { newConnection, profileOf, quote, restoreProfiles, validate } from '@/mobile/sql'
 
 describe('mobile SQL sessions', () => {
+  it('restores only valid editor preferences supported by both renderers', () => {
+    expect(readEditorPreferences({
+      tabSize: 0,
+      indentWidth: 2,
+      lineWidth: 201,
+      fontSize: 16,
+      showLineNumbers: 'true',
+      wordWrap: false,
+      showMinimap: true,
+      sql: 'SELECT 1',
+    })).toEqual({ fontSize: 16, indentWidth: 2, wordWrap: false })
+  })
+
   it('whitelists persisted fields and rejects invalid or duplicate profiles', () => {
     const config = {
       ...newConnection('postgresql'),

@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/components/ui/input'
 import { ConnectionStatus, useConnectionStore, useDatabaseStore } from '@/store'
 import { getDbCapabilities } from './dbCapabilities'
+import { filterItems } from './filterItems'
 import TreeGroup from './TreeGroup.vue'
 
 const props = defineProps<{
@@ -103,10 +104,7 @@ const getItems = (group: Group, database: string, schema?: string): TreeItem[] =
         ? `${database}.${schema}`
         : database] ?? []).filter(item => item.table_type !== 'VIEW')
     : databaseStore.getSchemaObjects(props.connectionId, database, schema ?? database)?.[group.name] ?? []
-  const query = tree.value.search?.trim().toLowerCase()
-  return query
-    ? items.filter(item => item.name.toLowerCase().includes(query))
-    : items
+  return filterItems<TreeItem>(items, tree.value.search, item => item.name)
 }
 
 const setGroup = (group: Group, database: string, schema: string | undefined, open: boolean) => {

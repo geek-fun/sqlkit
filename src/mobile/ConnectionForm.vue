@@ -3,6 +3,7 @@ import type { Connection } from './sql'
 import { Eye, EyeOff } from 'lucide-vue-next'
 import { computed, reactive, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { formEvents } from './formEvents'
 import { labels as m } from './messages'
 import Sheet from './Sheet.vue'
@@ -94,7 +95,7 @@ const events = formEvents(() => submit(true))
           {{ m.start }}
         </p>
         <label>{{ $t('components.serverForm.labels.connectionName')
-        }}<input v-model="form.name" maxlength="100" :placeholder="form.host || engines[form.engine]"></label>
+        }}<Input v-model="form.name" maxlength="100" :placeholder="form.host || engines[form.engine]" /></label>
         <label>{{ m.environment
         }}<select v-model="form.environment">
           <option v-for="env in ['dev', 'stage', 'prod'] as const" :key="env" :value="env">
@@ -103,7 +104,7 @@ const events = formEvents(() => submit(true))
         </select></label>
         <div class="line address">
           <label class="grow">{{ $t('components.serverForm.labels.host')
-          }}<input
+          }}<Input
             v-model.trim="form.host"
             autocapitalize="off"
             autocorrect="off"
@@ -111,24 +112,24 @@ const events = formEvents(() => submit(true))
             required
             maxlength="253"
             placeholder="db.example.com"
-          ></label>
+          /></label>
           <label class="port">{{ $t('components.serverForm.labels.port')
-          }}<input v-model.number="form.port" inputmode="numeric" type="number" required></label>
+          }}<Input v-model.number="form.port" inputmode="numeric" type="number" required /></label>
         </div>
         <label>{{ $t('components.serverForm.labels.database')
-        }}<input
+        }}<Input
           v-model="form.database"
           autocapitalize="off"
           autocorrect="off"
           required
           maxlength="128"
-        ></label>
+        /></label>
         <label>{{ $t('components.serverForm.labels.username')
-        }}<input v-model="form.username" autocapitalize="off" autocorrect="off" required></label>
+        }}<Input v-model="form.username" autocapitalize="off" autocorrect="off" required /></label>
         <div>
           <label for="secret">{{ $t('components.serverForm.labels.password') }}</label>
           <div class="line">
-            <input
+            <Input
               id="secret"
               v-model="form.password"
               :type="visible ? 'text' : 'password'"
@@ -136,7 +137,7 @@ const events = formEvents(() => submit(true))
               autocomplete="off"
               autocorrect="off"
               spellcheck="false"
-            >
+            />
             <Button
               type="button"
               variant="ghost"
@@ -151,7 +152,7 @@ const events = formEvents(() => submit(true))
           <summary>{{ $t('components.serverForm.advancedTab') }}</summary>
           <div class="stack">
             <label>{{ m.duration
-            }}<input v-model.number="form.timeout" type="number" min="1" max="60" inputmode="numeric"></label>
+            }}<Input v-model.number="form.timeout" type="number" min="1" max="60" inputmode="numeric" /></label>
             <label>CA (.pem, .crt)<input
               type="file"
               accept=".pem,.crt"

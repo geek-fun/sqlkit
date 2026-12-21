@@ -1,5 +1,6 @@
 import type { Raw } from 'vue'
 import type { Connection, ResultSet } from './sql'
+import type { PageSize } from '@/composables/pagination'
 import { markRaw } from 'vue'
 import { neighborTab } from '@/common/workspaceTabs'
 import { createOperation } from './sql'
@@ -15,6 +16,7 @@ export type QueryTab = {
   resultSql?: string
   executed?: string
   page: number
+  pageSize?: PageSize
   selected?: number
   frozen: number
   scroll: number
@@ -22,7 +24,6 @@ export type QueryTab = {
 }
 
 type Database = {
-  history: string[]
   favorites: string[]
   tables: string[]
   columns: string[]
@@ -34,7 +35,10 @@ type Tree = {
   table?: string
   filter: string
   expanded: boolean
-  items?: ResultSet
+  schemas?: ResultSet
+  tables?: ResultSet
+  columns?: ResultSet
+  tablesOpen: boolean
   scroll: number
 }
 
@@ -52,6 +56,7 @@ function initialTree(connection: Connection): Tree {
     database: connection.database,
     filter: '',
     expanded: true,
+    tablesOpen: true,
     scroll: 0,
   }
 }
@@ -72,7 +77,6 @@ export function newSession(connection: Connection): Session {
 export function databaseState(s: Session, database: string) {
   if (!s.databases.has(database)) {
     s.databases.set(database, {
-      history: [],
       favorites: [],
       tables: [],
       columns: [],

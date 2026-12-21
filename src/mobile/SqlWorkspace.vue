@@ -3,8 +3,6 @@ import type { Session } from './session'
 import type { ResultSet } from './sql'
 import {
   BookOpen,
-  ChevronLeft,
-  ChevronRight,
   CodeXml,
   Columns2,
   Database,
@@ -17,11 +15,14 @@ import {
   Search,
   Square,
   Star,
-  Table2,
   Undo2,
 } from 'lucide-vue-next'
 import { computed, nextTick, ref, watch } from 'vue'
+import { filterItems } from '@/components/sidebar/filterItems'
+import TreeGroup from '@/components/sidebar/TreeGroup.vue'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { useHistoryStore } from '@/store/historyStore'
 import { labels as m } from './messages'
 import QueryTabs from './QueryTabs.vue'
 import Results from './Results.vue'
@@ -41,6 +42,10 @@ const tree = computed(() => props.session.tree)
 const catalogList = ref<HTMLElement>()
 const state = computed(() => activeTab(props.session))
 const db = computed(() => databaseState(props.session, state.value.database))
+const history = useHistoryStore()
+const recent = computed(() => [
+  ...new Set(history.entries.filter(e => e.connectionId === target.value.id && e.database === state.value.database).map(e => e.sql)),
+].slice(0, 30))
 const input = ref<InstanceType<typeof SqlEditor>>()
 const tabs = ref<InstanceType<typeof QueryTabs>>()
 const menu = ref<'tools' | 'databases'>()
@@ -74,7 +79,16 @@ function cancel() {
 }
 const metadata = useOperation()
 const databaseList = ref<ResultSet>()
-const items = computed(() => tree.value.items)
+const level = computed<'schemas' | 'tables' | 'columns'>(() => tree.value.table
+  ? 'columns'
+  : tree.value.schema ? 'tables' : 'schemas')
+const items = computed(() => tree.value[level.value])
+const rows = (key: typeof level.value) => filterItems(tree.value[key]?.rows ?? [], key === level.value
+  ? tree.value.filter
+  : undefined, row => row[0] ?? '').filter((row): row is [string, ...(string | null)[]] => !!row[0])
+const schemas = computed(() => rows('schemas'))
+const tables = computed(() => rows('tables'))
+const columns = computed(() => rows('columns'))
 const selection = computed(() => state.value?.selected !== undefined)
 const ready = computed(() => state.value.sql.trim().length > 0)
 const saved = computed(() => db.value.favorites.includes(state.value.sql))
@@ -117,20 +131,27 @@ function execute() {
   if (!ready.value || busy.value || props.hidden)
     return
   const w = state.value
-  const group = db.value
+  const { id: connectionId, name: connectionName } = target.value
+  const started = Date.now()
   const sql = w.selection.trim()
     ? w.selection
     : w.sql
+  const record = (status: 'success' | 'error') => history.addEntry({
+    connectionId,
+    connectionName,
+    sql,
+    database: w.database,
+    timestamp: Date.now(),
+    executionTime: Date.now() - started,
+    status,
+  })
   const draft = w.sql
   w.result = undefined
   w.selected = undefined
   w.stage = 'editor'
   input.value?.blur()
   void w.operation.run({ ...target.value, database: w.database }, { kind: 'query', sql }, (result) => {
-    group.history = [
-      sql,
-      ...group.history.filter(item => item !== sql),
-    ].slice(0, 30)
+    record('success')
     Object.assign(w, {
       result,
       resultSql: draft,
@@ -141,7 +162,7 @@ function execute() {
       left: 0,
     })
     w.stage = 'results'
-  })
+  }, () => record('error'))
 }
 function dismiss() {
   metadata.cancel(false)
@@ -154,7 +175,7 @@ function loadCatalog() {
   metadata.cancel(false)
   if (!catalog.value || props.hidden || menu.value)
     return
-  if (w.items) {
+  if (items.value) {
     void nextTick(() => {
       if (catalogList.value)
         catalogList.value.scrollTop = w.scroll
@@ -171,7 +192,7 @@ function loadCatalog() {
         ? { kind: 'columns', schema, table }
         : { kind: 'tables', schema },
     (result) => {
-      w.items = result
+      w[level.value] = result
       if (schema) {
         const names = result.rows.flatMap(([name]) => name
           ? [name]
@@ -192,7 +213,11 @@ function browse(schema?: string, table?: string) {
     schema,
     table,
     filter: '',
-    items: undefined,
+    columns: undefined,
+    tables: schema === tree.value.schema
+      ? tree.value.tables
+      : undefined,
+    tablesOpen: true,
     scroll: 0,
   })
   if (catalogList.value)
@@ -207,7 +232,7 @@ function toggleCatalog() {
   loadCatalog()
 }
 function refresh() {
-  tree.value.items = undefined
+  tree.value[level.value] = undefined
   loadCatalog()
 }
 function databases() {
@@ -227,7 +252,10 @@ function switchDatabase(database: string) {
         database,
         schema: undefined,
         table: undefined,
-        items: undefined,
+        schemas: undefined,
+        tables: undefined,
+        columns: undefined,
+        tablesOpen: true,
         filter: '',
         scroll: 0,
       })
@@ -269,11 +297,6 @@ function back() {
   return false
 }
 defineExpose({ back })
-const filtered = computed(() =>
-  (items.value?.rows ?? []).filter(row =>
-    row[0]?.toLowerCase().includes(tree.value.filter.toLowerCase()),
-  ),
-)
 function identifier(name: string) {
   return quote(target.value.engine, name)
 }
@@ -348,60 +371,49 @@ if (catalog.value)
       full
       @dismiss="toggleCatalog"
     >
-      <div v-if="split || tree.schema" class="topline">
-        <Button
-          v-if="tree.schema"
-          variant="ghost"
-          :aria-label="m.back"
-          @click="browse(tree.table ? tree.schema : undefined)"
-        >
-          <ChevronLeft />
-        </Button>
-        <h2>{{ tree.table || tree.schema || m.catalog }}</h2>
-        <Button v-if="!split" variant="ghost" :aria-label="$t('common.buttons.refresh')" @click="refresh">
-          <RefreshCw />
-        </Button>
-      </div>
       <div ref="catalogList" class="scroll inset" @scroll="tree.scroll = catalogList?.scrollTop ?? 0">
-        <input v-model="tree.filter" type="search" :aria-label="m.find" :placeholder="m.find">
+        <div class="line py-2">
+          <Input v-model="tree.filter" type="search" :aria-label="m.find" :placeholder="m.find" />
+          <Button v-if="!split" variant="ghost" :aria-label="$t('common.buttons.refresh')" @click="refresh">
+            <RefreshCw />
+          </Button>
+        </div>
+        <TreeGroup
+          v-for="[schema] in schemas" :key="schema" :label="schema" icon="i-lucide-folder-open" icon-color="text-sky-400"
+          :open="tree.schema === schema" @toggle="browse($event ? schema : undefined)"
+        >
+          <TreeGroup
+            class="ml-3" :label="$t('sidebar.groups.tables')" icon="i-lucide-table-properties" icon-color="text-green-600"
+            :count="tables.length" :open="tree.tablesOpen" @toggle="tree.tablesOpen = $event"
+          >
+            <div v-for="[table] in tables" :key="table" class="ml-3">
+              <div class="line">
+                <button type="button" class="ui-pressable text-left flex grow items-center" :aria-expanded="tree.table === table" @click="browse(schema, tree.table === table ? undefined : table)">
+                  <span class="i-lucide-chevron-right shrink-0" :class="{ 'rotate-90': tree.table === table }" />
+                  <span class="i-lucide-table text-green-500 shrink-0" />
+                  <span class="truncate">{{ table }}</span>
+                </button>
+                <Button variant="ghost" size="icon" :aria-label="`${m.insert} ${table}`" :disabled="busy" @click="insert(`${identifier(schema)}.${identifier(table)}`)">
+                  <span class="i-lucide-text-cursor-input" />
+                </Button>
+              </div>
+              <div v-if="tree.table === table" class="ml-4">
+                <button v-for="[name, kind] in columns" :key="name" class="option ui-pressable" :disabled="busy" @click="insert(identifier(name))">
+                  {{ name }}<small>{{ kind }}</small>
+                </button>
+              </div>
+            </div>
+          </TreeGroup>
+        </TreeGroup>
         <p v-if="metadata.busy.value" role="status">
           {{ m.pending }}
         </p>
         <div v-else-if="metadata.error.value" role="alert">
-          {{ m[metadata.error.value]
-          }}<Button variant="outline" @click="loadCatalog">
+          {{ m[metadata.error.value] }}<Button variant="outline" @click="loadCatalog">
             {{ $t('common.buttons.retry') }}
           </Button>
         </div>
-        <small v-else-if="!filtered.length">{{ m.empty }}</small>
-        <div v-for="([name, kind], i) in filtered" :key="i" class="line">
-          <template v-if="name">
-            <button
-              v-if="!tree.table"
-              class="line option ui-pressable grow"
-              @click="tree.schema ? browse(tree.schema, name) : browse(name)"
-            >
-              <Table2 v-if="tree.schema" /><span class="grow">{{ name }}</span><ChevronRight />
-            </button>
-            <Button
-              v-if="tree.schema && !tree.table"
-              variant="outline"
-              :aria-label="`${m.insert} ${name}`"
-              :disabled="busy"
-              @click="insert(`${identifier(tree.schema)}.${identifier(name)}`)"
-            >
-              {{ m.insert }}
-            </Button>
-            <button
-              v-if="tree.table"
-              class="option ui-pressable"
-              :disabled="busy"
-              @click="insert(identifier(name))"
-            >
-              {{ name }}<small>{{ kind }}</small>
-            </button>
-          </template>
-        </div>
+        <small v-else-if="!rows(level).length">{{ m.empty }}</small>
         <small v-if="items?.truncated">{{ m.limited }}</small>
       </div>
     </component>
@@ -499,7 +511,7 @@ if (catalog.value)
     <div class="scroll pad">
       <small>{{ m.unsafeSql }}</small>
       <section
-        v-for="(entries, key) in { templates, history: db.history, saved: db.favorites }"
+        v-for="(entries, key) in { templates, history: recent, saved: db.favorites }"
         :key="key"
       >
         <h3 class="line">

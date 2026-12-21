@@ -3,16 +3,21 @@ import type { QueryTab } from './session'
 import type { ResultSet } from './sql'
 import { ChevronLeft, ChevronRight, Copy, Pin } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch } from 'vue'
+import PaginationControls from '@/components/pagination/PaginationControls.vue'
 import { Button } from '@/components/ui/button'
+import { usePagination } from '@/composables/pagination'
 import { labels as m } from './messages'
 import Sheet from './Sheet.vue'
 
 const props = defineProps<{ state: QueryTab, result: ResultSet, wide: boolean }>()
 const emit = defineEmits<{ edit: [] }>()
 const state = computed(() => props.state)
-const size = 100
-const start = computed(() => state.value.page * size)
-const rows = computed(() => props.result.rows.slice(start.value, start.value + size))
+const { currentPage, pageSize, pageCount, offset: start, setPage, setPageSize } = usePagination(computed(() => props.result.rows.length), { allowAll: true, maxPageSize: 1000 })
+setPageSize(state.value.pageSize ?? 100)
+setPage(state.value.page + 1)
+const rows = computed(() => pageSize.value === 'all'
+  ? props.result.rows
+  : props.result.rows.slice(start.value, start.value + pageSize.value))
 const fields = computed(() => props.result.columns.map((c, i) => ({ ...c, i })))
 const order = computed(() =>
   [
@@ -58,10 +63,11 @@ function record() {
 function restore() {
   scroll.value?.scrollTo(state.value.left, state.value.scroll)
 }
-function move(delta: number) {
-  state.value.page += delta
+watch([currentPage, pageSize], ([page, size]) => {
+  state.value.page = page - 1
+  state.value.pageSize = size
   scroll.value?.scrollTo(0, 0)
-}
+}, { flush: 'sync' })
 function close() {
   state.value.selected = undefined
   copyError.value = false
@@ -74,24 +80,13 @@ watch(() => props.wide, restore, { flush: 'post' })
 
 <template>
   <section class="column fill results">
-    <div class="line pager">
+    <PaginationControls class="pager" :current-page="currentPage" :page-size="pageSize" :page-count="pageCount" allow-all :max-page-size="1000" @page-change="setPage" @page-size-change="setPageSize">
       <Button v-if="!wide" variant="ghost" :aria-label="$t('common.buttons.edit')" @click="emit('edit')">
         <ChevronLeft />SQL
       </Button>
       <small class="grow" role="status">{{ m.rows }} · {{ result.rows.length ? `${start + 1}–${start + rows.length} / ` : ''
       }}{{ result.rows.length }}{{ result.truncated ? '+' : '' }}</small>
-      <Button variant="ghost" :aria-label="m.prev" :disabled="!state.page" @click="move(-1)">
-        <ChevronLeft />
-      </Button>
-      <Button
-        variant="ghost"
-        :aria-label="m.next"
-        :disabled="start + size >= result.rows.length"
-        @click="move(1)"
-      >
-        <ChevronRight />
-      </Button>
-    </div>
+    </PaginationControls>
     <code v-if="state.executed && state.executed !== state.resultSql" class="executed inset">{{ state.executed }}</code>
     <small v-if="result.truncated" class="inset">{{ m.limited }}</small>
     <div ref="scroll" class="scroll grid-scroll" @scroll="record">

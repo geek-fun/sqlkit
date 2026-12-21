@@ -65,7 +65,9 @@
   color: hsl(var(--muted-foreground));
   display: block;
 }
-.mobile-shell .pinned { color: hsl(var(--primary-text)); }
+.mobile-shell .pinned {
+  color: hsl(var(--primary-text));
+}
 .mobile-shell .positive {
   color: hsl(var(--success));
 }
@@ -198,48 +200,137 @@
 .mobile-shell .danger {
   color: hsl(var(--destructive-text));
 }
-.mobile-shell nav {
-  display: flex;
-  flex-shrink: 0;
-  gap: 4px;
-  padding: 4px;
-  border-top: var(--line);
-  background: hsl(var(--chrome));
-  max-height: 35%;
-  overflow: auto;
+.mobile-shell .app-rail {
+  --app-nav-rail-width: 52px;
+  border-right: var(--line);
 }
-.mobile-shell nav button {
+.mobile-shell .app-rail nav,
+.mobile-shell .rail-settings {
+  padding: 4px 2px;
+}
+.mobile-shell .app-rail button {
+  width: var(--touch);
+  padding: 0;
+}
+.mobile-shell:not(.rail) .app-rail {
+  flex-direction: row;
+  height: 56px;
+  align-items: center;
+  width: 100%;
+  border-right: none;
+  border-top: var(--line);
+}
+.mobile-shell:not(.rail) .app-rail nav {
   display: flex;
+  padding: 0;
+}
+.mobile-shell:not(.rail) .app-rail button {
+  margin: 0;
   flex: 1;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: hsl(var(--muted-foreground));
-  padding: 6px 0;
-  gap: 4px;
-  font-size: var(--font-size-body);
-  font-weight: 500;
+  gap: 3px;
 }
-.mobile-shell nav button[aria-current='page'] {
-  color: hsl(var(--primary-text));
-  background: hsl(var(--primary) / 0.12);
-  font-weight: 600;
+.mobile-shell .rail-caption {
+  font-size: 11px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.mobile-shell.rail nav {
+.mobile-shell .connection-list.grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+.mobile-shell .connection-list .identity {
+  display: flex;
   flex-direction: column;
-  border: 0;
-  border-right: var(--line);
-  width: 104px;
-  padding: 12px 6px;
-  gap: 8px;
-  max-height: none;
+  gap: 10px;
 }
-.mobile-shell.rail nav button {
+.mobile-shell .connection-list.list .identity {
+  flex-direction: row;
+  align-items: center;
+  padding-right: 42px;
+}
+.mobile-shell .connection-list h3 {
+  padding: 0;
+}
+.mobile-shell input.pl-9 {
+  padding-inline-start: 36px;
+}
+.mobile-shell .mobile-settings button[role='switch'] {
+  align-items: center;
+  border-radius: 9999px;
+  height: 24px;
+  min-height: 24px;
+  min-width: 44px;
+}
+.mobile-shell .mobile-settings button[role='switch']::before {
+  content: '';
+  position: absolute;
+  inset: -12px -2px;
+}
+.mobile-shell .mobile-settings [role='radiogroup'] label {
+  display: flex;
+  min-height: var(--touch);
+}
+.mobile-shell .mobile-settings [role='radio'] {
+  min-height: 16px;
+  min-width: 16px;
+  height: 16px;
+}
+.mobile-shell .mobile-settings [role='radio'] svg {
+  height: 10px;
+  width: 10px;
+}
+.mobile-shell .mobile-settings [role='tab'] {
+  white-space: nowrap;
+}
+.mobile-shell .mobile-settings input[type='number'] {
+  width: 6rem;
+}
+.mobile-shell .mobile-history .history-filters {
+  flex-wrap: wrap;
+}
+.mobile-shell .mobile-history .history-filters input {
+  flex-basis: 150px;
+}
+.mobile-shell .mobile-history .history-filters [role='combobox'] {
+  flex-basis: 122px;
+}
+.mobile-shell .mobile-history table {
+  min-width: 780px;
+  overflow-wrap: normal;
+}
+.mobile-shell .mobile-history td:last-child,
+.mobile-shell .mobile-history th:last-child {
+  position: sticky;
+  right: 0;
+  background: hsl(var(--background));
+}
+.mobile-shell .app-pagination input {
+  width: 56px;
+  padding: 4px;
+}
+.mobile-shell .app-pagination {
+  gap: 0;
+  max-width: 100%;
+}
+.mobile-shell .app-pagination button {
+  padding-inline: 6px;
+  font-size: var(--font-size-body);
+}
+.mobile-shell .app-pagination > div {
   flex: none;
-  min-height: 64px;
 }
-.mobile-shell.rail nav button:last-child {
-  margin-top: auto;
+@media (max-width: 479px) {
+  .mobile-shell .rail-caption {
+    display: none;
+  }
+  .mobile-shell .mobile-settings [role='tabpanel'] > div > div {
+    padding: 12px;
+  }
+  .mobile-shell .mobile-history .fill > div > div {
+    padding: 8px;
+  }
 }
 .mobile-shell .welcome {
   display: flex;
@@ -272,7 +363,6 @@
   border-bottom: var(--line);
   padding-bottom: 8px;
 }
-.mobile-shell .profile button:first-child,
 .mobile-shell .option {
   width: 100%;
   text-align: start;
@@ -292,7 +382,9 @@
   bottom: auto;
   transform: translateY(-100%);
   margin: 0 auto;
-  inset-block-start: calc(var(--visible-top) + var(--visible-height) - var(--bottom));
+  inset-block-start: calc(
+    var(--visible-top) + var(--visible-height) - var(--bottom)
+  );
   width: min(100% - var(--right) - var(--left), 34rem);
   max-width: none;
   color: inherit;
@@ -320,12 +412,18 @@
   border: none;
 }
 .mobile-shell.rail dialog {
-  inset-block-start: calc(var(--visible-top) + (var(--visible-height) + var(--top) - var(--bottom)) / 2);
+  inset-block-start: calc(
+    var(--visible-top) + (var(--visible-height) + var(--top) - var(--bottom)) /
+      2
+  );
   transform: translateY(-50%);
   border: var(--line);
   border-radius: var(--radius);
   max-width: 34rem;
-  max-height: min(46rem, var(--visible-height) - var(--top) - var(--bottom) - 32px);
+  max-height: min(
+    46rem,
+    var(--visible-height) - var(--top) - var(--bottom) - 32px
+  );
 }
 .mobile-shell .actions {
   border-top: var(--line);
@@ -344,9 +442,6 @@
   .mobile-shell :is(.result, .profile > button, .option, summary):hover {
     background: hsl(var(--accent));
   }
-}
-.mobile-shell.short nav button {
-  flex-direction: row;
 }
 .mobile-shell.short .topline {
   min-height: 48px;
@@ -376,18 +471,6 @@
 }
 
 /* A landscape keyboard can leave barely two touch targets of height. */
-.mobile-shell.compact {
-  flex-direction: row;
-}
-.mobile-shell.compact nav {
-  flex-direction: column;
-  max-height: none;
-  border-right: var(--line);
-  border-top: 0;
-}
-.mobile-shell.compact nav button span {
-  display: none;
-}
 .mobile-shell.compact dialog.connection-sheet {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(192px, 40%, 328px);
@@ -410,12 +493,6 @@
   border-left: var(--line);
   padding: 4px 8px;
   max-height: none;
-}
-.mobile-shell.collapsed nav {
-  width: 64px;
-}
-.mobile-shell.collapsed nav button span {
-  display: none;
 }
 .mobile-shell .port {
   width: 6rem;
@@ -561,9 +638,6 @@
 .mobile-shell h3 {
   padding-block: 12px;
 }
-.mobile-shell.short:has(.workspace) nav {
-  display: none;
-}
 .mobile-shell.compact .editor {
   display: grid;
   grid-template-columns: 1fr 36%;
@@ -590,8 +664,14 @@
 }
 
 @media (max-width: 359px), (max-height: 420px) {
-  .mobile-shell .address {flex-direction:column; align-items:stretch; gap:16px}
-  .mobile-shell .address .port {width:100%}
+  .mobile-shell .address {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+  .mobile-shell .address .port {
+    width: 100%;
+  }
 }
 .dark .mobile-shell dialog::backdrop {
   background: hsl(var(--background) / 0.75);
@@ -651,54 +731,41 @@
   display: flex;
   align-items: center;
   flex: none;
-  background: hsl(var(--chrome));
+  background: hsl(var(--muted));
   border-bottom: var(--line);
+  height: 52px;
+  --workspace-tab-inset: 0px;
 }
-.mobile-shell .connection-tabs .vendor {
-  width: 20px;
-  height: 20px;
+.mobile-shell .connection-tabs .workspace-tab {
+  width: auto;
+  max-width: clamp(222px, 24vw, 260px);
+  height: 48px;
+  margin: 0;
+  padding: 0;
 }
-.mobile-shell .connection-tabs .tab-label span {
-  max-width: clamp(108px, 19vw, 204px);
+.mobile-shell .workspace-tab small {
+  display: block;
+  white-space: nowrap;
+  font-size: var(--font-size-body);
 }
-.mobile-shell .connection-tabs .tab-label small {
-  max-width: 100%;
-}
-.mobile-shell .query-tabs .tab-item.current {
-  box-shadow: inset 0 -2px hsl(var(--primary));
-}
-.mobile-shell .query-tabs,
-.mobile-shell .tab-track,
-.mobile-shell .tab-item,
-.mobile-shell .tab-label,
-.mobile-shell .tab-close {
-  display: flex;
-  align-items: center;
+.mobile-shell .connection-tabs > button {
+  padding: 0;
 }
 .mobile-shell .query-tabs {
   flex: 1;
-  background: hsl(var(--chrome));
+  min-height: var(--touch);
   border-bottom: var(--line);
 }
-.mobile-shell .tab-track {
-  flex: 1;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.mobile-shell .tab-item {
-  flex: none;
+.mobile-shell .query-tabs .tab-item {
+  padding: 0;
   border-right: var(--line);
 }
-.mobile-shell .tab-item.current {
-  color: hsl(var(--primary-text));
-  background: hsl(var(--background));
-  box-shadow: inset 0 2px hsl(var(--primary));
-}
 .mobile-shell .tab-label {
+  display: flex;
+  align-items: center;
+  padding-left: 10px;
+  white-space: nowrap;
   text-align: start;
-  padding: 0 0 0 12px;
-  font-weight: 600;
 }
 .mobile-shell .tab-label small {
   font-weight: 400;
@@ -734,7 +801,6 @@
 }
 .mobile-shell .cm-editor {
   width: 100%;
-  font-size: 16px;
   line-height: 1.55;
 }
 .mobile-shell .cm-editor.cm-focused,
@@ -824,13 +890,125 @@
   .mobile-shell .tab-label {
     padding-inline-start: 6px;
   }
-  .mobile-shell .tab-label svg {
+  .mobile-shell .tab-label > span:first-child {
     display: none;
   }
-  .mobile-shell nav button span {
-    max-width: 100%;
+}
+
+.mobile-shell.short .workspace.split:has(.sql-source:focus-within) .results {
+  display: none;
+}
+.mobile-shell.short
+  .workspace.split:has(.sql-source:focus-within)
+  .editor.paired {
+  flex: 1;
+  min-height: 0;
+}
+.mobile-shell .app-rail nav {
+  min-height: 0;
+}
+.mobile-shell.short .app-rail nav > button {
+  margin-block: 0;
+}
+.mobile-shell .workspace-tab--active {
+  box-shadow: inset 0 2px hsl(var(--primary));
+}
+.mobile-shell .query-tabs .tab-label:focus:not(:focus-visible) {
+  outline: none;
+}
+.mobile-shell .app-rail nav,
+.mobile-shell .workspace-strip,
+.mobile-shell .query-tabs [role='tablist'] {
+  scrollbar-width: none;
+}
+
+.mobile-shell .saved-actions {
+  flex-wrap: nowrap;
+}
+.mobile-shell .saved-actions > div {
+  flex: 1;
+}
+.mobile-shell .mobile-history .history-filters {
+  flex-shrink: 0;
+}
+.mobile-shell .mobile-history .history-filters button {
+  white-space: nowrap;
+}
+.mobile-shell .mobile-history .history-filters + div {
+  min-height: 9rem;
+}
+.mobile-shell .pager {
+  container-type: inline-size;
+}
+@container (max-width: 435px) {
+  .mobile-shell .app-pagination .page-edge {
+    display: none;
+  }
+  .mobile-shell .app-pagination {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .mobile-shell .app-pagination > button:first-child {
+    min-width: 0;
+    max-width: 40%;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+}
+@media (max-width: 880px) {
+  .mobile-shell .mobile-history :is(table, tbody) {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .mobile-shell .mobile-history thead {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  .mobile-shell .mobile-history .history-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 104px;
+    grid-template-areas: 'sql sql sql' 'connection database status' 'time time duration' 'pin actions actions';
+    align-items: center;
+    column-gap: 8px;
+    padding: 8px;
+  }
+  .mobile-shell .mobile-history .history-entry td {
+    padding: 2px;
+    max-width: none;
+    white-space: nowrap;
+    position: static;
+    background: transparent;
+  }
+  .mobile-shell .mobile-history .history-pin {
+    grid-area: pin;
+  }
+  .mobile-shell .mobile-history .history-sql {
+    grid-area: sql;
+  }
+  .mobile-shell .mobile-history .history-connection {
+    grid-area: connection;
+  }
+  .mobile-shell .mobile-history .history-database {
+    grid-area: database;
+  }
+  .mobile-shell .mobile-history .history-status {
+    grid-area: status;
+    text-align: right;
+  }
+  .mobile-shell .mobile-history .history-time {
+    grid-area: time;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+  .mobile-shell .mobile-history .history-duration {
+    grid-area: duration;
+    text-align: right;
+  }
+  .mobile-shell .mobile-history .history-actions {
+    grid-area: actions;
   }
 }

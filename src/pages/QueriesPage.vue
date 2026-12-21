@@ -9,6 +9,7 @@ import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted,
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { isSshTunnelStrippedError, shouldStripSshTunnel } from '@/common'
+import { formatEditorSql } from '@/common/formatSql'
 import { DataTableView, QueryResultPanel, QueryTabs } from '@/components/database-browser'
 import ListingTab from '@/components/database-browser/ListingTab.vue'
 import ErDiagramView from '@/components/er-diagram/ErDiagramView.vue'
@@ -80,7 +81,7 @@ const schemaTreeRef = ref<InstanceType<typeof SchemaTree>>()
 const savedQueriesRef = ref<InstanceType<typeof SavedQueriesPanel>>()
 const savedQueriesCollapsed = ref(true)
 
-const { formatSql, resolveDialect } = useSqlFormatter()
+const { resolveDialect } = useSqlFormatter()
 
 // ── Destructive action dialog state ──
 const destructiveDialogOpen = ref(false)
@@ -516,12 +517,7 @@ function handleFormatSql(sql?: string): string {
     return content
 
   const dialect = getActiveDialect() || 'sql'
-  const { indentWidth, lineWidth } = appStore.editorConfig
-
-  const result = formatSql(content, dialect, {
-    tabWidth: indentWidth,
-    expressionWidth: lineWidth,
-  })
+  const result = formatEditorSql(content, dialect, appStore.editorConfig)
 
   if (result.error) {
     toast.error(t('pages.queries.notifications.formatFailed'), {

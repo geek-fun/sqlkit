@@ -344,7 +344,7 @@ test('connection workspaces keep open order, the active child, browser and runni
   await authenticate()
   await expect(page.locator('aside input')).toHaveValue('')
   await page.getByRole('button', { name: 'Objects' }).tap()
-  await expect(page.locator('aside')).toHaveCount(0)
+  await expect(page.locator('aside.catalog')).toHaveCount(0)
   await expect(page.locator('.cm-placeholder')).toBeVisible()
   await bar.getByRole('button', { name: 'Close Billing' }).tap()
   await expect(page.getByRole('dialog')).toContainText('Wait for the queries')
@@ -372,10 +372,10 @@ test('connection workspaces keep open order, the active child, browser and runni
   await expect(connection('Billing')).toHaveCount(0)
   await page.getByRole('button', { name: 'Close SQL 1' }).tap()
   await expect(page.getByText('No query tab open')).toBeVisible()
-  await expect(page.locator('aside')).toBeVisible()
+  await expect(page.locator('aside.catalog')).toBeVisible()
   await expect(page.locator('.database')).toHaveText('inventory')
   await connection('Archive').tap()
-  await expect(page.locator('aside')).toHaveCount(0)
+  await expect(page.locator('aside.catalog')).toHaveCount(0)
   await connection('Inventory').tap()
   await page.getByRole('button', { name: /New query/ }).tap()
   await expect(page.locator('.cm-placeholder')).toBeVisible()
@@ -386,4 +386,117 @@ test('connection workspaces keep open order, the active child, browser and runni
   await expect(connection('Billing')).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('.cm-content')).toHaveText('SELECT 2')
   expect(probes).toEqual(['billing', 'archive', 'inventory'])
+})
+
+test('phone and tablet share destinations, preferences and the active SQL workspace', async ({ page, tauri }) => {
+  tauri.handle('mobile_read', () => ({ columns: [], rows: [] }))
+  await connect(page)
+  await page.locator('.cm-content').fill('SELECT 81')
+  const rail = page.locator('.app-rail')
+  await expect(rail).toHaveCSS('flex-direction', 'row')
+  await expect(rail.getByRole('button', { name: 'Queries' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('[data-tauri-drag-region]')).toHaveCount(0)
+  await rail.getByRole('button', { name: 'Settings' }).tap()
+  await page.getByRole('tab', { name: 'Editor' }).tap()
+  await page.getByRole('spinbutton', { name: 'Font Size' }).fill('18')
+  await page.getByRole('switch', { name: 'Show Line Numbers' }).tap()
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await expect(rail).toHaveCSS('flex-direction', 'column')
+  await expect(rail.getByRole('button', { name: 'GitHub' })).toBeVisible()
+  await rail.getByRole('button', { name: 'Account & Plan' }).tap()
+  await expect(page.getByRole('tabpanel')).toContainText('local sessions')
+  await rail.getByRole('button', { name: 'Data Studio' }).tap()
+  await expect(page.locator('main')).toContainText('read-only SQL')
+  await rail.getByRole('button', { name: 'Queries' }).tap()
+  await expect(page.locator('.cm-content')).toHaveText('SELECT 81')
+  await expect(page.locator('.cm-editor')).toHaveCSS('font-size', '18px')
+  await expect(page.locator('.cm-lineNumbers')).toHaveCount(0)
+  await page.setViewportSize({ width: 1180, height: 375 })
+  await expect(rail).toHaveCSS('flex-direction', 'column')
+  await expect(page.locator('aside.catalog')).toBeVisible()
+  await rail.getByRole('button', { name: 'Connections' }).tap()
+  await page.getByRole('button', { name: 'List view' }).tap()
+  await page.getByRole('searchbox').fill('unrelated')
+  await expect(page.locator('.profile')).toHaveCount(0)
+  await page.getByRole('searchbox').fill('orders')
+  await expect(page.locator('.connection-list.list .profile')).toHaveCount(1)
+  await page.locator('.profile button').last().tap()
+  await page.getByRole('button', { name: 'Duplicate' }).tap()
+  await expect(page.getByLabel('Username')).toHaveValue('')
+  await expect(page.locator('#secret')).toHaveValue('')
+  await page.reload()
+  await expect(page.locator('.profile')).toHaveCount(1)
+  await rail.getByRole('button', { name: 'Settings' }).tap()
+  await page.getByRole('tab', { name: 'Editor' }).tap()
+  await expect(page.getByRole('spinbutton', { name: 'Font Size' })).toHaveValue('18')
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('SELECT 81')
+})
+
+test('tree expansion and history use the original database without replaying a query', async ({ page, tauri }) => {
+  await page.setViewportSize({ width: 1180, height: 820 })
+  const executed: string[] = []
+  tauri.handle('mobile_read', ({ action }) => {
+    const { kind, sql } = action as { kind: string, sql: string }
+    if (kind === 'query') {
+      executed.push(sql)
+      if (sql.includes('bad'))
+        throw new Error('failed')
+    }
+    const rows: Record<string, string[][]> = {
+      schemas: [
+        ['public'],
+      ],
+      tables: [
+        ['customers'],
+      ],
+      columns: [
+        ['name', 'text'],
+      ],
+      query: Array.from({ length: 101 }, (_, i) => [
+        String(i + 1),
+      ]),
+    }
+    return {
+      columns: [
+        { name: 'id', kind: 'int' },
+      ],
+      rows: rows[kind] ?? [],
+    }
+  })
+  await connect(page)
+  const catalog = page.locator('aside.catalog')
+  await catalog.getByRole('button', { name: 'public' }).tap()
+  await catalog.getByRole('button', { name: 'customers', exact: true }).tap()
+  await expect(catalog.getByRole('button', { name: /name.*text/ })).toBeVisible()
+  await page.locator('.cm-content').fill('SELECT 90')
+  await page.getByRole('button', { name: 'Run', exact: true }).tap()
+  await page.getByRole('button', { name: /Rows per page/ }).tap()
+  await page.getByRole('menuitem', { name: /^50\b/ }).tap()
+  await page.getByRole('button', { name: /Next page/i }).tap()
+  await expect(page.locator('.results td').first()).toHaveText('51')
+  await page.getByRole('button', { name: 'New query' }).tap()
+  await page.locator('.cm-content').fill('SELECT bad')
+  await page.getByRole('button', { name: 'Run', exact: true }).tap()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.locator('.app-rail [aria-label="History"]').tap()
+  const history = page.locator('.mobile-history')
+  await expect(history.locator('tbody tr')).toHaveCount(2)
+  await history.getByRole('combobox').tap()
+  await page.getByRole('option', { name: 'Error', exact: true }).tap()
+  await expect(history.locator('tbody tr')).toHaveCount(1)
+  await expect(history.locator('tbody')).toContainText('SELECT bad')
+  await history.getByRole('combobox').tap()
+  await page.getByRole('option', { name: 'All', exact: true }).tap()
+  await history.getByRole('textbox').fill('90')
+  await history.getByRole('button', { name: 'Re-run in Editor' }).tap()
+  await expect(page.getByRole('tab', { name: 'SQL 1 · orders' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.results td').first()).toHaveText('51')
+  await expect(catalog.getByRole('button', { name: /name.*text/ })).toBeVisible()
+  expect(executed).toEqual(['SELECT 90', 'SELECT bad'])
+  await page.locator('.app-rail [aria-label="Connections"]').tap()
+  await page.locator('.profile button').last().tap()
+  await page.getByRole('button', { name: 'Disconnect' }).tap()
+  await page.getByRole('button', { name: 'Confirm' }).tap()
+  await page.locator('.app-rail [aria-label="History"]').tap()
+  await expect(history.locator('tbody')).not.toContainText('SELECT')
 })

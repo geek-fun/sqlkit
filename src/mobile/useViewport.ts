@@ -8,9 +8,9 @@ export const useViewport = (os: string, canBack: Ref<boolean>, back: () => void)
   const y = ref(0)
   const viewport = window.visualViewport
   const hidden = ref(document.hidden)
-  const split = computed(() => width.value >= 840 && height.value >= 480)
-  const rail = computed(() => width.value >= 600 && height.value >= 480)
+  const rail = computed(() => width.value >= 600)
   const compact = computed(() => width.value >= 480 && height.value < 260)
+  const split = computed(() => width.value >= 768 && !compact.value)
   const frame = computed(() => ({
     'height': `${height.value}px`,
     'top': `${y.value}px`,

@@ -164,6 +164,11 @@ The following hierarchy constrains new UI; it does not require rewriting all exi
 
 ### Mobile SQL workspace
 
+- Share page routes, the feature rail, connection and query tab strips, saved connection controls, object groups, history, pagination and preferences with desktop. Keep the same destinations, icons, ordering, active state and terminology. Adapt the presentation when space or touch input requires it.
+- Use the side rail from 600 CSS pixels of width. Below that, place the same destinations in a bottom bar and keep the repository link in About. Use the available width for side-by-side browsing from 768 pixels. Keep the rail stable when the keyboard opens. Give the focused editor the space normally used by results when the keyboard significantly reduces height.
+- Omit native window actions and drag regions on mobile. Keep database transport, file access and session storage behind platform boundaries. Explain unavailable services before initiating any action that needs them. Do not send desktop commands to a mobile host.
+- Use the shared history filters, favorites, actions and clear confirmations. Retain the original connection and database when reopening an entry. A history action loads SQL into the editor without executing it. Keep session data in memory and remove it on disconnect.
+
 - Use the desktop hierarchy. Keep open connections in a stable top row with their environment visible. Selecting a connection restores its query tabs, active editor or results, and object browser. Closing the active workspace returns to the most recently used one. Keep disconnect separate. Block closing a running workspace and offer to keep unsaved queries in session favorites before closing.
 - The database selector controls browsing and the default for new tabs. Existing tabs always execute against their own database. Closing the last query leaves the connection open.
 - Keep the connection, environment and execution database visible. Each connection has a scrollable strip of numbered query tabs. Show the database on each tab. Provide a tab picker with SQL previews, including when a landscape keyboard leaves room only for the picker.

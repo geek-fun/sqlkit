@@ -2,5 +2,12 @@
   "identifier": "mobile",
   "platforms": ["iOS", "android"],
   "windows": ["main"],
-  "permissions": ["core:app:allow-register-listener", "core:app:allow-remove-listener"]
+  "permissions": [
+    "core:app:allow-register-listener",
+    "core:app:allow-remove-listener",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://github.com/geek-fun/sqlkit" }]
+    }
+  ]
 }

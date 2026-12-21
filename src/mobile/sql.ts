@@ -144,7 +144,7 @@ export function createOperation() {
     error.value = show ? 'cancelled' : undefined
     void invoke('mobile_cancel', { id }).catch(() => {})
   }
-  async function run(connection: Connection, action: Action, accept: (result: ResultSet) => void) {
+  async function run(connection: Connection, action: Action, accept: (result: ResultSet) => void, reject?: () => void) {
     if (current)
       return
     const id = requestId()
@@ -157,6 +157,7 @@ export function createOperation() {
         if (current === id) {
           cancel(false)
           error.value = 'timeout'
+          reject?.()
         }
       },
       (timeout + 3) * 1000,
@@ -180,8 +181,10 @@ export function createOperation() {
         accept(result)
     }
     catch (e) {
-      if (current === id)
+      if (current === id) {
         error.value = errors.find(key => key === e) ?? 'failed'
+        reject?.()
+      }
     }
     finally {
       if (current === id) {

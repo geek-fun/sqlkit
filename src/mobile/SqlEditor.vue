@@ -3,16 +3,17 @@ import type { QueryTab } from './session'
 import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, closeCompletion, completionKeymap, startCompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory, redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { MySQL, PostgreSQL, sql } from '@codemirror/lang-sql'
-import { bracketMatching, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { bracketMatching, HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { findNext, findPrevious, highlightSelectionMatches, search, SearchQuery, setSearchQuery } from '@codemirror/search'
 import { Compartment, EditorState, Prec } from '@codemirror/state'
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { ChevronDown, ChevronUp, X } from 'lucide-vue-next'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { formatSql } from '@/common/formatSql'
+import { formatEditorSql } from '@/common/formatSql'
 import { Button } from '@/components/ui/button'
 import { lang } from '@/lang'
+import { useAppStore } from '@/store/appStore'
 import { labels as m } from './messages'
 
 // Keep selection and undo history without keeping a WebView DOM tree for every tab.
@@ -20,6 +21,7 @@ const snapshots = new WeakMap<QueryTab, { state: EditorState, top: number }>()
 const bindings = new Compartment()
 const language = new Compartment()
 const access = new Compartment()
+const preferences = new Compartment()
 const syntax = HighlightStyle.define([
   {
     tag: [
@@ -56,6 +58,23 @@ const props = defineProps<{
   busy: boolean
 }>()
 const emit = defineEmits<{ run: [], change: [sql: string], select: [sql: string] }>()
+const app = useAppStore()
+function editorOptions() {
+  const { fontSize, tabSize, wordWrap, showLineNumbers } = app.editorConfig
+  return [
+    EditorState.tabSize.of(tabSize),
+    indentUnit.of(' '.repeat(tabSize)),
+    EditorView.theme({
+      '&': { fontSize: `${fontSize}px` },
+    }),
+    wordWrap
+      ? EditorView.lineWrapping
+      : [],
+    showLineNumbers
+      ? lineNumbers()
+      : [],
+  ]
+}
 const host = ref<HTMLElement>()
 const findInput = ref<HTMLInputElement>()
 const finding = ref(false)
@@ -101,9 +120,9 @@ function insert(text: string, token = false) {
 }
 function format() {
   const { from, to, empty } = view.state.selection.main
-  const result = formatSql(empty
+  const result = formatEditorSql(empty
     ? view.state.doc.toString()
-    : view.state.sliceDoc(from, to), props.engine)
+    : view.state.sliceDoc(from, to), props.engine, app.editorConfig)
   if (result.error) {
     message.value = lang.global.t('pages.queries.notifications.formatFailed')
     return
@@ -205,16 +224,14 @@ onMounted(() => {
           bindings.of([]),
           language.of([]),
           access.of([]),
-          EditorState.tabSize.of(2),
+          preferences.of([]),
           history(),
-          lineNumbers(),
           bracketMatching(),
           closeBrackets(),
           highlightActiveLine(),
           highlightActiveLineGutter(),
           highlightSelectionMatches(),
           syntaxHighlighting(syntax),
-          EditorView.lineWrapping,
           search(),
           EditorView.contentAttributes.of({
             'aria-label': 'SQL',
@@ -235,6 +252,7 @@ onMounted(() => {
       })
   const state = initial.update({
     effects: [
+      preferences.reconfigure(editorOptions()),
       bindings.reconfigure(listeners),
       language.reconfigure(dialect()),
       access.reconfigure(EditorState.readOnly.of(props.busy)),

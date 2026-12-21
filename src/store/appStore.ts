@@ -1,6 +1,6 @@
 import type { LanguageType } from '@/lang'
 import { defineStore } from 'pinia'
-import { DEFAULT_ARCHIVE_RETENTION_DAYS } from '@/common'
+import { DEFAULT_ARCHIVE_RETENTION_DAYS } from '@/common/sessionTime'
 import { storeApi } from '@/datasources/storeApi'
 import { lang, readLanguagePreference, resolveLocale } from '@/lang'
 

@@ -1,49 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router'
-
-const routes = [
-  {
-    path: '/',
-    redirect: '/connections',
-  },
-  {
-    path: '/connections',
-    name: 'connections',
-    meta: { titleKey: 'pages.connections.title' },
-    component: () => import('@/pages/ConnectionsPage.vue'),
-  },
-  {
-    path: '/transfer',
-    name: 'transfer',
-    meta: { titleKey: 'transfer.title' },
-    component: () => import('@/pages/TransferPage.vue'),
-  },
-  {
-    path: '/data-studio',
-    name: 'data-studio',
-    meta: { titleKey: 'dataStudio.title' },
-    component: () => import('@/pages/DataStudioPage.vue'),
-  },
-  {
-    path: '/queries',
-    name: 'queries',
-    meta: { titleKey: 'pages.queries.title' },
-    component: () => import('@/pages/QueriesPage.vue'),
-  },
-  {
-    path: '/history',
-    name: 'history',
-    meta: { titleKey: 'pages.history.title' },
-    component: () => import('@/pages/HistoryPage.vue'),
-  },
-  {
-    path: '/settings',
-    name: 'settings',
-    meta: { titleKey: 'pages.settings.title' },
-    component: () => import('@/pages/SettingsPage.vue'),
-  },
-]
+import { appRoutes } from './routes'
 
 export const router = createRouter({
   history: createWebHistory(),
-  routes,
+  routes: appRoutes({
+    'connections': () => import('@/pages/ConnectionsPage.vue'),
+    'transfer': () => import('@/pages/TransferPage.vue'),
+    'data-studio': () => import('@/pages/DataStudioPage.vue'),
+    'queries': () => import('@/pages/QueriesPage.vue'),
+    'history': () => import('@/pages/HistoryPage.vue'),
+    'settings': () => import('@/pages/SettingsPage.vue'),
+  }),
 })

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import type { QueryTab, Session } from './session'
-import { AlertCircle, FileCode2, LoaderCircle, PanelsTopLeft, Plus, X } from 'lucide-vue-next'
-import { computed, nextTick, ref, watch } from 'vue'
+import { PanelsTopLeft, Plus, X } from 'lucide-vue-next'
+import { computed, nextTick, ref } from 'vue'
+import QueryTabStrip from '@/components/database-browser/QueryTabs.vue'
 import { Button } from '@/components/ui/button'
 import { labels as m } from './messages'
 import { activeTab, addTab, closeTab, databaseState, selectTab } from './session'
 import Sheet from './Sheet.vue'
 
 const props = defineProps<{ session: Session, compact: boolean }>()
-const strip = ref<HTMLElement>()
+const strip = ref<InstanceType<typeof QueryTabStrip>>()
 const picker = ref(false)
 const closing = ref<QueryTab>()
 const current = computed(() => activeTab(props.session))
@@ -16,28 +17,30 @@ const tabs = computed(() => props.session.tabs)
 function label(tab: QueryTab) {
   return `SQL ${tab.id} · ${tab.database}`
 }
-function reveal(focus = false) {
-  void nextTick(() => {
-    const selected = strip.value?.querySelector<HTMLButtonElement>('[aria-selected=true]')
-    selected?.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    if (focus)
-      selected?.focus({ preventScroll: true })
-  })
-}
+const descriptors = computed(() => tabs.value.map(tab => ({
+  id: String(tab.id),
+  name: `SQL ${tab.id}`,
+  database: tab.database,
+  isExecuting: tab.operation.busy.value,
+  hasUnsavedChanges: Boolean(tab.sql.trim()) && !databaseState(props.session, tab.database).favorites.includes(tab.sql),
+  error: tab.operation.error.value && m.value[tab.operation.error.value],
+})))
+const byId = (id: string) => tabs.value.find(tab => String(tab.id) === id)!
+const focus = () => nextTick(() => strip.value?.$el.querySelector('[aria-selected=true]')?.focus({ preventScroll: true }))
 function choose(tab: QueryTab) {
   picker.value = false
   selectTab(props.session, tab)
-  reveal(true)
+  void focus()
 }
 function create() {
   picker.value = false
   addTab(props.session)
-  reveal(true)
+  void focus()
 }
 function remove(tab: QueryTab) {
   closing.value = undefined
   closeTab(props.session, tab)
-  reveal(true)
+  void focus()
 }
 function requestClose(tab: QueryTab) {
   if (tab.operation.busy.value || (tab.sql.trim() && !databaseState(props.session, tab.database).favorites.includes(tab.sql)))
@@ -56,10 +59,6 @@ function cycle(delta: number) {
   const index = tabs.value.indexOf(current.value)
   choose(tabs.value[(index + delta + tabs.value.length) % tabs.value.length])
 }
-watch([
-  current,
-  () => props.compact,
-], () => reveal(), { immediate: true })
 defineExpose({
   dismiss,
   cycle,
@@ -69,33 +68,14 @@ defineExpose({
 </script>
 
 <template>
-  <div v-if="!compact" class="query-tabs">
-    <div ref="strip" class="tab-track" role="tablist" :aria-label="m.tabs">
-      <div v-for="tab in tabs" :key="tab.id" class="tab-item" :class="{ current: tab === current }" role="presentation">
-        <button
-          role="tab" class="ui-pressable tab-label" :aria-label="label(tab)"
-          :aria-selected="tab === current" :tabindex="tab === current ? 0 : -1"
-          @click="choose(tab)" @keydown.right.prevent="cycle(1)" @keydown.left.prevent="cycle(-1)"
-          @keydown.home.prevent="choose(tabs[0])" @keydown.end.prevent="choose(tabs[tabs.length - 1])"
-          @keydown.delete.prevent="requestClose(tab)"
-        >
-          <LoaderCircle v-if="tab.operation.busy.value" :aria-label="m.pending" class="animate-spin" />
-          <AlertCircle v-else-if="tab.operation.error.value" class="danger" :aria-label="m[tab.operation.error.value]" />
-          <FileCode2 v-else />
-          <span>SQL {{ tab.id }}<small>{{ tab.database }}</small></span>
-        </button>
-        <button type="button" class="ui-pressable tab-close" :aria-label="`${$t('common.buttons.close')} ${label(tab)}`" @click="requestClose(tab)">
-          <X />
-        </button>
-      </div>
-    </div>
-    <Button variant="ghost" :aria-label="$t('components.queryTabs.new')" @click="create">
-      <Plus />
-    </Button>
+  <QueryTabStrip
+    v-if="!compact" ref="strip" :touch-label="m.tabs" :tabs="descriptors" :active-tab-id="String(current.id)"
+    @new="create" @select="choose(byId($event))" @close="requestClose(byId($event))"
+  >
     <Button variant="ghost" :aria-label="m.tabs" @click="picker = true">
       <PanelsTopLeft />
     </Button>
-  </div>
+  </QueryTabStrip>
   <Button v-else variant="ghost" class="compact-tabs" :aria-label="m.tabs" @click="picker = true">
     <PanelsTopLeft /><span>{{ label(current) }}</span>
   </Button>

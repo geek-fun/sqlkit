@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { Loader2, LogOut, RefreshCw, Settings, UserRound } from 'lucide-vue-next'
+import { Loader2, LogOut, RefreshCw, Settings } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { createAvatarFailureGuard, refreshAvatar } from '@/common'
@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useAccountStore } from '@/store/accountStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { GEEKFUN_BASE_URL as CONSOLE_BASE_URL, isSafeAvatarUrl, openLoginUrl, openRegisterUrl } from '@/utils/authService'
+import SignedOutAvatar from './SignedOutAvatar.vue'
 
 const { t } = useI18n()
 const accountStore = useAccountStore()
@@ -149,12 +150,7 @@ watch(() => accountStore.avatar, (url) => {
             :seed="accountStore.username || accountStore.email"
           />
         </span>
-        <span
-          v-else
-          class="text-muted-foreground border border-border/60 rounded-md bg-muted/40 flex h-8 w-8 items-center justify-center"
-        >
-          <UserRound class="h-4 w-4" />
-        </span>
+        <SignedOutAvatar v-else />
         <span
           v-if="!accountStore.isLoggedIn"
           class="rounded-full bg-destructive h-2 w-2 ring-2 ring-chrome bottom-0.5 right-0.5 absolute"

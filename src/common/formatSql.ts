@@ -41,3 +41,7 @@ export function formatSql(sql: string, dialect: string, options: FormatOptions =
     return { sql, error: message }
   }
 }
+
+export function formatEditorSql(sql: string, dialect: string, options: { indentWidth: number, lineWidth: number }) {
+  return formatSql(sql, dialect, { tabWidth: options.indentWidth, expressionWidth: options.lineWidth })
+}
