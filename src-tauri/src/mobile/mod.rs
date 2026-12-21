@@ -35,8 +35,18 @@ pub enum Action {
     Databases,
     Schemas,
     Tables { schema: String },
+    Views { schema: String },
+    Procedures { schema: String },
+    Functions { schema: String },
     Columns { schema: String, table: String },
     Query { sql: String },
+}
+
+fn routine_sql(schema: &str, kind: &str) -> String {
+    format!(
+        "SELECT DISTINCT routine_name FROM information_schema.routines
+         WHERE routine_schema = {schema} AND routine_type = '{kind}' ORDER BY routine_name"
+    )
 }
 
 impl Config {
@@ -74,8 +84,58 @@ impl Config {
             Action::Databases => "SELECT schema_name FROM information_schema.schemata ORDER BY schema_name".into(),
             Action::Schemas if pg => "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT LIKE 'pg_%' AND schema_name <> 'information_schema' ORDER BY schema_name".into(),
             Action::Schemas => "SELECT DATABASE()".into(),
-            Action::Tables {schema} => format!("SELECT table_name FROM information_schema.tables WHERE table_schema = {} ORDER BY table_name",check_schema(&schema)?),
-            Action::Columns {schema,table} => format!("SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = {} AND table_name = {} ORDER BY ordinal_position",check_schema(&schema)?,literal(&table)?),
+            Action::Tables { schema } => format!(
+                "SELECT table_name FROM information_schema.tables
+                 WHERE table_schema = {} AND table_type NOT IN ('VIEW', 'SYSTEM VIEW')
+                 ORDER BY table_name",
+                check_schema(&schema)?
+            ),
+            Action::Views { schema } => {
+                let schema = check_schema(&schema)?;
+                let views = format!(
+                    "SELECT table_name AS name, 'VIEW' AS object_type
+                     FROM information_schema.views WHERE table_schema = {schema}"
+                );
+                if pg {
+                    format!(
+                        "{views} UNION ALL
+                         SELECT c.relname, 'MATERIALIZED VIEW'
+                         FROM pg_catalog.pg_class c
+                         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                         WHERE n.nspname = {schema} AND c.relkind = 'm'
+                           AND pg_catalog.has_table_privilege(c.oid, 'SELECT')
+                         ORDER BY name"
+                    )
+                } else {
+                    format!("{views} ORDER BY name")
+                }
+            }
+            Action::Procedures { schema } => routine_sql(&check_schema(&schema)?, "PROCEDURE"),
+            Action::Functions { schema } => routine_sql(&check_schema(&schema)?, "FUNCTION"),
+            Action::Columns { schema, table } => {
+                let schema = check_schema(&schema)?;
+                let table = literal(&table)?;
+                let columns = format!(
+                    "SELECT column_name, data_type, ordinal_position
+                     FROM information_schema.columns WHERE table_schema = {schema} AND table_name = {table}"
+                );
+                if pg {
+                    format!(
+                        "SELECT column_name, data_type FROM (
+                            {columns} UNION ALL
+                            SELECT a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnum
+                            FROM pg_catalog.pg_attribute a
+                            JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+                            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                            WHERE n.nspname = {schema} AND c.relname = {table} AND c.relkind = 'm'
+                              AND a.attnum > 0 AND NOT a.attisdropped
+                              AND pg_catalog.has_table_privilege(c.oid, 'SELECT')
+                         ) AS fields ORDER BY ordinal_position"
+                    )
+                } else {
+                    format!("SELECT column_name, data_type FROM ({columns}) AS fields ORDER BY ordinal_position")
+                }
+            }
             Action::Query {sql} => guard::select(self.engine,&self.database,&sql).ok_or("unsafeSql")?,
         })
     }
@@ -258,6 +318,33 @@ mod tests {
             too_large.append(vec![Some("x".repeat(4194304))]),
             Err("tooLarge")
         );
+    }
+
+    #[test]
+    fn object_groups_use_separate_scoped_queries() {
+        let mysql = config();
+        let postgres = Config {
+            engine: Engine::Postgresql,
+            ..config()
+        };
+        for (kind, predicate) in [
+            ("tables", "table_type NOT IN ('VIEW', 'SYSTEM VIEW')"),
+            ("views", "information_schema.views"),
+            ("procedures", "routine_type = 'PROCEDURE'"),
+            ("functions", "routine_type = 'FUNCTION'"),
+        ] {
+            let request = |schema: &str| {
+                serde_json::from_value(serde_json::json!({ "kind": kind, "schema": schema }))
+                    .unwrap()
+            };
+            assert!(mysql.sql(request("other")).is_err());
+            let sql = mysql.sql(request("demo")).unwrap();
+            assert!(sql.contains(predicate) && sql.contains("schema = 'demo'"));
+            assert!(!sql.contains("pg_catalog"));
+            let sql = postgres.sql(request("user's")).unwrap();
+            assert!(sql.contains(predicate) && sql.contains("schema = 'user''s'"));
+            assert_eq!(sql.contains("MATERIALIZED VIEW"), kind == "views");
+        }
     }
 
     #[test]

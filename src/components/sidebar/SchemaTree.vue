@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Group, TreeItem } from './schemaGroups'
 import type { TableInfo } from '@/store/databaseStore'
 import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -8,7 +9,9 @@ import { Input } from '@/components/ui/input'
 import { ConnectionStatus, useConnectionStore, useDatabaseStore } from '@/store'
 import { getDbCapabilities } from './dbCapabilities'
 import { filterItems } from './filterItems'
+import { groups } from './schemaGroups'
 import TreeGroup from './TreeGroup.vue'
+import TreeObjectButton from './TreeObjectButton.vue'
 
 const props = defineProps<{
   connectionId: string
@@ -49,40 +52,6 @@ const treeRegion = ref<HTMLElement>()
 let savedScrollTop = 0
 const menuDatabase = ref<string | null>(null)
 const openTableMenu = ref<string | null>(null)
-const groups = [
-  {
-    name: 'tables',
-    type: 'TABLE',
-    icon: 'i-lucide-table-properties',
-    color: 'text-green-600',
-    leaf: 'i-lucide-table text-green-500',
-  },
-  {
-    name: 'views',
-    type: 'VIEW',
-    icon: 'i-lucide-eye',
-    color: 'text-purple-600',
-    leaf: 'i-lucide-eye text-purple-500',
-  },
-  {
-    name: 'procedures',
-    type: 'PROCEDURE',
-    icon: 'i-lucide-terminal',
-    color: 'text-blue-600',
-    leaf: 'i-lucide-terminal text-blue-500',
-  },
-  {
-    name: 'functions',
-    type: 'FUNCTION',
-    icon: 'i-lucide-function-square',
-    color: 'text-amber-600',
-    leaf: 'i-lucide-function-square text-amber-500',
-  },
-] as const
-
-type Group = (typeof groups)[number]
-type TreeItem = { name: string, object_type?: string }
-
 const schemasFor = (database: string): (string | undefined)[] => {
   const schemas = metadata.value?.schemas[database] ?? []
   return schemas.some(schema => schema !== database)
@@ -431,19 +400,15 @@ defineExpose({
                   class="flex transition-colors duration-150 items-center hover:bg-accent/40 motion-reduce:transition-none"
                   :class="{ 'bg-primary/15 text-primary-text font-medium': tree.selectedItem === itemKey(database, schema, group, item.name) }"
                 >
-                  <button
-                    type="button"
-                    class="ui-pressable text-body py-1 pl-6 pr-2 text-left flex flex-1 gap-1.5 min-w-0 cursor-pointer items-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-                    :title="item.name"
+                  <TreeObjectButton
+                    :group="group"
+                    :item="item"
                     @click="selectItem(group, item, database, schema)"
                     @dblclick="activateItem(group, item, database, schema)"
                     @keydown.enter.prevent="selectItem(group, item, database, schema); activateItem(group, item, database, schema)"
                     @contextmenu="group.name === 'tables' && showTableMenu($event, itemKey(database, schema, group, item.name))"
                     @keydown.shift.f10="group.name === 'tables' && showTableMenu($event, itemKey(database, schema, group, item.name))"
-                  >
-                    <span class="shrink-0 h-3.5 w-3.5" :class="item.object_type?.toUpperCase().includes('MATERIALIZED') ? 'i-lucide-layers text-indigo-500' : group.leaf" />
-                    <span class="truncate">{{ item.name }}</span>
-                  </button>
+                  />
                   <DropdownMenu
                     v-if="group.name === 'tables'"
                     :open="openTableMenu === itemKey(database, schema, group, item.name)"

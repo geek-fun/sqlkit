@@ -530,6 +530,28 @@
   width: clamp(220px, 25%, 320px);
   border-right: var(--line);
 }
+.mobile-shell .catalog .inset {
+  padding: 4px 8px;
+}
+.mobile-shell .object-group {
+  margin-left: 10px;
+}
+.mobile-shell .catalog button {
+  gap: 6px;
+  white-space: nowrap;
+}
+.mobile-shell .object-row button:first-child {
+  padding-inline: 24px 4px;
+}
+.mobile-shell .object-row button:not([aria-expanded]):first-child {
+  padding-inline: 42px 16px;
+}
+.mobile-shell .field-row {
+  padding-inline: 56px 8px;
+}
+.mobile-shell .field-row small {
+  max-width: 62%;
+}
 .mobile-shell .editor {
   padding: 4px 12px;
   gap: 6px;

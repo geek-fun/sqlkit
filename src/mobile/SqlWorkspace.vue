@@ -19,16 +19,18 @@ import {
 } from 'lucide-vue-next'
 import { computed, nextTick, ref, watch } from 'vue'
 import { filterItems } from '@/components/sidebar/filterItems'
+import { groups } from '@/components/sidebar/schemaGroups'
 import TreeGroup from '@/components/sidebar/TreeGroup.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useHistoryStore } from '@/store/historyStore'
 import { labels as m } from './messages'
+import MobileObjectGroup from './MobileObjectGroup.vue'
 import QueryTabs from './QueryTabs.vue'
 import Results from './Results.vue'
 import { activeTab, addTab, databaseState, openQuery } from './session'
 import Sheet from './Sheet.vue'
-import { quote, useOperation } from './sql'
+import { useOperation } from './sql'
 import SqlEditor from './SqlEditor.vue'
 
 const props = defineProps<{
@@ -79,16 +81,13 @@ function cancel() {
 }
 const metadata = useOperation()
 const databaseList = ref<ResultSet>()
-const level = computed<'schemas' | 'tables' | 'columns'>(() => tree.value.table
-  ? 'columns'
-  : tree.value.schema ? 'tables' : 'schemas')
-const items = computed(() => tree.value[level.value])
-const rows = (key: typeof level.value) => filterItems(tree.value[key]?.rows ?? [], key === level.value
-  ? tree.value.filter
-  : undefined, row => row[0] ?? '').filter((row): row is [string, ...(string | null)[]] => !!row[0])
-const schemas = computed(() => rows('schemas'))
-const tables = computed(() => rows('tables'))
-const columns = computed(() => rows('columns'))
+const schemas = computed(() => filterItems(
+  tree.value.schemas?.rows.flatMap(([name]) => name
+    ? [name]
+    : []) ?? [],
+  tree.value.schema ? undefined : tree.value.filter,
+  name => name,
+))
 const selection = computed(() => state.value?.selected !== undefined)
 const ready = computed(() => state.value.sql.trim().length > 0)
 const saved = computed(() => db.value.favorites.includes(state.value.sql))
@@ -175,54 +174,31 @@ function loadCatalog() {
   metadata.cancel(false)
   if (!catalog.value || props.hidden || menu.value)
     return
-  if (items.value) {
+  if (w.schemas) {
     void nextTick(() => {
       if (catalogList.value)
         catalogList.value.scrollTop = w.scroll
     })
     return
   }
-  const { schema, table } = w
-  const group = databaseState(props.session, w.database)
-  void metadata.run(
-    { ...target.value, database: w.database },
-    !schema
-      ? { kind: 'schemas' }
-      : table
-        ? { kind: 'columns', schema, table }
-        : { kind: 'tables', schema },
-    (result) => {
-      w[level.value] = result
-      if (schema) {
-        const names = result.rows.flatMap(([name]) => name
-          ? [name]
-          : [])
-        if (table) {
-          group.columns = names
-        }
-        else {
-          group.tables = names
-          group.columns = []
-        }
-      }
-    },
-  )
+  void metadata.run({ ...target.value, database: w.database }, { kind: 'schemas' }, (result) => {
+    w.schemas = result
+    if (w.schema && !result.rows.some(([name]) => name === w.schema))
+      browse()
+  })
 }
-function browse(schema?: string, table?: string) {
+function browse(schema?: string) {
   Object.assign(tree.value, {
     schema,
-    table,
+    relation: undefined,
     filter: '',
     columns: undefined,
-    tables: schema === tree.value.schema
-      ? tree.value.tables
-      : undefined,
-    tablesOpen: true,
-    scroll: 0,
+    objects: {},
+    openGroups: {},
   })
-  if (catalogList.value)
-    catalogList.value.scrollTop = 0
-  loadCatalog()
+  const db = databaseState(props.session, tree.value.database)
+  db.tables = []
+  db.columns = []
 }
 function toggleCatalog() {
   if (props.split)
@@ -232,7 +208,9 @@ function toggleCatalog() {
   loadCatalog()
 }
 function refresh() {
-  tree.value[level.value] = undefined
+  tree.value.schemas = undefined
+  tree.value.objects = {}
+  tree.value.columns = undefined
   loadCatalog()
 }
 function databases() {
@@ -251,11 +229,11 @@ function switchDatabase(database: string) {
       Object.assign(tree.value, {
         database,
         schema: undefined,
-        table: undefined,
+        relation: undefined,
         schemas: undefined,
-        tables: undefined,
+        objects: {},
         columns: undefined,
-        tablesOpen: true,
+        openGroups: {},
         filter: '',
         scroll: 0,
       })
@@ -279,8 +257,8 @@ function back() {
   if (input.value?.dismiss())
     return true
   if (catalog.value && !props.split) {
-    if (tree.value.table)
-      browse(tree.value.schema)
+    if (tree.value.relation)
+      tree.value.relation = undefined
     else if (tree.value.schema)
       browse()
     else toggleCatalog()
@@ -297,9 +275,6 @@ function back() {
   return false
 }
 defineExpose({ back })
-function identifier(name: string) {
-  return quote(target.value.engine, name)
-}
 function keydown(e: KeyboardEvent) {
   if (e.isComposing || !(e.ctrlKey || e.metaKey) || e.defaultPrevented || document.querySelector('dialog[open]'))
     return
@@ -379,31 +354,15 @@ if (catalog.value)
           </Button>
         </div>
         <TreeGroup
-          v-for="[schema] in schemas" :key="schema" :label="schema" icon="i-lucide-folder-open" icon-color="text-sky-400"
+          v-for="schema in schemas" :key="schema" :label="schema" icon="i-lucide-folder-open" icon-color="text-sky-400"
           :open="tree.schema === schema" @toggle="browse($event ? schema : undefined)"
         >
-          <TreeGroup
-            class="ml-3" :label="$t('sidebar.groups.tables')" icon="i-lucide-table-properties" icon-color="text-green-600"
-            :count="tables.length" :open="tree.tablesOpen" @toggle="tree.tablesOpen = $event"
-          >
-            <div v-for="[table] in tables" :key="table" class="ml-3">
-              <div class="line">
-                <button type="button" class="ui-pressable text-left flex grow items-center" :aria-expanded="tree.table === table" @click="browse(schema, tree.table === table ? undefined : table)">
-                  <span class="i-lucide-chevron-right shrink-0" :class="{ 'rotate-90': tree.table === table }" />
-                  <span class="i-lucide-table text-green-500 shrink-0" />
-                  <span class="truncate">{{ table }}</span>
-                </button>
-                <Button variant="ghost" size="icon" :aria-label="`${m.insert} ${table}`" :disabled="busy" @click="insert(`${identifier(schema)}.${identifier(table)}`)">
-                  <span class="i-lucide-text-cursor-input" />
-                </Button>
-              </div>
-              <div v-if="tree.table === table" class="ml-4">
-                <button v-for="[name, kind] in columns" :key="name" class="option ui-pressable" :disabled="busy" @click="insert(identifier(name))">
-                  {{ name }}<small>{{ kind }}</small>
-                </button>
-              </div>
-            </div>
-          </TreeGroup>
+          <MobileObjectGroup
+            v-for="group in groups" :key="group.name"
+            :session="session" :group="group" :schema="schema"
+            :busy="busy" :paused="hidden || !!menu"
+            @insert="insert"
+          />
         </TreeGroup>
         <p v-if="metadata.busy.value" role="status">
           {{ m.pending }}
@@ -413,8 +372,8 @@ if (catalog.value)
             {{ $t('common.buttons.retry') }}
           </Button>
         </div>
-        <small v-else-if="!rows(level).length">{{ m.empty }}</small>
-        <small v-if="items?.truncated">{{ m.limited }}</small>
+        <small v-else-if="!schemas.length">{{ m.empty }}</small>
+        <small v-if="tree.schemas?.truncated">{{ m.limited }}</small>
       </div>
     </component>
     <div v-if="!state" class="welcome fill">

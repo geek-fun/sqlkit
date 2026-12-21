@@ -500,3 +500,137 @@ test('tree expansion and history use the original database without replaying a q
   await page.locator('.app-rail [aria-label="History"]').tap()
   await expect(history.locator('tbody')).not.toContainText('SELECT')
 })
+
+test('phone object browser shares the desktop groups, icons and single-line rows', async ({ page, tauri }) => {
+  const reads: string[] = []
+  tauri.handle('mobile_read', ({ action }) => {
+    const { kind, schema, table } = action as { kind: string, schema?: string, table?: string }
+    const rows: Record<string, string[][]> = {
+      schemas: [
+        ['public'],
+      ],
+      tables: [
+        ['orders'],
+        ['orders_archive_with_a_very_long_table_name'],
+      ],
+      views: [
+        ['orders_today', 'VIEW'],
+        ['daily_totals', 'MATERIALIZED VIEW'],
+      ],
+      procedures: [
+        ['refresh_orders'],
+      ],
+      functions: [
+        ['order_count'],
+      ],
+      columns: [
+        ['id', 'bigint'],
+        ['customer_name', 'character varying'],
+      ],
+    }
+    if (kind !== 'probe')
+      reads.push([kind, schema, table].filter(Boolean).join('.'))
+    return { columns: [], rows: rows[kind] ?? [], truncated: false }
+  })
+  await connect(page)
+  await page.getByRole('button', { name: 'Objects' }).tap()
+  const catalog = page.locator('dialog.catalog')
+  await catalog.getByRole('button', { name: 'public' }).tap()
+  const groups = catalog.locator('.object-group > button')
+  await expect(groups).toHaveText([
+    /TABLES.*2/,
+    'VIEWS',
+    'PROCEDURES',
+    'FUNCTIONS',
+  ])
+  expect(reads).toEqual(['schemas', 'tables.public'])
+  for (const button of (await groups.all()).slice(1))
+    await button.tap()
+  const icons = [
+    'table',
+    'table',
+    'eye',
+    'layers',
+    'terminal',
+    'function-square',
+  ]
+  const rows = catalog.locator('.object-row')
+  await expect(rows).toHaveCount(icons.length)
+  for (const [index, name] of icons.entries()) {
+    const icon = rows.nth(index).locator(`.i-lucide-${name}`)
+    await expect(icon).toBeVisible()
+    await expect(icon).not.toHaveCSS('mask-image', 'none')
+    await expect(rows.nth(index)).toHaveCSS('height', '48px')
+  }
+  const orders = catalog.getByRole('button', { name: 'orders', exact: true })
+  await orders.tap()
+  const fields = catalog.locator('.field-row')
+  await expect(fields).toHaveCount(2)
+  expect(reads.at(-1)).toBe('columns.public.orders')
+  await expect(fields.last()).toHaveCSS('height', '48px')
+  await expect(fields.last().locator('.i-lucide-columns-3')).toBeVisible()
+  const cellCenters = await fields.last().locator('span,small').evaluateAll(nodes => nodes.map((node) => {
+    const { y, height } = node.getBoundingClientRect()
+    return y + height / 2
+  }))
+  expect(Math.max(...cellCenters) - Math.min(...cellCenters)).toBeLessThan(1)
+  await orders.tap()
+  await expect(fields).toHaveCount(0)
+  await catalog.getByRole('searchbox').fill('DAILY')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toHaveText(/daily_totals/)
+  await catalog.getByRole('searchbox').fill('')
+  await catalog.getByRole('button', { name: 'order_count', exact: true }).tap()
+  await expect(page.locator('.cm-content')).toContainText('"public"."order_count"')
+  expect(reads).toEqual([
+    'schemas',
+    'tables.public',
+    'views.public',
+    'procedures.public',
+    'functions.public',
+    'columns.public.orders',
+  ])
+})
+
+test('object groups isolate failed reads and ignore columns from a previously selected table', async ({ page, tauri }) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  let attempts = 0
+  let finish = () => {}
+  tauri.handle('mobile_read', ({ action }) => {
+    const { kind, table } = action as { kind: string, table?: string }
+    const result = (...rows: string[][]) => ({ columns: [], rows, truncated: false })
+    if (kind === 'schemas')
+      return result(['public'])
+    if (kind === 'tables')
+      return result(['first'], ['second'])
+    if (kind === 'views') {
+      if (!attempts++)
+        throw new Error('failed')
+      return result(['latest', 'VIEW'])
+    }
+    if (table === 'first') {
+      return new Promise((resolve) => {
+        finish = () => resolve(result(['stale', 'int']))
+      })
+    }
+    if (table === 'second')
+      return result(['current', 'text'])
+    return result()
+  })
+  await connect(page)
+  const catalog = page.locator('aside.catalog')
+  const button = (name: string) => catalog.getByRole('button', { name, exact: true })
+  await button('public').press('Enter')
+  await button('first').tap()
+  await expect(catalog.getByRole('status')).toBeVisible()
+  await button('VIEWS').tap()
+  await catalog.getByRole('alert').getByRole('button').tap()
+  await expect(button('latest')).toBeVisible()
+  await button('second').tap()
+  await expect(catalog.locator('.field-row')).toContainText('current')
+  finish()
+  await expect(button('first')).toHaveAttribute('aria-expanded', 'false')
+  await expect(catalog.locator('.field-row')).toHaveCount(1)
+  await expect(catalog.locator('.field-row')).not.toContainText('stale')
+  await expect(button('latest')).toBeVisible()
+})

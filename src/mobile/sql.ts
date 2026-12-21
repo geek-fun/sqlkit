@@ -1,3 +1,4 @@
+import type { Group } from '@/components/sidebar/schemaGroups'
 import { invoke } from '@tauri-apps/api/core'
 import { onBeforeUnmount, ref } from 'vue'
 
@@ -24,7 +25,7 @@ export type ResultSet = {
 }
 type Action
   = | { kind: 'probe' | 'databases' | 'schemas' }
-    | { kind: 'tables', schema: string }
+    | { kind: Group['name'], schema: string }
     | { kind: 'columns', schema: string, table: string }
     | { kind: 'query', sql: string }
 export const engines = { postgresql: 'PostgreSQL', mysql: 'MySQL' }

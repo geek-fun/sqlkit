@@ -1,5 +1,6 @@
 import type { Raw } from 'vue'
 import type { Connection, ResultSet } from './sql'
+import type { Group } from '@/components/sidebar/schemaGroups'
 import type { PageSize } from '@/composables/pagination'
 import { markRaw } from 'vue'
 import { neighborTab } from '@/common/workspaceTabs'
@@ -32,13 +33,13 @@ type Database = {
 type Tree = {
   database: string
   schema?: string
-  table?: string
+  relation?: { group: Group['name'], name: string }
   filter: string
   expanded: boolean
   schemas?: ResultSet
-  tables?: ResultSet
+  objects: Partial<Record<Group['name'], ResultSet>>
   columns?: ResultSet
-  tablesOpen: boolean
+  openGroups: Partial<Record<Group['name'], boolean>>
   scroll: number
 }
 
@@ -56,7 +57,8 @@ function initialTree(connection: Connection): Tree {
     database: connection.database,
     filter: '',
     expanded: true,
-    tablesOpen: true,
+    objects: {},
+    openGroups: {},
     scroll: 0,
   }
 }
