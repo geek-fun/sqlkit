@@ -1,0 +1,7 @@
+{
+  "app": {
+    "windows": [{ "label": "main", "title": "SqlKit", "visible": true }],
+    "security": { "capabilities": ["mobile"] }
+  },
+  "bundle": { "createUpdaterArtifacts": false }
+}

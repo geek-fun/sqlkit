@@ -62,6 +62,9 @@ test('shows pointer-down pressed feedback without geometry shift and preserves p
   const queriesNavButton = nav.getByRole('button', { name: 'Queries', exact: true })
   const historyNavButton = nav.getByRole('button', { name: 'History', exact: true })
 
+  await expect(historyNavButton).toBeVisible()
+  await expect(page.locator('main > header')).toBeVisible()
+
   // Verify persistent shell identity across route transitions
   await page.evaluate(() => {
     const navEl = document.querySelector('aside nav')

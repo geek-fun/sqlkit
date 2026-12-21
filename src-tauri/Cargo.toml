@@ -22,25 +22,15 @@ crate-type = [
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [
-  "devtools",
-  "tray-icon"
-] }
-tauri-plugin-opener = "2"
-tauri-plugin-process = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-clipboard-manager = "2"
+tauri = "2"
 serde = { version = "1", features = [ "derive" ] }
 serde_json = "1"
-async-trait = "0.1"
-thiserror = "2.0"
 tokio = { version = "1", features = [ "full" ] }
 tokio-postgres = { version = "0.7", features = [
   "with-serde_json-1",
   "with-chrono-0_4",
   "with-uuid-1"
 ] }
-deadpool-postgres = "0.14"
 mysql_async = { version = "0.37", default-features = false, features = [
   "minimal-rust",
   "rustls-tls",
@@ -53,6 +43,25 @@ mysql_async = { version = "0.37", default-features = false, features = [
 tokio-postgres-rustls = "0.14"
 rustls = "0.23"
 rustls-pemfile = "2"
+tokio-util = { version = "0.7", features = [ "compat" ] }
+tauri-plugin-os = "2"
+hex = "0.4"
+futures = "0.3"
+sqlparser = "0.64"
+webpki-roots = "1"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = [
+  "devtools",
+  "tray-icon"
+] }
+tauri-plugin-opener = "2"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-clipboard-manager = "2"
+async-trait = "0.1"
+thiserror = "2.0"
+deadpool-postgres = "0.14"
 rustls-native-certs = "0.8"
 tiberius = { version = "0.13", default-features = false, features = [
   "sql-browser-tokio",
@@ -61,7 +70,6 @@ tiberius = { version = "0.13", default-features = false, features = [
   "chrono",
   "rust_decimal"
 ] }
-tokio-util = { version = "0.7", features = [ "compat" ] }
 rusqlite = { version = "0.43", default-features = false, features = [ "chrono" ] }
 # C library bundling is selected by cargo features:
 #   default → rusqlite/bundled (SQLite)
@@ -70,13 +78,11 @@ uuid = { version = "1", features = [ "v4" ] }
 tauri-plugin-store = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-deep-link = "2"
-tauri-plugin-os = "2"
 tauri-plugin-window-state = "2"
 url = "2"
 base64 = "0.23"
 chrono = "0.4"
 rust_decimal = { version = "1", features = [ "db-postgres" ] }
-hex = "0.4"
 rust_xlsxwriter = "0.103"
 calamine = "0.38"
 
@@ -88,7 +94,6 @@ reqwest = { version = "0.13", default-features = false, features = [
   "stream"
 ] }
 log = "0.4"
-futures = "0.3"
 # data-studio-agent: pinned to latest release tag.
 data-studio-agent = { git = "https://github.com/geek-fun/data-studio-agent.git", tag = "v0.3.2", features = [ "net" ] }
 
@@ -101,7 +106,6 @@ zip = { version = "2", features = [ "deflate" ] }
 toml = "0.8"
 sha2 = "0.11"
 hmac = "0.13"
-sqlparser = "0.64"
 axum = "0.8"
 portpicker = "0.1.1"
 
