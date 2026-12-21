@@ -432,15 +432,6 @@
 .mobile-shell details[open] summary::after {
   content: '−';
 }
-.mobile-shell .target {
-  padding-inline: 4px;
-  gap: 4px;
-}
-.mobile-shell .target .grow {
-  text-align: start;
-}
-.mobile-shell .target strong,
-.mobile-shell .target small,
 .mobile-shell .database span,
 .mobile-shell .preview,
 .mobile-shell .grid-scroll td button,
@@ -450,8 +441,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mobile-shell .target .database {
-  max-width: 43%;
+.mobile-shell .editor-tools .database {
+  max-width: clamp(124px, 35vw, 240px);
   padding-inline: 8px;
 }
 .mobile-shell .workspace {
@@ -469,11 +460,10 @@
 }
 .mobile-shell .editor.paired {
   flex: 0 0 46%;
-  min-height: 180px;
+  min-height: 196px;
 }
-.mobile-shell .editor textarea {
+.mobile-shell .sql-source {
   min-height: 64px;
-  resize: none;
   line-height: 1.55;
   tab-size: 2;
   font-family: ui-monospace, monospace;
@@ -580,7 +570,7 @@
   grid-template-rows: minmax(52px, 1fr) auto;
   gap: 4px;
 }
-.mobile-shell.compact .editor textarea {
+.mobile-shell.compact .sql-source {
   grid-column: 1;
   grid-row: 1;
   min-height: 48px;
@@ -605,4 +595,242 @@
 }
 .dark .mobile-shell dialog::backdrop {
   background: hsl(var(--background) / 0.75);
+}
+
+.mobile-shell .query-header {
+  display: flex;
+  flex: none;
+  background: hsl(var(--chrome));
+}
+.mobile-shell .database-tools {
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: clamp(176px, 20vw, 260px);
+  border-bottom: var(--line);
+  border-right: var(--line);
+}
+.mobile-shell .database-tools.expanded {
+  width: clamp(220px, 25%, 320px);
+}
+.mobile-shell .database-tools button {
+  padding-inline: 6px;
+  min-width: var(--touch);
+}
+.mobile-shell .database-tools .database {
+  justify-content: flex-start;
+}
+.mobile-shell .commands .actual-db {
+  max-width: min(25vw, 160px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mobile-shell.compact main {
+  position: relative;
+}
+.mobile-shell.compact .query-header:not(.empty) {
+  position: absolute;
+  inset: 0 0 auto auto;
+}
+.mobile-shell.compact .compact-tabs {
+  max-width: 144px;
+  padding-inline: 6px;
+}
+.mobile-shell .compact-tabs span,
+.mobile-shell .connection-tabs strong {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.mobile-shell.compact .connection-tabs {
+  padding-right: 144px;
+}
+.mobile-shell .connection-tabs {
+  display: flex;
+  align-items: center;
+  flex: none;
+  background: hsl(var(--chrome));
+  border-bottom: var(--line);
+}
+.mobile-shell .connection-tabs .vendor {
+  width: 20px;
+  height: 20px;
+}
+.mobile-shell .connection-tabs .tab-label span {
+  max-width: clamp(108px, 19vw, 204px);
+}
+.mobile-shell .connection-tabs .tab-label small {
+  max-width: 100%;
+}
+.mobile-shell .query-tabs .tab-item.current {
+  box-shadow: inset 0 -2px hsl(var(--primary));
+}
+.mobile-shell .query-tabs,
+.mobile-shell .tab-track,
+.mobile-shell .tab-item,
+.mobile-shell .tab-label,
+.mobile-shell .tab-close {
+  display: flex;
+  align-items: center;
+}
+.mobile-shell .query-tabs {
+  flex: 1;
+  background: hsl(var(--chrome));
+  border-bottom: var(--line);
+}
+.mobile-shell .tab-track {
+  flex: 1;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.mobile-shell .tab-item {
+  flex: none;
+  border-right: var(--line);
+}
+.mobile-shell .tab-item.current {
+  color: hsl(var(--primary-text));
+  background: hsl(var(--background));
+  box-shadow: inset 0 2px hsl(var(--primary));
+}
+.mobile-shell .tab-label {
+  text-align: start;
+  padding: 0 0 0 12px;
+  font-weight: 600;
+}
+.mobile-shell .tab-label small {
+  font-weight: 400;
+  max-width: clamp(62px, 18vw, 158px);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.mobile-shell .tab-close {
+  justify-content: center;
+  color: hsl(var(--muted-foreground));
+}
+.mobile-shell .tab-item svg {
+  width: 16px;
+  height: 16px;
+}
+.mobile-shell .tab-preview small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-family: ui-monospace, monospace;
+}
+.mobile-shell .sql-surface {
+  display: flex;
+  min-height: 48px;
+  border: var(--line);
+  border-radius: 6px;
+  background: hsl(var(--background));
+}
+.mobile-shell .sql-surface:focus-within {
+  border-color: hsl(var(--primary));
+}
+.mobile-shell .cm-editor {
+  width: 100%;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.mobile-shell .cm-editor.cm-focused,
+.mobile-shell .cm-editor .cm-content:focus-visible {
+  outline: none;
+}
+.mobile-shell .cm-scroller {
+  font-family: ui-monospace, monospace;
+  line-height: 1.55;
+  overscroll-behavior: contain;
+}
+.mobile-shell .cm-editor .cm-content {
+  caret-color: hsl(var(--primary-text));
+  -webkit-user-select: text;
+  user-select: text;
+}
+.mobile-shell .cm-line {
+  padding-inline: 10px;
+}
+.mobile-shell .cm-editor .cm-gutters {
+  background: hsl(var(--chrome));
+  border-right: var(--line);
+  color: hsl(var(--muted-foreground));
+}
+.mobile-shell .cm-editor .cm-lineNumbers .cm-gutterElement {
+  padding-inline: 8px;
+}
+.mobile-shell .cm-editor .cm-placeholder {
+  color: hsl(var(--muted-foreground));
+}
+.mobile-shell .cm-editor .cm-activeLine,
+.mobile-shell .cm-editor .cm-activeLineGutter {
+  background: hsl(var(--primary) / 0.07);
+}
+.mobile-shell .cm-editor .cm-selectionMatch,
+.mobile-shell .cm-editor .cm-matchingBracket,
+.mobile-shell .cm-editor .cm-content ::selection {
+  background: hsl(var(--primary) / 0.22);
+}
+.mobile-shell .cm-editor .cm-tooltip {
+  background: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
+  border: var(--line);
+  border-radius: 6px;
+  box-shadow: 0 5px 18px hsl(var(--foreground) / 0.12);
+}
+.mobile-shell .cm-editor .cm-tooltip-autocomplete > ul {
+  max-height: min(13rem, var(--visible-height) * 0.44);
+  max-width: min(75vw, 30rem);
+}
+.mobile-shell .cm-editor .cm-tooltip-autocomplete > ul > li {
+  padding: 0 12px;
+  line-height: var(--touch);
+}
+.mobile-shell .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: hsl(var(--primary) / 0.12);
+  color: hsl(var(--primary-text));
+}
+.mobile-shell .search-row {
+  gap: 0;
+}
+.mobile-shell .commands > button {
+  max-width: 50%;
+}
+.mobile-shell .editor-tools,
+.mobile-shell .commands {
+  flex-shrink: 0;
+}
+
+.mobile-shell .executed {
+  flex: none;
+  max-height: 3.5em;
+  overflow: auto;
+  white-space: pre-wrap;
+  -webkit-user-select: text;
+  user-select: text;
+  font-size: var(--font-size-form);
+}
+.mobile-shell .editor-tools,
+.mobile-shell .commands .strip {
+  scrollbar-width: none;
+}
+.mobile-shell .query-tabs > button {
+  padding-inline: 8px;
+}
+@media (max-width: 360px) {
+  .mobile-shell .tab-label {
+    padding-inline-start: 6px;
+  }
+  .mobile-shell .tab-label svg {
+    display: none;
+  }
+  .mobile-shell nav button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Session } from './session'
 import type { Connection, Engine, Profile } from './sql'
+import type { WorkspaceOrder } from '@/common/workspaceTabs'
 import {
   ChevronLeft,
   ChevronRight,
@@ -14,18 +15,21 @@ import {
   SquareTerminal,
   Star,
 } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import MySQL from '@/assets/images/database-icons/mysql-logo.svg'
 import PostgreSQL from '@/assets/images/database-icons/postgresql-logo.svg'
+import { closeWorkspace, openWorkspace } from '@/common/workspaceTabs'
 import { Button } from '@/components/ui/button'
 import { currentBcp47Locale, lang } from '@/lang'
 import ConnectionForm from './ConnectionForm.vue'
 import { locales, labels as m } from './messages'
-import { workspace } from './session'
+import { addTab, clearWorkspace, drafts, newSession, openQuery, stopSession } from './session'
 import Sheet from './Sheet.vue'
 import { engines, newConnection, profileOf, restoreProfiles } from './sql'
 import SqlWorkspace from './SqlWorkspace.vue'
 import { useViewport } from './useViewport'
+
+import WorkspaceTabs from './WorkspaceTabs.vue'
 
 const props = defineProps<{ os: string }>()
 const icons = { postgresql: PostgreSQL, mysql: MySQL }
@@ -56,7 +60,13 @@ function write(key: string, value: string) {
 }
 const profiles = ref(restoreProfiles(read('mobile.profiles')))
 const sessions = reactive(new Map<string, Session>())
-const activeId = ref('')
+const order = reactive<WorkspaceOrder>({ workspaceIds: [], recentWorkspaces: [] })
+const openSessions = computed(() => (order.workspaceIds ?? []).map(id => sessions.get(id)!))
+const activeId = computed(() => order.recentWorkspaces[0] ?? '')
+const workspaceBar = ref<InstanceType<typeof WorkspaceTabs>>()
+const pendingClose = ref<string>()
+const closing = computed(() => sessions.get(pendingClose.value ?? ''))
+const running = computed(() => closing.value?.tabs.some(t => t.operation.busy.value))
 const active = computed(() => sessions.get(activeId.value))
 const selected = ref<Profile>()
 const editing = ref<Connection>()
@@ -66,10 +76,13 @@ const collapsed = ref(false)
 const form = ref<InstanceType<typeof ConnectionForm>>()
 const editor = ref<InstanceType<typeof SqlWorkspace>>()
 const canBack = computed(
-  () => !!editing.value || !!menu.value || tab.value !== 'connections' || !!filter.value,
+  () => !!closing.value || !!editing.value || !!menu.value || tab.value !== 'connections' || !!filter.value,
 )
 function back() {
-  if (editing.value) {
+  if (closing.value) {
+    pendingClose.value = undefined
+  }
+  else if (editing.value) {
     form.value?.back()
   }
   else if (menu.value) {
@@ -84,6 +97,11 @@ function back() {
   }
 }
 const { frame, rail, split, short, compact, hidden } = useViewport(props.os, canBack, back)
+watch(hidden, (value) => {
+  if (value)
+    sessions.forEach(stopSession)
+})
+onBeforeUnmount(() => sessions.forEach(stopSession))
 const localeNames = [
   'English',
   '简体中文',
@@ -133,7 +151,7 @@ const visible = computed(() =>
 )
 const entries = computed(() =>
   Array.from(sessions.values()).flatMap(s =>
-    Array.from(s.workspaces, ([database, w]) =>
+    Array.from(s.databases, ([database, w]) =>
       (list.value === 'history'
         ? w.history
         : w.favorites).map(sql => ({ session: s, database, sql }))).flat(),
@@ -153,35 +171,53 @@ function enter(profile: Profile) {
     editing.value = { ...profile, username: '', password: '' }
     return
   }
-  activeId.value = profile.id
+  focusWorkspace(profile.id)
   profiles.value = [
     profile,
     ...profiles.value.filter(p => p.id !== profile.id),
   ]
+}
+function focusWorkspace(id: string) {
+  const session = sessions.get(id)
+  if (!session)
+    return
+  if (!session.tabs.length && !order.workspaceIds?.includes(id))
+    addTab(session)
+  openWorkspace(order, id)
   tab.value = 'query'
+}
+function requestClose(id: string) {
+  pendingClose.value = id
+  if (closing.value && !running.value && !drafts(closing.value).length)
+    finishClose(false)
+}
+function finishClose(save: boolean) {
+  const session = closing.value
+  if (!session || running.value)
+    return
+  pendingClose.value = undefined
+  closeWorkspace(order, session.connection.id)
+  clearWorkspace(session, save)
+  if (!active.value)
+    tab.value = 'connections'
+  else
+    void nextTick(() => workspaceBar.value?.focusActive())
 }
 function connected(connection: Connection) {
   editing.value = undefined
-  sessions.set(connection.id, {
-    connection,
-    workspaces: new Map(),
-  })
+  sessions.set(connection.id, newSession(connection))
   enter(profileOf(connection))
 }
 function restore({ session, database, sql }: (typeof entries.value)[number]) {
-  session.connection.database = database
-  const w = workspace(session)
-  w.sql = sql
-  w.selected = undefined
-  w.catalog = false
-  w.stage = 'editor'
-  activeId.value = session.connection.id
-  tab.value = 'query'
+  openQuery(session, sql, database)
+  focusWorkspace(session.connection.id)
 }
 function closeSession(p: Profile) {
+  const session = sessions.get(p.id)
+  if (session)
+    stopSession(session)
+  closeWorkspace(order, p.id)
   sessions.delete(p.id)
-  if (p.id === activeId.value)
-    activeId.value = sessions.keys().next().value ?? ''
   if (menu.value === 'delete')
     profiles.value = profiles.value.filter(x => x.id !== p.id)
   menu.value = undefined
@@ -242,16 +278,15 @@ onBeforeUnmount(() => {
     </nav>
     <main class="column fill">
       <small v-if="storageError" role="alert">{{ m.storage }}</small>
-      <SqlWorkspace
-        v-if="tab === 'query' && active"
-        :key="activeId"
-        ref="editor"
-        :session="active"
-        :hidden="hidden"
-        :split="split"
-        @sessions="menu = 'sessions'"
-        @back="back"
-      />
+      <template v-if="tab === 'query' && active">
+        <WorkspaceTabs ref="workspaceBar" :sessions="openSessions" :active="activeId" @select="focusWorkspace" @open="menu = 'sessions'" @close="requestClose" @back="back" />
+        <div id="query-workspace" class="fill column" role="tabpanel" :aria-labelledby="`connection-workspace-${activeId}`">
+          <SqlWorkspace
+            :key="activeId" ref="editor"
+            :session="active" :hidden="hidden" :split="split" :compact="compact"
+          />
+        </div>
+      </template>
       <template v-else>
         <header class="topline main-heading">
           <Button v-if="tab !== 'connections'" variant="ghost" :aria-label="m.back" @click="back">
@@ -325,7 +360,7 @@ onBeforeUnmount(() => {
               <img class="vendor" :src="icons[p.engine]" :alt="engines[p.engine]">
               <span class="grow"><strong>{{ p.name }}</strong>
                 <small>{{ m[p.environment] }} · {{ p.host }} ·
-                  {{ sessions.get(p.id)?.connection.database ?? p.database }}</small>
+                  {{ sessions.get(p.id)?.tree.database ?? p.database }}</small>
                 <small v-if="sessions.has(p.id)" class="positive">{{ m.openSession }}</small> </span><Star v-if="p.pinned" class="pinned" /><ChevronRight />
             </button>
             <Button variant="ghost" :aria-label="`${m.more} · ${p.name}`" @click="actions(p)">
@@ -346,7 +381,27 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </main>
-    <Sheet v-if="menu === 'new'" :title="$t('common.buttons.createConnection')" @dismiss="back">
+    <Sheet v-if="closing" :title="running ? closing.connection.name : $t('pages.queries.workspace.unsavedTitle')" @dismiss="back">
+      <div class="scroll pad stack">
+        <p v-if="running" role="status">
+          {{ $t('pages.queries.workspace.running') }}
+        </p>
+        <template v-else>
+          <p>{{ $t('pages.queries.workspace.unsavedMessage', { name: closing.connection.name }) }}</p>
+          <small>{{ m.local }}</small>
+          <Button @click="finishClose(true)">
+            {{ m.saveFavorites }}
+          </Button>
+          <Button variant="destructive" @click="finishClose(false)">
+            {{ $t('pages.queries.workspace.discard') }}
+          </Button>
+        </template>
+        <Button variant="outline" @click="back">
+          {{ $t('common.buttons.cancel') }}
+        </Button>
+      </div>
+    </Sheet>
+    <Sheet v-else-if="menu === 'new'" :title="$t('common.buttons.createConnection')" @dismiss="back">
       <div class="scroll pad">
         <button
           v-for="(name, engine) in engines"
@@ -361,7 +416,7 @@ onBeforeUnmount(() => {
     <Sheet v-else-if="menu === 'sessions'" :title="m.choose" @dismiss="back">
       <div class="scroll pad">
         <button v-for="p in profiles" :key="p.id" class="option ui-pressable" @click="enter(p)">
-          {{ p.name }} · {{ sessions.get(p.id)?.connection.database ?? p.database
+          {{ p.name }} · {{ sessions.get(p.id)?.tree.database ?? p.database
           }}<small>{{ m[p.environment] }} · {{ p.host }}</small>
         </button>
         <Button variant="outline" @click="menu = 'new'">

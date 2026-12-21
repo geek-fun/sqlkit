@@ -129,7 +129,7 @@ const errors = [
   'tooLarge',
   'unsafeSql',
 ] as const
-export function useOperation() {
+export function createOperation() {
   const busy = ref(false)
   const error = ref<(typeof errors)[number]>()
   let current: string | undefined
@@ -191,6 +191,11 @@ export function useOperation() {
       }
     }
   }
-  onBeforeUnmount(() => cancel(false))
   return { busy, error, cancel, run }
+}
+
+export function useOperation() {
+  const op = createOperation()
+  onBeforeUnmount(() => op.cancel(false))
+  return op
 }

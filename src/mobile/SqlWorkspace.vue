@@ -5,32 +5,44 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  CodeXml,
   Columns2,
   Database,
   History,
+  ListTree,
   Play,
+  Plus,
+  Redo2,
+  RefreshCw,
+  Search,
   Square,
   Star,
   Table2,
-  X,
+  Undo2,
 } from 'lucide-vue-next'
 import { computed, nextTick, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { labels as m } from './messages'
+import QueryTabs from './QueryTabs.vue'
 import Results from './Results.vue'
-import { workspace } from './session'
+import { activeTab, addTab, databaseState, openQuery } from './session'
 import Sheet from './Sheet.vue'
-import { engines, quote, useOperation } from './sql'
+import { quote, useOperation } from './sql'
+import SqlEditor from './SqlEditor.vue'
 
 const props = defineProps<{
   session: Session
+  compact: boolean
   split: boolean
   hidden: boolean
 }>()
-const emit = defineEmits<{ back: [], sessions: [] }>()
 const target = computed(() => props.session.connection)
-const state = computed(() => workspace(props.session))
-const input = ref<HTMLTextAreaElement>()
+const tree = computed(() => props.session.tree)
+const catalogList = ref<HTMLElement>()
+const state = computed(() => activeTab(props.session))
+const db = computed(() => databaseState(props.session, state.value.database))
+const input = ref<InstanceType<typeof SqlEditor>>()
+const tabs = ref<InstanceType<typeof QueryTabs>>()
 const menu = ref<'tools' | 'databases'>()
 const templates = [
   'SELECT 1',
@@ -55,68 +67,74 @@ const tokens = [
   '\'',
   ';',
 ]
-const { busy, run, error, cancel } = useOperation()
+const busy = computed(() => state.value?.operation.busy.value ?? false)
+const error = computed(() => state.value.operation.error.value)
+function cancel() {
+  state.value.operation.cancel()
+}
 const metadata = useOperation()
-const items = ref<ResultSet>()
-const selection = computed(() => state.value.selected !== undefined)
+const databaseList = ref<ResultSet>()
+const items = computed(() => tree.value.items)
+const selection = computed(() => state.value?.selected !== undefined)
 const ready = computed(() => state.value.sql.trim().length > 0)
-const saved = computed(() => state.value.favorites.includes(state.value.sql))
-const resultVisible = computed(() => !!state.value.result && state.value.resultSql === state.value.sql)
+const saved = computed(() => db.value.favorites.includes(state.value.sql))
+const resultVisible = computed(() => !!state.value?.result && state.value.resultSql === state.value.sql)
 const results = ref<InstanceType<typeof Results>>()
 const showResults = computed(() => resultVisible.value && (selection.value || props.split || state.value.stage === 'results'))
 const showEditor = computed(() => props.split || !showResults.value)
-const catalog = computed(() => state.value.catalog)
+const browsing = ref(false)
+const catalog = computed(() => props.split ? tree.value.expanded : browsing.value)
 function insert(text: string, token = false) {
-  const el = input.value
-  if (!el || busy.value)
+  if (busy.value)
     return
-  const { selectionStart: start, selectionEnd: end, value } = el
-  const space = token && /^[A-Z*0-9=]/.test(text)
-  const prefix = space && start > 0 && !/\s$/.test(value.slice(0, start))
-    ? ' '
-    : ''
+  if (!state.value || (!token && tree.value.database !== state.value.database))
+    addTab(props.session)
   state.value.stage = 'editor'
-  el.setRangeText(prefix + text + (space ? ' ' : ''), start, end, 'end')
-  state.value.sql = el.value
   if (!props.split)
-    state.value.catalog = false
-  void nextTick(() => el.focus())
+    browsing.value = false
+  void nextTick(() => input.value?.insert(text, token))
 }
 function fill(sql: string, template = false) {
   menu.value = undefined
-  state.value.stage = 'editor'
-  state.value.sql = sql
+  openQuery(props.session, sql)
   void nextTick(() => {
-    const offset = template && sql.includes('  ')
-      ? sql.indexOf('  ') + 1
-      : sql.length
+    if (template) {
+      input.value?.move(sql.includes('  ')
+        ? sql.indexOf('  ') + 1
+        : sql.length)
+    }
     input.value?.focus()
-    input.value?.setSelectionRange(offset, offset)
   })
 }
 function favorite() {
-  const w = state.value
+  const w = db.value
+  const sql = state.value.sql
   w.favorites = saved.value
-    ? w.favorites.filter(item => item !== w.sql)
-    : [w.sql, ...w.favorites]
+    ? w.favorites.filter(item => item !== sql)
+    : [sql, ...w.favorites]
 }
 function execute() {
   if (!ready.value || busy.value || props.hidden)
     return
   const w = state.value
-  const sql = w.sql
+  const group = db.value
+  const sql = w.selection.trim()
+    ? w.selection
+    : w.sql
+  const draft = w.sql
   w.result = undefined
   w.selected = undefined
-  state.value.stage = 'editor'
+  w.stage = 'editor'
   input.value?.blur()
-  void run(target.value, { kind: 'query', sql }, (result) => {
-    w.history = [
+  void w.operation.run({ ...target.value, database: w.database }, { kind: 'query', sql }, (result) => {
+    group.history = [
       sql,
-      ...w.history.filter(item => item !== sql),
+      ...group.history.filter(item => item !== sql),
     ].slice(0, 30)
     Object.assign(w, {
       result,
-      resultSql: sql,
+      resultSql: draft,
+      executed: sql,
       page: 0,
       frozen: 0,
       scroll: 0,
@@ -125,14 +143,6 @@ function execute() {
     w.stage = 'results'
   })
 }
-function sessions() {
-  stop()
-  emit('sessions')
-}
-function stop() {
-  metadata.cancel(false)
-  cancel()
-}
 function dismiss() {
   metadata.cancel(false)
   menu.value = undefined
@@ -140,54 +150,96 @@ function dismiss() {
     loadCatalog()
 }
 function loadCatalog() {
-  const w = state.value
+  const w = tree.value
   metadata.cancel(false)
-  items.value = undefined
-  if (!w.catalog || props.hidden || menu.value)
+  if (!catalog.value || props.hidden || menu.value)
     return
+  if (w.items) {
+    void nextTick(() => {
+      if (catalogList.value)
+        catalogList.value.scrollTop = w.scroll
+    })
+    return
+  }
   const { schema, table } = w
+  const group = databaseState(props.session, w.database)
   void metadata.run(
-    target.value,
+    { ...target.value, database: w.database },
     !schema
       ? { kind: 'schemas' }
       : table
         ? { kind: 'columns', schema, table }
         : { kind: 'tables', schema },
     (result) => {
-      items.value = result
+      w.items = result
+      if (schema) {
+        const names = result.rows.flatMap(([name]) => name
+          ? [name]
+          : [])
+        if (table) {
+          group.columns = names
+        }
+        else {
+          group.tables = names
+          group.columns = []
+        }
+      }
     },
   )
 }
 function browse(schema?: string, table?: string) {
-  Object.assign(state.value, { schema, table, filter: '' })
+  Object.assign(tree.value, {
+    schema,
+    table,
+    filter: '',
+    items: undefined,
+    scroll: 0,
+  })
+  if (catalogList.value)
+    catalogList.value.scrollTop = 0
   loadCatalog()
 }
 function toggleCatalog() {
-  state.value.catalog = !catalog.value
-  state.value.stage = 'editor'
+  if (props.split)
+    tree.value.expanded = !tree.value.expanded
+  else
+    browsing.value = !browsing.value
+  loadCatalog()
+}
+function refresh() {
+  tree.value.items = undefined
   loadCatalog()
 }
 function databases() {
-  cancel()
   metadata.cancel(false)
-  items.value = undefined
+  databaseList.value = undefined
   menu.value = 'databases'
-  void metadata.run(target.value, { kind: 'databases' }, (result) => {
-    items.value = result
+  void metadata.run({ ...target.value, database: tree.value.database }, { kind: 'databases' }, (result) => {
+    databaseList.value = result
   })
 }
 function switchDatabase(database: string) {
   if (metadata.busy.value)
     return
   void metadata.run({ ...target.value, database }, { kind: 'probe' }, () => {
-    target.value.database = database
-    error.value = undefined
+    if (tree.value.database !== database) {
+      Object.assign(tree.value, {
+        database,
+        schema: undefined,
+        table: undefined,
+        items: undefined,
+        filter: '',
+        scroll: 0,
+      })
+      if (catalogList.value)
+        catalogList.value.scrollTop = 0
+    }
     dismiss()
-    if (!props.split)
-      state.value.catalog = false
   })
 }
 function back() {
+  if (tabs.value?.dismiss())
+    return true
   if (selection.value && results.value) {
     results.value.close()
     return true
@@ -196,10 +248,12 @@ function back() {
     dismiss()
     return true
   }
+  if (input.value?.dismiss())
+    return true
   if (catalog.value && !props.split) {
-    if (state.value.table)
-      browse(state.value.schema)
-    else if (state.value.schema)
+    if (tree.value.table)
+      browse(tree.value.schema)
+    else if (tree.value.schema)
       browse()
     else toggleCatalog()
     return true
@@ -217,59 +271,75 @@ function back() {
 defineExpose({ back })
 const filtered = computed(() =>
   (items.value?.rows ?? []).filter(row =>
-    row[0]?.toLowerCase().includes(state.value.filter.toLowerCase()),
+    row[0]?.toLowerCase().includes(tree.value.filter.toLowerCase()),
   ),
 )
 function identifier(name: string) {
   return quote(target.value.engine, name)
 }
 function keydown(e: KeyboardEvent) {
-  if (!e.isComposing && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-    e.preventDefault()
-    execute()
+  if (e.isComposing || !(e.ctrlKey || e.metaKey) || e.defaultPrevented || document.querySelector('dialog[open]'))
+    return
+  switch (e.key.toLowerCase()) {
+    case 't':
+      addTab(props.session)
+      break
+    case 'w':
+      tabs.value?.close()
+      break
+    case 'pagedown':
+      tabs.value?.cycle(1)
+      break
+    case 'pageup':
+      tabs.value?.cycle(-1)
+      break
+    default: return
   }
+  e.preventDefault()
+  e.stopPropagation()
 }
-watch(
-  () => props.hidden,
-  (value) => {
-    if (value)
-      stop()
-  },
-)
-watch(
-  () => state.value.sql,
-  () => {
-    error.value = undefined
-  },
-)
-watch(() => props.split, (wide) => {
-  if (!wide && catalog.value && (document.activeElement === input.value || selection.value || showResults.value)) {
+watch(state, () => {
+  if (!props.split && catalog.value)
+    toggleCatalog()
+})
+watch(() => props.hidden, (hidden) => {
+  if (hidden)
     metadata.cancel(false)
-    state.value.catalog = false
-  }
+  else if (catalog.value)
+    loadCatalog()
+})
+watch(
+  () => [state.value, state.value?.sql] as const,
+  ([current], [prior]) => {
+    if (current && current === prior)
+      current.operation.error.value = undefined
+  },
+)
+watch(() => props.split, () => {
+  browsing.value = false
+  if (!menu.value)
+    loadCatalog()
 })
 if (catalog.value)
   loadCatalog()
 </script>
 
 <template>
-  <header class="topline target">
-    <Button variant="ghost" :aria-label="m.back" @click="emit('back')">
-      <ChevronLeft />
-    </Button>
-    <button
-      class="ui-pressable grow"
-      :aria-label="[m.sessions, m[target.environment], target.name, target.database].join(' · ')"
-      @click="sessions"
-    >
-      <strong :class="{ danger: target.environment === 'prod' }">{{ m[target.environment] }} · {{ target.name }}</strong>
-      <small>{{ engines[target.engine] }} · {{ m.readonly }}</small>
-    </button>
-    <Button variant="outline" class="database" @click="databases">
-      <Database /><span>{{ target.database }}</span>
-    </Button>
-  </header>
-  <div class="fill workspace" :class="{ split }">
+  <div class="query-header" :class="{ empty: !state }" @keydown.capture="keydown">
+    <div v-if="split || !state" class="database-tools" :class="{ expanded: catalog && split }">
+      <Button variant="ghost" :aria-label="m.catalog" :aria-pressed="catalog" @click="toggleCatalog">
+        <Columns2 />
+      </Button>
+      <Button variant="ghost" class="database grow" :aria-label="$t('pages.queries.selectDatabase')" :title="tree.database" @click="databases">
+        <Database /><span>{{ tree.database }}</span>
+      </Button>
+      <Button v-if="catalog && split" variant="ghost" :aria-label="$t('common.buttons.refresh')" @click="refresh">
+        <RefreshCw />
+      </Button>
+    </div>
+    <QueryTabs v-if="state" ref="tabs" :session="session" :compact="compact" />
+  </div>
+  <div class="fill workspace" :class="{ split }" @keydown.capture="keydown">
     <component
       :is="split ? 'aside' : Sheet"
       v-if="catalog"
@@ -278,22 +348,22 @@ if (catalog.value)
       full
       @dismiss="toggleCatalog"
     >
-      <div v-if="split || state.schema" class="topline">
+      <div v-if="split || tree.schema" class="topline">
         <Button
-          v-if="state.schema"
+          v-if="tree.schema"
           variant="ghost"
           :aria-label="m.back"
-          @click="browse(state.table ? state.schema : undefined)"
+          @click="browse(tree.table ? tree.schema : undefined)"
         >
           <ChevronLeft />
         </Button>
-        <h2>{{ state.table || state.schema || m.catalog }}</h2>
-        <Button v-if="split" variant="ghost" :aria-label="m.collapse" @click="toggleCatalog">
-          <X />
+        <h2>{{ tree.table || tree.schema || m.catalog }}</h2>
+        <Button v-if="!split" variant="ghost" :aria-label="$t('common.buttons.refresh')" @click="refresh">
+          <RefreshCw />
         </Button>
       </div>
-      <div class="scroll inset">
-        <input v-model="state.filter" type="search" :aria-label="m.find" :placeholder="m.find">
+      <div ref="catalogList" class="scroll inset" @scroll="tree.scroll = catalogList?.scrollTop ?? 0">
+        <input v-model="tree.filter" type="search" :aria-label="m.find" :placeholder="m.find">
         <p v-if="metadata.busy.value" role="status">
           {{ m.pending }}
         </p>
@@ -307,23 +377,23 @@ if (catalog.value)
         <div v-for="([name, kind], i) in filtered" :key="i" class="line">
           <template v-if="name">
             <button
-              v-if="!state.table"
+              v-if="!tree.table"
               class="line option ui-pressable grow"
-              @click="state.schema ? browse(state.schema, name) : browse(name)"
+              @click="tree.schema ? browse(tree.schema, name) : browse(name)"
             >
-              <Table2 v-if="state.schema" /><span class="grow">{{ name }}</span><ChevronRight />
+              <Table2 v-if="tree.schema" /><span class="grow">{{ name }}</span><ChevronRight />
             </button>
             <Button
-              v-if="state.schema && !state.table"
+              v-if="tree.schema && !tree.table"
               variant="outline"
               :aria-label="`${m.insert} ${name}`"
               :disabled="busy"
-              @click="insert(`${identifier(state.schema)}.${identifier(name)}`)"
+              @click="insert(`${identifier(tree.schema)}.${identifier(name)}`)"
             >
               {{ m.insert }}
             </Button>
             <button
-              v-if="state.table"
+              v-if="tree.table"
               class="option ui-pressable"
               :disabled="busy"
               @click="insert(identifier(name))"
@@ -335,10 +405,22 @@ if (catalog.value)
         <small v-if="items?.truncated">{{ m.limited }}</small>
       </div>
     </component>
-    <div class="column fill">
+    <div v-if="!state" class="welcome fill">
+      <h2>{{ $t('pages.queries.noTab') }}</h2>
+      <Button @click="addTab(session)">
+        <Plus />{{ $t('components.queryTabs.new') }} · {{ tree.database }}
+      </Button>
+    </div>
+    <div v-else class="column fill">
       <section v-show="showEditor" :aria-busy="busy" class="editor column fill" :class="{ paired: showResults }">
-        <div class="strip">
-          <Button variant="ghost" :aria-label="m.catalog" :aria-pressed="catalog" @click="toggleCatalog">
+        <div class="strip editor-tools">
+          <Button v-if="!split" variant="outline" class="database" :aria-label="$t('pages.queries.selectDatabase')" @click="databases">
+            <Database /><span>{{ tree.database }}</span>
+          </Button>
+          <Button v-if="resultVisible && !split" variant="outline" @click="state.stage = 'results'">
+            {{ m.results }}
+          </Button>
+          <Button v-if="!split" variant="ghost" :aria-label="m.catalog" :aria-pressed="catalog" @click="toggleCatalog">
             <Columns2 />{{ m.catalog }}
           </Button>
           <Button variant="ghost" :disabled="busy" :aria-label="m.tools" @click="menu = 'tools'">
@@ -353,24 +435,29 @@ if (catalog.value)
           >
             <Star :fill="saved ? 'currentColor' : 'none'" />
           </Button>
-          <Button v-if="resultVisible && !split" variant="ghost" @click="state.stage = 'results'">
-            {{ m.results }}
+          <Button variant="ghost" :aria-label="$t('pages.queries.editor.format')" :disabled="!ready || busy" @pointerdown.prevent @click="input?.format()">
+            <CodeXml />{{ $t('components.sqlEditor.format') }}
+          </Button>
+          <Button variant="ghost" :aria-label="m.suggest" :disabled="busy" @pointerdown.prevent @click="input?.suggest()">
+            <ListTree />
+          </Button>
+          <Button variant="ghost" :aria-label="m.undo" :disabled="busy || !input?.canUndo" @pointerdown.prevent @click="input?.step(false)">
+            <Undo2 />
+          </Button>
+          <Button variant="ghost" :aria-label="m.redo" :disabled="busy || !input?.canRedo" @pointerdown.prevent @click="input?.step(true)">
+            <Redo2 />
+          </Button>
+          <Button variant="ghost" :aria-label="m.find" @click="input?.find()">
+            <Search />
           </Button>
         </div>
-        <textarea
-          ref="input"
-          v-model="state.sql"
-          aria-label="SQL"
-          class="fill"
-          :readonly="busy"
-          spellcheck="false"
-          autocapitalize="off"
-          autocorrect="off"
-          autocomplete="off"
-          maxlength="32768"
-          placeholder="SELECT * FROM … LIMIT 100"
-          @focus="state.stage = 'editor'"
-          @keydown="keydown"
+        <SqlEditor
+          :key="state.id" ref="input" :tab="state" :engine="target.engine"
+          :tables="db.tables" :columns="db.columns" :busy="busy"
+          @focusin="state.stage = 'editor'"
+          @run="execute"
+          @change="state.sql = $event"
+          @select="state.selection = $event"
         />
         <p v-if="error" role="alert" class="hint inset">
           {{ m[error] }}
@@ -391,14 +478,15 @@ if (catalog.value)
           <Button v-if="busy" variant="outline" @click="cancel()">
             <Square />{{ $t('common.buttons.cancel') }}
           </Button>
-          <Button v-else variant="outline" :disabled="!ready" class="positive" @click="execute">
-            <Play />{{ m.execute }}
+          <Button v-else variant="outline" :disabled="!ready" class="positive" :aria-description="state.database" @click="execute">
+            <Play />{{ state.selection.trim() ? m.runSelection : m.execute }}
+            <span v-if="tree.database !== state.database" class="actual-db" :title="state.database">{{ state.database }}</span>
           </Button>
         </div>
       </section>
       <Results
         v-if="showResults && state.result"
-        :key="target.database"
+        :key="state.id"
         ref="results"
         :state="state"
         :result="state.result"
@@ -411,7 +499,7 @@ if (catalog.value)
     <div class="scroll pad">
       <small>{{ m.unsafeSql }}</small>
       <section
-        v-for="(entries, key) in { templates, history: state.history, saved: state.favorites }"
+        v-for="(entries, key) in { templates, history: db.history, saved: db.favorites }"
         :key="key"
       >
         <h3 class="line">
@@ -443,16 +531,16 @@ if (catalog.value)
         {{ m[metadata.error.value] }}
       </p>
       <button
-        v-for="([name], i) in items?.rows"
+        v-for="([name], i) in databaseList?.rows"
         :key="i"
         class="option ui-pressable"
         :disabled="metadata.busy.value || !name"
-        :aria-pressed="name === target.database"
+        :aria-pressed="name === tree.database"
         @click="name && switchDatabase(name)"
       >
         {{ name }}
       </button>
-      <small v-if="items?.truncated">{{ m.limited }}</small>
+      <small v-if="databaseList?.truncated">{{ m.limited }}</small>
     </div>
   </Sheet>
 </template>

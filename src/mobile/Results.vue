@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Workspace } from './session'
+import type { QueryTab } from './session'
 import type { ResultSet } from './sql'
 import { ChevronLeft, ChevronRight, Copy, Pin } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { labels as m } from './messages'
 import Sheet from './Sheet.vue'
 
-const props = defineProps<{ state: Workspace, result: ResultSet, wide: boolean }>()
+const props = defineProps<{ state: QueryTab, result: ResultSet, wide: boolean }>()
 const emit = defineEmits<{ edit: [] }>()
 const state = computed(() => props.state)
 const size = 100
@@ -92,6 +92,7 @@ watch(() => props.wide, restore, { flush: 'post' })
         <ChevronRight />
       </Button>
     </div>
+    <code v-if="state.executed && state.executed !== state.resultSql" class="executed inset">{{ state.executed }}</code>
     <small v-if="result.truncated" class="inset">{{ m.limited }}</small>
     <div ref="scroll" class="scroll grid-scroll" @scroll="record">
       <p v-if="!rows.length" class="hint pad">

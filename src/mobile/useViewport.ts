@@ -72,7 +72,7 @@ export const useViewport = (os: string, canBack: Ref<boolean>, back: () => void)
       = event.touches.length === 1
         && event.touches[0].clientX < 22
         && canBack.value
-        && !(event.target as Element)?.closest('input,select,textarea')
+        && !(event.target as Element)?.closest('input,select,textarea,.cm-editor,.query-tabs,.connection-tabs')
         ? event.touches[0]
         : undefined
   }
