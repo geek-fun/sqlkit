@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Button } from '@/components/ui/button'
 import { labels as m } from './messages'
 </script>
 
@@ -10,9 +9,6 @@ import { labels as m } from './messages'
       <p class="hint">
         {{ m.studioUnavailable }}
       </p>
-      <Button @click="$router.push('/queries')">
-        {{ $t('pages.queries.title') }}
-      </Button>
     </div>
   </div>
 </template>

@@ -11,7 +11,7 @@ import { version } from '../../package.json'
 import { labels as m } from './messages'
 import { engines } from './sql'
 
-defineProps<{ profiles: Profile[], count: number }>()
+defineProps<{ profiles: Profile[], count: number, showRepository: boolean }>()
 const emit = defineEmits<{ externalError: [] }>()
 const route = useRoute()
 const router = useRouter()
@@ -50,7 +50,6 @@ const repository = () => openUrl('https://github.com/geek-fun/sqlkit').catch(() 
       <TabsContent value="account">
         <Card>
           <CardContent class="pt-6 space-y-4">
-            <h2>{{ $t('plan.tab') }}</h2>
             <p>{{ m.localAccount }}</p>
             <h2>{{ m.connections }} · {{ profiles.length }}</h2>
             <small v-for="(name, engine) in engines" :key="engine">{{ name }} · {{ profiles.filter(p => p.engine === engine).length }}</small>
@@ -65,7 +64,7 @@ const repository = () => openUrl('https://github.com/geek-fun/sqlkit').catch(() 
         <Card>
           <CardContent class="pt-6 space-y-4">
             <h2>SqlKit · {{ version }}</h2>
-            <Button variant="outline" @click="repository">
+            <Button v-if="showRepository" variant="outline" @click="repository">
               GitHub
             </Button>
           </CardContent>

@@ -174,15 +174,6 @@ const words = {
     '즐겨찾기 삭제',
     'Quitar de favoritos',
   ],
-  back: [
-    'Back',
-    '返回',
-    '返回',
-    'Voltar',
-    '戻る',
-    '뒤로',
-    'Volver',
-  ],
   save: [
     'Save and connect',
     '保存并连接',

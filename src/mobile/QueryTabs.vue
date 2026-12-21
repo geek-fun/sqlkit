@@ -72,7 +72,7 @@ defineExpose({
     v-if="!compact" ref="strip" :touch-label="m.tabs" :tabs="descriptors" :active-tab-id="String(current.id)"
     @new="create" @select="choose(byId($event))" @close="requestClose(byId($event))"
   >
-    <Button variant="ghost" :aria-label="m.tabs" @click="picker = true">
+    <Button v-if="tabs.length > 1" variant="ghost" :aria-label="m.tabs" @click="picker = true">
       <PanelsTopLeft />
     </Button>
   </QueryTabStrip>

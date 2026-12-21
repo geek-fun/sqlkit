@@ -4,7 +4,7 @@ import type { Connection, Engine, Profile } from './sql'
 import type { WorkspaceOrder } from '@/common/workspaceTabs'
 import type { DatabaseType } from '@/store/connectionStore'
 import type { HistoryEntry } from '@/store/historyStore'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-vue-next'
+import { ChevronRight, Plus } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import MySQL from '@/assets/images/database-icons/mysql-logo.svg'
@@ -158,10 +158,12 @@ const pageProps = computed(() => {
     case 'settings': return {
       profiles: profiles.value,
       count: sessions.size,
+      showRepository: !rail.value,
       onExternalError: () => { externalError.value = true },
     }
     case 'queries': return {
-      onSelect: () => { menu.value = 'sessions' },
+      hasProfiles: profiles.value.length > 0,
+      onSelect: () => { menu.value = profiles.value.length ? 'sessions' : 'new' },
     }
     default: return {}
   }
@@ -271,9 +273,6 @@ function actions(p: Profile) {
       </button>
       <template v-if="tab === 'queries' && active">
         <header class="connection-tabs">
-          <Button variant="ghost" :aria-label="m.back" @click="back">
-            <ChevronLeft />
-          </Button>
           <WorkspaceStrip ref="workspaceBar" :connections="workspaceItems" :active-id="activeId" touch @select="focusWorkspace" @close="requestClose" />
           <Button variant="ghost" :aria-label="$t('pages.queries.selectConnection')" @click="menu = 'sessions'">
             <Plus />
@@ -288,13 +287,10 @@ function actions(p: Profile) {
       </template>
       <template v-else>
         <header class="topline main-heading">
-          <Button v-if="tab !== 'connections'" variant="ghost" :aria-label="m.back" @click="back">
-            <ChevronLeft />
-          </Button>
           <h1 v-if="route.meta.titleKey">
             {{ $t(String(route.meta.titleKey)) }}
           </h1>
-          <Button v-if="tab === 'connections'" variant="ghost" :aria-label="$t('common.buttons.createConnection')" @click="menu = 'new'">
+          <Button v-if="tab === 'connections' && profiles.length" variant="ghost" :aria-label="$t('common.buttons.createConnection')" @click="menu = 'new'">
             <Plus />
           </Button>
         </header>

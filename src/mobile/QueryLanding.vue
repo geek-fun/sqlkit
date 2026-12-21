@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button'
 
+defineProps<{ hasProfiles: boolean }>()
 defineEmits<{ select: [] }>()
 </script>
 
@@ -9,7 +10,7 @@ defineEmits<{ select: [] }>()
     <div class="welcome">
       <span class="mark i-lucide-database" />
       <Button @click="$emit('select')">
-        {{ $t('pages.queries.selectConnection') }}
+        {{ hasProfiles ? $t('pages.queries.selectConnection') : $t('common.buttons.createConnection') }}
       </Button>
     </div>
   </div>
