@@ -596,3 +596,65 @@ test('mobile account shows the replacement device after stale selection and requ
   await expect(sheet.locator('input[name=password]')).toHaveValue('')
   expect(attempts).toHaveLength(1)
 })
+
+test('touch executes only the marked statement and honors a selection from the toolbar', async ({ page, tauri }) => {
+  const calls: string[] = []
+  tauri.handle('execute_query', (args) => {
+    calls.push(String(args.sql).trim().replace(/;$/, ''))
+    return {
+      status: 'success',
+      data: {
+        columns: ['id'],
+        columnTypes: ['int'],
+        rows: [
+          { id: calls.length },
+        ],
+      },
+    }
+  })
+  await resizeTablet(page)
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 12;')
+  const editor = page.locator('.sql-editor-container')
+  await page.keyboard.press('End')
+  await page.keyboard.insertText('\nSELECT 34;')
+  const markers = editor.locator('.sql-execute-decoration')
+  await expect(markers).toHaveCount(2)
+  await markers.first().tap()
+  await expect.poll(() => calls).toEqual(['SELECT 12'])
+  const run = page.getByRole('button', { name: 'Execute', exact: true })
+  await expect(run).toBeEnabled()
+  await editor.locator('.view-line').nth(1).tap()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Shift+Home')
+  await run.tap()
+  await expect.poll(() => calls).toEqual(['SELECT 12', 'SELECT 34'])
+  await expect(run).toBeEnabled()
+  await editor.locator('.view-line').first().tap()
+  await page.keyboard.press('Meta+Enter')
+  await expect.poll(() => calls).toEqual(['SELECT 12', 'SELECT 34', 'SELECT 12'])
+})
+
+test('pasting multiple lines preserves their order in the selected SQL', async ({ page, tauri }) => {
+  const calls: string[] = []
+  tauri.handle('execute_query', (args) => {
+    calls.push(String(args.sql))
+    return {
+      status: 'success',
+      data: { columns: [], columnTypes: [], rows: [] },
+    }
+  })
+  await resizeTablet(page)
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 0;')
+  await page.keyboard.press('ControlOrMeta+A')
+  const text = Array.from({ length: 18 }, (_, i) => `SELECT ${i + 1};`).join('\n')
+  await page.locator('.sql-editor-container :focus').evaluate((input, value) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', value)
+    input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+  }, text)
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.getByRole('button', { name: 'Execute', exact: true }).tap()
+  await expect.poll(() => calls).toEqual([text])
+})

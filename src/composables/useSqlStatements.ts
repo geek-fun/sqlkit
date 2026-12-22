@@ -496,17 +496,22 @@ export function getSqlGutterDecorations(statements: SqlStatement[]): monaco.edit
   }))
 }
 
+export function getSelectedStatement(editor: monaco.editor.IStandaloneCodeEditor): StatementToExecute | undefined {
+  const selection = editor.getSelection()
+  if (!selection || selection.isEmpty())
+    return
+  const sql = editor.getModel()?.getValueInRange(selection).trim() ?? ''
+  return { sql, source: 'selection', found: true }
+}
+
 export function getStatementToExecute(editor: monaco.editor.IStandaloneCodeEditor, statements: SqlStatement[]): StatementToExecute {
   const model = editor.getModel()
   if (!model)
     return { sql: '', source: 'full', found: false }
 
-  const selection = editor.getSelection()
-  if (selection && !selection.isEmpty()) {
-    const selectedText = model.getValueInRange(selection).trim()
-    if (selectedText)
-      return { sql: selectedText, source: 'selection', found: true }
-  }
+  const selected = getSelectedStatement(editor)
+  if (selected?.sql)
+    return selected
 
   const position = editor.getPosition()
   if (position) {

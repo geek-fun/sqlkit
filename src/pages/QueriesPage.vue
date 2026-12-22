@@ -138,6 +138,7 @@ const toggleTreeSearch = () => {
     tree.value.searchOpen = !tree.value.searchOpen
 }
 const workspaceTabs = computed(() => tabStore.tabsForWorkspace(workspaceId.value))
+const queryEditor = ref<InstanceType<typeof SQLEditor> | null>(null)
 const activeTab = computed(() => workspaceTabs.value.find(tab => tab.id === tabStore.activeTabId))
 watch([
   workspaceId,
@@ -1561,7 +1562,7 @@ function closeResultPanel() {
                         class="text-emerald-600 h-7 w-7 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-40 dark:hover:bg-emerald-500/20"
                         :disabled="!activeTab || !workspaceConnected || activeTab.isExecuting || !activeTab.content.trim()"
                         :aria-label="t('pages.queries.editor.execute')"
-                        @click="executeQuery"
+                        @click="executeQuery(isMobile ? queryEditor?.getSelection() : undefined)"
                       >
                         <span class="i-lucide-play shrink-0 h-3.5 w-3.5" />
                       </Button>
@@ -1650,6 +1651,7 @@ function closeResultPanel() {
                 <KeepAlive :max="24">
                   <SQLEditor
                     v-if="activeViewKind === 'editor' && activeTab"
+                    ref="queryEditor"
                     :key="activeTab.id"
                     v-model="editorContent"
                     height="100%"

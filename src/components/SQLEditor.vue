@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n'
 import { ProgressBar } from '@/components/ui/progress'
 import { useMonacoEditor } from '@/composables/useMonacoEditor'
 import { usePlatform } from '@/composables/usePlatform'
+import { getSelectedStatement } from '@/composables/useSqlStatements'
 import { ThemeType, useAppStore } from '@/store/appStore'
 
 type Props = {
@@ -331,7 +332,16 @@ async function handleContextMenuCopy() {
     await navigator.clipboard.writeText(statementText)
 }
 
-defineExpose({ getValue, setValue, handleFormat })
+const getSelection = () => editorInstance
+  ? getSelectedStatement(editorInstance)
+  : undefined
+
+defineExpose({
+  getValue,
+  setValue,
+  handleFormat,
+  getSelection,
+})
 </script>
 
 <template>

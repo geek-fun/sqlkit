@@ -5,6 +5,7 @@ import * as monaco from 'monaco-editor/editor/editor.api'
 
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import { onBeforeUnmount, watch } from 'vue'
+import { bindTouchEditor } from '@/mobile/touchEditor'
 import { ThemeType, useAppStore } from '@/store/appStore'
 import { applyEditorTheme } from './editorTheme'
 import { hasGrammar } from './sqlCompletion/dialects'
@@ -104,9 +105,21 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
 
   watch(() => options.isCql?.(), refreshGutterDecorations)
 
-  const statementsForExecution = () => options.isCql?.() && editor
-    ? parseSqlStatements(editor.getValue(), true)
+  const statementsForExecution = () => editor && (refreshDebounceTimer !== null || options.isCql?.())
+    ? parseSqlStatements(editor.getValue(), options.isCql?.())
     : parsedStatements
+
+  const executeAtLine = (lineNumber: number) => {
+    if (!editor || !registeredCallbacks)
+      return
+    const stmt = getStatementAtLine(statementsForExecution(), lineNumber)
+    if (stmt) {
+      registeredCallbacks.onExecuteQuery({ sql: stmt.statement, source: 'statement', found: true })
+    }
+    else {
+      registeredCallbacks.onStatementNotFound()
+    }
+  }
 
   const initEditor = (callbacks: EditorCallbacks) => {
     registeredCallbacks = callbacks
@@ -158,13 +171,7 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
         && Array.from(target.element.classList).includes(SQL_EXECUTE_GUTTER_CLASS)
         && target.position
       ) {
-        const stmt = getStatementAtLine(statementsForExecution(), target.position.lineNumber)
-        if (stmt) {
-          callbacks.onExecuteQuery({ sql: stmt.statement, source: 'statement', found: true })
-        }
-        else {
-          callbacks.onStatementNotFound()
-        }
+        executeAtLine(target.position.lineNumber)
       }
     })
 
@@ -182,17 +189,18 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
       }
     })
 
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+    const runCurrent = () => {
       if (!editor)
         return
       const result = getStatementToExecute(editor, statementsForExecution())
-      if (result.found) {
+      if (result.found)
         callbacks.onExecuteQuery(result)
-      }
-      else {
+      else
         callbacks.onStatementNotFound()
-      }
-    })
+    }
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, runCurrent)
+    if (!options.readOnly)
+      bindTouchEditor(editor, { gutterClass: SQL_EXECUTE_GUTTER_CLASS, runLine: executeAtLine, runCurrent })
 
     // Explain the statement at the cursor, mirroring Cmd+Enter semantics. The
     // command consumes F6 (stopPropagation), so the page-level fallback that
@@ -293,17 +301,7 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
     updateLanguage,
     setCompletionContext,
     dispose,
-    executeAtLine: (lineNumber: number) => {
-      if (!editor || !registeredCallbacks)
-        return
-      const stmt = getStatementAtLine(statementsForExecution(), lineNumber)
-      if (stmt) {
-        registeredCallbacks.onExecuteQuery({ sql: stmt.statement, source: 'statement', found: true })
-      }
-      else {
-        registeredCallbacks.onStatementNotFound()
-      }
-    },
+    executeAtLine,
     getStatementTextAtLine: (lineNumber: number): string | null => {
       const stmt = getStatementAtLine(statementsForExecution(), lineNumber)
       return stmt?.statement ?? null
