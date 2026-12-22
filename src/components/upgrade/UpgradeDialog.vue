@@ -8,6 +8,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { openPlan } from '@/mobile/account'
 import { UPGRADE_URL } from '../../common'
 import { useAccountStore, useEntitlementStore } from '../../store'
 import { openLoginUrl, openRegisterUrl } from '../../utils/authService'
@@ -92,7 +93,7 @@ function handleClose(openState: boolean) {
 }
 
 async function handleUpgrade() {
-  await openUrl(UPGRADE_URL)
+  await openPlan(() => openUrl(UPGRADE_URL))
 }
 
 async function handleStartFree() {

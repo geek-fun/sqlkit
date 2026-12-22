@@ -226,7 +226,7 @@ defineExpose({ focusActive })
           <Button
             variant="ghost"
             size="icon-xs"
-            class="mr-1 shrink-0 transition-opacity duration-150 focus-visible:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
+            class="workspace-tab-close mr-1 shrink-0 transition-opacity duration-150 focus-visible:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
             :class="touch || activeId === id ? '' : 'opacity-0'"
             :aria-label="$t('pages.queries.workspace.close', { name: connection.name })"
             :title="$t('pages.queries.workspace.close', { name: connection.name })"

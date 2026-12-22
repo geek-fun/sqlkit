@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PaidGate, ProBadge } from '@/components/upgrade'
+import { isMobile } from '@/mobile/platform'
 import { useAppStore } from '@/store/appStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import AiSettings from '@/views/setting/ai-settings.vue'
@@ -82,7 +83,7 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
     <!-- Tabbed settings content -->
     <Tabs
       v-model="activeTab"
-      class="px-6 py-4 flex-1 overflow-y-auto"
+      class="settings-content px-6 py-4 flex-1 overflow-y-auto"
     >
       <div class="mx-auto max-w-4xl">
         <TabsList class="mb-6 flex-wrap h-auto max-w-full justify-start">
@@ -99,11 +100,11 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
             {{ t('pages.settings.ai.tabLabel') }}
             <ProBadge v-if="!entitlementStore.isLocalUltimate" size="dot" />
           </TabsTrigger>
-          <TabsTrigger value="mcp" class="gap-1.5">
+          <TabsTrigger v-if="!isMobile" value="mcp" class="gap-1.5">
             {{ t('pages.settings.mcp.title') }}
             <ProBadge v-if="!entitlementStore.isLocalUltimate" size="dot" />
           </TabsTrigger>
-          <TabsTrigger value="jre">
+          <TabsTrigger v-if="!isMobile" value="jre">
             {{ t('pages.settings.jre.title') }}
           </TabsTrigger>
         </TabsList>
@@ -197,7 +198,7 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
         </TabsContent>
 
         <!-- MCP Bridge Tab -->
-        <TabsContent value="mcp" class="mt-0 space-y-6">
+        <TabsContent v-if="!isMobile" value="mcp" class="mt-0 space-y-6">
           <!-- Bridge status stays outside the gate: users without an active
                  subscription need the "why is it stopped" answer most. -->
           <BridgeStatus />
@@ -207,7 +208,7 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
         </TabsContent>
 
         <!-- JRE & Drivers Tab -->
-        <TabsContent value="jre" class="mt-0">
+        <TabsContent v-if="!isMobile" value="jre" class="mt-0">
           <JreDriverSection />
         </TabsContent>
       </div>

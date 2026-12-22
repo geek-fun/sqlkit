@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { isMobile } from '@/mobile/platform'
 import { ConnectionStatus, useConnectionStore, useDatabaseStore } from '@/store'
 import { getDbCapabilities } from './dbCapabilities'
 import { filterItems } from './filterItems'
@@ -403,8 +404,8 @@ defineExpose({
                   <TreeObjectButton
                     :group="group"
                     :item="item"
-                    @click="selectItem(group, item, database, schema)"
-                    @dblclick="activateItem(group, item, database, schema)"
+                    @click="selectItem(group, item, database, schema); if (isMobile) activateItem(group, item, database, schema)"
+                    @dblclick="!isMobile && activateItem(group, item, database, schema)"
                     @keydown.enter.prevent="selectItem(group, item, database, schema); activateItem(group, item, database, schema)"
                     @contextmenu="group.name === 'tables' && showTableMenu($event, itemKey(database, schema, group, item.name))"
                     @keydown.shift.f10="group.name === 'tables' && showTableMenu($event, itemKey(database, schema, group, item.name))"

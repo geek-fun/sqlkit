@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { isMobile } from '@/mobile/platform'
 
 type Props = {
   query: SavedQueryInfo
@@ -55,12 +56,17 @@ function handleAction(kind: ActionKind) {
 function handleDblClick() {
   emit('action', 'open')
 }
+
+const handleTap = (event: MouseEvent) => {
+  if (isMobile && event.target instanceof Element && !event.target.closest('button, a, [role="menuitem"]'))
+    handleDblClick()
+}
 </script>
 
 <template>
   <div
     class="ui-pressable group px-2 py-0.5 cursor-pointer transition-colors duration-150 hover:bg-accent/30 motion-reduce:transition-none"
-    @dblclick="handleDblClick"
+    @dblclick="!isMobile && handleDblClick()" @click="handleTap"
   >
     <!-- Row 1: icon + filename + menu -->
     <div class="flex gap-1.5 min-w-0 items-center">

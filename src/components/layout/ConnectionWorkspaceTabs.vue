@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { isMobile } from '@/mobile/platform'
 import { ConnectionStatus, useConnectionStore } from '@/store'
 import WorkspaceStrip from './WorkspaceStrip.vue'
 
@@ -48,7 +49,7 @@ defineExpose({
 
 <template>
   <WorkspaceStrip
-    ref="strip" :connections="connections" :active-id="activeId" :default-lead-width="defaultLeadWidth"
+    ref="strip" :touch="isMobile" :connections="connections" :active-id="activeId" :default-lead-width="defaultLeadWidth"
     @select="emit('select', $event)" @close="emit('close', $event)"
   />
 </template>

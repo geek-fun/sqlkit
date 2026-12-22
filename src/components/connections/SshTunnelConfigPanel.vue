@@ -12,6 +12,8 @@ import SshProfileDialog from '@/components/connections/SshProfileDialog.vue'
 import { Button } from '@/components/ui/button'
 import { SearchableSelect } from '@/components/ui/combobox'
 import { ProBadge } from '@/components/upgrade'
+import { openPlan } from '@/mobile/account'
+import { isMobile } from '@/mobile/platform'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { emptySshProfile, profileToTransportLayer, runSshTest, useSshProfileStore } from '@/store/sshProfileStore'
 import SshTunnelDetailsDialog from './SshTunnelDetailsDialog.vue'
@@ -27,7 +29,7 @@ const emit = defineEmits<{
 }>()
 
 const openUpgrade = () => {
-  void openUrl(UPGRADE_URL)
+  void openPlan(() => openUrl(UPGRADE_URL))
 }
 
 const { t } = useI18n()
@@ -323,7 +325,7 @@ onMounted(detectProxy)
         {{ t('components.serverForm.ssh.ultimateOnly') }}
       </span>
       <span class="text-xs text-primary-text font-medium ml-auto px-2 py-1 rounded-md bg-primary/10 shrink-0 transition-colors group-hover:bg-primary/15">
-        {{ t('plan.upgrade.cta') }}
+        {{ t(isMobile ? 'mobileAccount.manage' : 'plan.upgrade.cta') }}
       </span>
     </button>
 

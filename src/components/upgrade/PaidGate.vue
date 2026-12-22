@@ -3,6 +3,7 @@ import type { PaidFeature } from '../../common'
 import { Bot, Plug, RefreshCw, Server, Sparkles, WandSparkles } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Button } from '@/components/ui/button'
+import { isMobile } from '@/mobile/platform'
 import { useAccountStore, useEntitlementStore } from '../../store'
 import { openLoginUrl, openRegisterUrl } from '../../utils/authService'
 import { AuroraBackground, ProgressiveBlur, ShimmerButton } from './effects'
@@ -111,7 +112,7 @@ onMounted(() => {
   // Entrance sequence: poster settles (0.7s) → CTA enters (~1.2s) → CTA
   // pulses for attention (1.9s) → modal opens (2.8s). The poster's scenario
   // animation stays visible behind the modal, so the flow is never skipped.
-  if (!props.compact && props.autoPrompt) {
+  if (!isMobile && !props.compact && props.autoPrompt) {
     promptTimer = setTimeout(() => {
       if (!entitlementStore.isLocalUltimate) {
         openUpgradeDialog(props.feature, { coverCta: true })
@@ -159,9 +160,9 @@ async function handleLogin() {
                 <span class="unlock-copy">
                   <span class="unlock-copy__main">
                     <Sparkles class="unlock-copy__icon" />
-                    {{ $t('plan.gate.cta.unlock') }}
+                    {{ $t(isMobile ? (accountStore.isLoggedIn ? 'mobileAccount.manage' : 'mobileAccount.login') : 'plan.gate.cta.unlock') }}
                   </span>
-                  <span class="unlock-copy__sub">{{ $t('plan.gate.cta.unlockSub') }}</span>
+                  <span v-if="!isMobile" class="unlock-copy__sub">{{ $t('plan.gate.cta.unlockSub') }}</span>
                 </span>
               </ShimmerButton>
             </div>
@@ -229,18 +230,18 @@ async function handleLogin() {
               size="sm"
               @click="openUpgradeDialog(feature)"
             >
-              {{ $t('plan.upgrade.cta') }}
+              {{ $t(isMobile ? 'mobileAccount.manage' : 'plan.upgrade.cta') }}
             </ShimmerButton>
             <template v-else>
               <Button variant="outline" size="sm" @click="handleLogin">
                 {{ $t('plan.section.loginLink') }}
               </Button>
               <ShimmerButton size="sm" @click="handleStartFree">
-                {{ $t('plan.upgrade.startFree') }}
+                {{ $t(isMobile ? 'mobileAccount.register' : 'plan.upgrade.startFree') }}
               </ShimmerButton>
             </template>
           </div>
-          <p class="gate-card__trust-line">
+          <p v-if="!isMobile" class="gate-card__trust-line">
             {{ $t('plan.gate.trustLine') }}
           </p>
         </div>

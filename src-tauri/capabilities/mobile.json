@@ -1,13 +1,19 @@
 {
   "identifier": "mobile",
-  "platforms": ["iOS", "android"],
-  "windows": ["main"],
+  "platforms": [
+    "iOS",
+    "android"
+  ],
+  "windows": [
+    "main"
+  ],
   "permissions": [
-    "core:app:allow-register-listener",
-    "core:app:allow-remove-listener",
-    {
-      "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://github.com/geek-fun/sqlkit" }]
-    }
+    "core:default",
+    "os:default",
+    "store:default",
+    "dialog:default",
+    "deep-link:default",
+    "clipboard-manager:allow-write-text",
+    "opener:default"
   ]
 }

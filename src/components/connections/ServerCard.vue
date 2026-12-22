@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ProBadge } from '@/components/upgrade'
+import { isMobile } from '@/mobile/platform'
 import { ConnectionStatus, formatConnectionUrl, formatServerVersion, getConnectionStrategy, useEntitlementStore } from '@/store'
 import ConnectionIdentity from './ConnectionIdentity.vue'
 
@@ -85,10 +86,15 @@ const connectTooltip = computed(() =>
     ? t('components.serverCard.actions.openEditor')
     : t('components.serverCard.actions.connect'),
 )
+
+const handleTap = (event: MouseEvent) => {
+  if (isMobile && event.target instanceof Element && !event.target.closest('button, a, [role="menuitem"]'))
+    handleDoubleClick()
+}
 </script>
 
 <template>
-  <Card class="cursor-pointer transition-[box-shadow,border-color] duration-150 relative overflow-hidden hover:shadow-md motion-reduce:transition-none" @dblclick="handleDoubleClick">
+  <Card class="cursor-pointer transition-[box-shadow,border-color] duration-150 relative overflow-hidden hover:shadow-md motion-reduce:transition-none" @dblclick="!isMobile && handleDoubleClick()" @click="handleTap">
     <!-- Status indicator dot -->
     <TooltipProvider>
       <Tooltip>

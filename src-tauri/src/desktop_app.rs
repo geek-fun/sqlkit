@@ -1,3 +1,5 @@
+#[cfg(mobile)]
+mod mobile_account;
 pub mod api_response;
 pub mod database;
 pub mod download;
@@ -14,6 +16,7 @@ pub mod connection;
 pub mod commands;
 
 // Menu setup
+#[cfg(desktop)]
 pub mod menu;
 
 // Agent / AI modules
@@ -77,6 +80,7 @@ struct AuthPayload {
 }
 
 fn parse_auth_from_url(url: &str) -> Option<AuthPayload> {
+    if cfg!(mobile) { return None; }
     let url = url::Url::parse(url).ok()?;
     if url.scheme() != "sqlkit" || url.host_str() != Some("auth") {
         return None;
@@ -144,6 +148,7 @@ fn handle_run_event<R: tauri::Runtime>(app: &AppHandle<R>, event: tauri::RunEven
     }
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use crate::connection::guardian::ConnectionGuardian;
     use state::AppState;
@@ -156,20 +161,26 @@ pub fn run() {
     let store = commands::store::Store::new();
 
     let builder = tauri::Builder::default();
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_mobile_account::init());
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
         desktop::show_main_window(app);
     }));
 
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_window_state::Builder::default().build());
+    #[cfg(mobile)]
+    let builder = builder.manage(mobile::Requests::default());
     builder
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_os::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState::new())
         .manage(store.clone())
@@ -190,6 +201,7 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 store.set_app_handle(handle.clone()).await;
             });
+            #[cfg(desktop)]
             menu::create_menu(app)?;
             // Tray-visible MCP state must exist before desktop::setup spawns
             // the status refresh loop.
@@ -293,12 +305,13 @@ pub fn run() {
 
             // On non-macOS, remove native window decorations BEFORE showing
             // the window so there is no flash of the native title bar
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(all(desktop, not(target_os = "macos")))]
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_decorations(false);
             }
 
             // Show the window after full initialization
+            #[cfg(desktop)]
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
             }
@@ -309,6 +322,10 @@ pub fn run() {
             crate::ai_permissions::get_ai_permissions,
             ai_permissions::invocation::get_ai_context,
             crate::ai_permissions::save_ai_permissions,
+            #[cfg(mobile)]
+            mobile::mobile_read,
+            #[cfg(mobile)]
+            mobile::mobile_cancel,
             // SSH profile management + host-key store
             crate::ssh::commands::list_ssh_profiles,
             crate::ssh::commands::save_ssh_profile,
@@ -362,18 +379,31 @@ pub fn run() {
             commands::store_clear,
             // Connection management
             // JDBC driver management commands
+            #[cfg(desktop)]
             commands::check_jre_status,
+            #[cfg(desktop)]
             commands::download_jre,
+            #[cfg(desktop)]
             commands::remove_jre,
+            #[cfg(desktop)]
             commands::check_jre_update,
+            #[cfg(desktop)]
             commands::check_driver_update,
+            #[cfg(desktop)]
             commands::check_bridge_status,
+            #[cfg(desktop)]
             commands::download_bridge_jar,
+            #[cfg(desktop)]
             commands::remove_bridge_jar,
+            #[cfg(desktop)]
             commands::list_drivers,
+            #[cfg(desktop)]
             commands::download_driver,
+            #[cfg(desktop)]
             commands::remove_driver,
+            #[cfg(desktop)]
             commands::list_tns_aliases,
+            #[cfg(desktop)]
             commands::download_jdbc_driver_direct,
             // Connection management
             commands::save_connection,
@@ -434,18 +464,25 @@ pub fn run() {
             commands::auto_map_migration_columns,
             commands::generate_ddl_for_objects,
             commands::execute_sql_content,
+            #[cfg(mobile)]
+            crate::mobile_account::mobile_account,
             crate::consume_pending_auth,
             crate::entitlement::refresh_entitlement,
             crate::entitlement::get_entitlement,
+            #[cfg(desktop)]
             crate::entitlement::seed_entitlement,
             crate::entitlement::clear_entitlement,
             crate::session::rotate_session_now,
             crate::session::revoke_session,
             crate::session::refresh_avatar,
+            #[cfg(desktop)]
             crate::device_activation::activate_device,
             crate::device_activation::set_ui_locale,
+            #[cfg(desktop)]
             crate::mcp_bridge::get_mcp_status,
+            #[cfg(desktop)]
             crate::mcp_bridge::save_mcp_config,
+            #[cfg(desktop)]
             crate::mcp_bridge::save_mcp_policy,
         ])
         .build(tauri::generate_context!())

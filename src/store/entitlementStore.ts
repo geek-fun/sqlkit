@@ -1,6 +1,7 @@
 import type { EntitlementView, SessionPhase } from '../common'
 import { invoke } from '@tauri-apps/api/core'
 import { defineStore } from 'pinia'
+import { isMobile } from '@/mobile/platform'
 import {
   isEntitlementError,
   isSessionRejected,
@@ -84,10 +85,16 @@ export const useEntitlementStore = defineStore('entitlement', {
     async clearSessionState(): Promise<void> {
       const accountStore = useAccountStore()
       const lease = accountStore.refreshToken || null
+      if (isMobile && lease) {
+        await invoke('revoke_session', { refreshToken: lease })
+        if (accountStore.refreshToken !== lease)
+          return
+      }
       accountStore.clearAuth()
       this.sessionRejections = 0
       useDeviceStore().$reset()
-      void invoke('revoke_session', { refreshToken: lease }).catch(() => {})
+      if (!isMobile)
+        void invoke('revoke_session', { refreshToken: lease }).catch(() => {})
       await this.clearCachedEntitlement()
     },
     async handleSessionLoss(): Promise<void> {

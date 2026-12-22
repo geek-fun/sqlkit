@@ -748,6 +748,7 @@ async fn send_shutdown(handle: &AppHandle) -> Option<tokio::task::JoinHandle<()>
 }
 
 /// The bridge only runs for a session confirmed in this app run.
+#[cfg(desktop)]
 pub fn sync_with_entitlement(handle: &AppHandle) {
     use tauri::Manager;
 
@@ -1786,3 +1787,6 @@ mod tests {
         server.abort();
     }
 }
+
+#[cfg(mobile)]
+pub fn sync_with_entitlement(_: &tauri::AppHandle) {}

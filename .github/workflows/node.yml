@@ -25,6 +25,9 @@ jobs:
     steps:
       - name: Github checkout
         uses: actions/checkout@v5
+      - name: Check for signing files and credentials
+        if: matrix.os == 'ubuntu-latest'
+        run: bash scripts/check-credentials.sh
       - name: install Rust stable
         uses: dtolnay/rust-toolchain@stable
         if: matrix.os == 'ubuntu-latest'

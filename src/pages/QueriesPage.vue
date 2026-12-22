@@ -5,6 +5,7 @@ import type { TableInfo } from '@/store/databaseStore'
 import type { QueryTab, TableViewSubPage } from '@/store/tabStore'
 import type { ApiResponse } from '@/types/api'
 import { invoke } from '@tauri-apps/api/core'
+import { useWindowSize } from '@vueuse/core'
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -28,6 +29,7 @@ import { toast } from '@/composables/useNotifications'
 import { usePlatform } from '@/composables/usePlatform'
 import { useSqlFormatter } from '@/composables/useSqlFormatter'
 import { browseApi, loadQueryFile, saveQueryFile, saveQueryFileAs, saveQueryMetadata } from '@/datasources'
+import { isMobile } from '@/mobile/platform'
 import { ConnectionStatus, useAppStore, useConnectionStore, useDatabaseStore, useTabStore } from '@/store'
 import { DatabaseType } from '@/store/connectionStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
@@ -52,6 +54,9 @@ const workspaceTreeKey = (id: string) => `${id}:${workspaceTreeEpochs.value[id] 
 const isPageActive = ref(true)
 const DEFAULT_SIDEBAR_WIDTH = 250
 const sidebarWidth = ref(DEFAULT_SIDEBAR_WIDTH)
+const { width: viewportWidth } = useWindowSize()
+const compactTree = computed(() => isMobile && viewportWidth.value < 768)
+const showTree = ref(false)
 const workspaceTabsRef = ref<InstanceType<typeof ConnectionWorkspaceTabs>>()
 const workspacePanel = ref<HTMLElement>()
 const tabStageRef = ref<HTMLElement>()
@@ -134,6 +139,10 @@ const toggleTreeSearch = () => {
 }
 const workspaceTabs = computed(() => tabStore.tabsForWorkspace(workspaceId.value))
 const activeTab = computed(() => workspaceTabs.value.find(tab => tab.id === tabStore.activeTabId))
+watch([
+  workspaceId,
+  () => activeTab.value?.id,
+], () => { showTree.value = false })
 const showResultPanel = computed({
   get: () => {
     const tab = activeTab.value
@@ -818,6 +827,7 @@ async function handleDestructiveConfirm() {
 }
 
 function handleSelectTable(table: TableInfo, database: string, schema?: string) {
+  showTree.value = false
   const connId = getActiveConnectionId()
   if (!connId)
     return
@@ -1361,6 +1371,15 @@ function closeResultPanel() {
 
 <template>
   <div class="h-full">
+    <Teleport v-if="isPageActive && compactTree && workspaceId" to="#app-main-bar-actions" defer>
+      <button
+        type="button" class="ui-pressable flex items-center justify-center"
+        :aria-label="t('components.databaseBrowser.title')" :aria-expanded="showTree"
+        @click="showTree = !showTree"
+      >
+        <span class="i-lucide-panel-left h-5 w-5" aria-hidden="true" />
+      </button>
+    </Teleport>
     <Teleport v-if="isPageActive && tabStore.workspaceIds?.length" to="#app-main-bar-leading" defer>
       <ConnectionWorkspaceTabs
         ref="workspaceTabsRef"
@@ -1383,8 +1402,9 @@ function closeResultPanel() {
       <div class="flex flex-1 overflow-hidden">
         <!-- Sidebar -->
         <div
+          v-show="!compactTree || showTree"
           class="query-sidebar bg-chrome flex shrink-0 flex-col relative"
-          :style="{ width: `${sidebarWidth}px` }"
+          :style="{ width: compactTree ? '100%' : `${sidebarWidth}px` }"
         >
           <DatabaseTreeToolbar
             v-if="workspaceId && workspaceConnected"
@@ -1447,7 +1467,7 @@ function closeResultPanel() {
           </SidebarSplitView>
 
           <!-- Resize handle straddles the divider so the seam stays a single hairline -->
-          <div class="w-2 translate-x-1/2 inset-y-0 right-0 absolute z-30">
+          <div v-if="!compactTree" class="w-2 translate-x-1/2 inset-y-0 right-0 absolute z-30">
             <ResizeHandle
               v-model="sidebarWidth"
               :label="t('common.resize.databaseSidebar')"
@@ -1461,7 +1481,7 @@ function closeResultPanel() {
         </div>
 
         <!-- Editor area -->
-        <div class="flex flex-1 flex-col overflow-hidden">
+        <div v-show="!compactTree || !showTree" class="flex flex-1 flex-col overflow-hidden">
           <!-- Tabs -->
           <QueryTabs
             ref="queryTabsRef"

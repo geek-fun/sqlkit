@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { isMobile } from '@/mobile/platform'
 
 type AccountState = {
   sessionRevision: number
@@ -29,17 +30,19 @@ export const useAccountStore = defineStore('account', {
     avatar: '',
     avatarExpiresAt: 0,
   }),
-  persist: {
-    pick: [
-      'token',
-      'refreshToken',
-      'username',
-      'email',
-      'userId',
-      'avatar',
-      'avatarExpiresAt',
-    ],
-  },
+  persist: isMobile
+    ? false
+    : {
+        pick: [
+          'token',
+          'refreshToken',
+          'username',
+          'email',
+          'userId',
+          'avatar',
+          'avatarExpiresAt',
+        ],
+      },
   getters: {
     isLoggedIn: (state): boolean => state.token.length > 0,
   },

@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { ProBadge } from '@/components/upgrade'
+import { openPlan } from '@/mobile/account'
+import { isMobile } from '@/mobile/platform'
 import { useEntitlementStore } from '@/store'
 import AccessLevelPicker from './AccessLevelPicker.vue'
 
@@ -95,11 +97,11 @@ const selectPreset = (value: string) => {
     v-if="!canEdit"
     type="button"
     class="group px-3 py-2.5 text-left border rounded-lg border-dashed flex gap-2.5 w-full cursor-pointer transition-colors items-center hover:bg-accent/50"
-    @click="openUrl(UPGRADE_URL)"
+    @click="openPlan(() => openUrl(UPGRADE_URL))"
   >
     <ProBadge size="xs" />
     <span class="text-sm text-muted-foreground truncate transition-colors group-hover:text-foreground/80">{{ t('aiPermissions.ultimateOnly') }}</span>
-    <span class="text-xs text-primary-text font-medium ml-auto px-2 py-1 rounded-md bg-primary/10 shrink-0 transition-colors group-hover:bg-primary/15">{{ t('plan.upgrade.cta') }}</span>
+    <span class="text-xs text-primary-text font-medium ml-auto px-2 py-1 rounded-md bg-primary/10 shrink-0 transition-colors group-hover:bg-primary/15">{{ t(isMobile ? 'mobileAccount.manage' : 'plan.upgrade.cta') }}</span>
   </button>
   <details v-else :open="expanded" class="group border border-border rounded-lg" @toggle="expanded = ($event.target as HTMLDetailsElement).open">
     <summary class="text-sm font-medium p-3 list-none rounded-lg flex gap-2 cursor-pointer items-center justify-between focus-visible:outline-none [&::-webkit-details-marker]:hidden focus-visible:ring-2 focus-visible:ring-ring">

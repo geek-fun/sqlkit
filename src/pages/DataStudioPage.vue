@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ServerConnection } from '@/store/connectionStore'
-import { onClickOutside, useEventListener } from '@vueuse/core'
+import { onClickOutside, useEventListener, useWindowSize } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -15,6 +15,7 @@ import { PaidGate } from '@/components/upgrade'
 import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
 import { useDataStudioChatAgent } from '@/composables/useDataStudioChatAgent'
 import { usePlatform } from '@/composables/usePlatform'
+import { isMobile } from '@/mobile/platform'
 import { useAppStore } from '@/store'
 import { DatabaseType, useConnectionStore } from '@/store/connectionStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -279,12 +280,24 @@ const reloadIfIdle = (sessionId: string) => {
     void dataStudioStore.reloadSessionMessages(sessionId)
 }
 
+const { width: studioWidth } = useWindowSize()
+const closeCompactHistory = () => {
+  if (isMobile && studioWidth.value < 768 && sidebarOpen.value) {
+    dataStudioStore.toggleSidebar()
+  }
+}
+watch(() => studioWidth.value < 768, closeCompactHistory, { immediate: true })
+
 const switchSession = (sessionId: string) => {
+  closeCompactHistory()
   dataStudioStore.setActiveSession(sessionId)
   reloadIfIdle(sessionId)
 }
 
-const startNewSession = () => dataStudioStore.setActiveSession('')
+const startNewSession = () => {
+  closeCompactHistory()
+  dataStudioStore.setActiveSession('')
+}
 
 const goBack = () => {
   if (!canNavigateBack.value)
@@ -412,7 +425,7 @@ function syncAllProviderModels() {
           </TooltipTrigger>
           <TooltipContent>{{ sidebarLabel }}</TooltipContent>
         </Tooltip>
-        <div class="flex-1 h-full min-w-1" data-tauri-drag-region />
+        <div class="flex-1 h-full min-w-1" :data-tauri-drag-region="isMobile ? undefined : ''" />
         <div class="flex shrink-0 gap-0.5 items-center">
           <Tooltip>
             <TooltipTrigger as-child>
@@ -476,7 +489,7 @@ function syncAllProviderModels() {
         <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
       </Transition>
       <Transition name="title-swap" mode="out-in">
-        <h1 :key="sessionTitle" class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle" data-tauri-drag-region>
+        <h1 :key="sessionTitle" class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle" :data-tauri-drag-region="isMobile ? undefined : ''">
           {{ sessionTitle }}
         </h1>
       </Transition>

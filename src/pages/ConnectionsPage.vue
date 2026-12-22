@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { openUpgradeDialog } from '@/components/upgrade'
 import { toast } from '@/composables/useNotifications'
+import { isMobile } from '@/mobile/platform'
 import { ConnectionStatus, useConnectionStore, useEntitlementStore } from '@/store'
 import { useSshProfileStore } from '@/store/sshProfileStore'
 
@@ -582,6 +583,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
         />
 
         <Card
+          v-if="!isMobile"
           class="ui-pressable border-dashed cursor-pointer transition-colors duration-150 hover:border-primary hover:bg-accent/50 motion-reduce:transition-none"
           @click="handleAddConnection"
         >
@@ -608,6 +610,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
     <!-- Floating Add Connection — INSIDE the relative page container so the
            absolute anchor tracks the content edge even with a side panel open -->
     <button
+      :aria-label="t('pages.connections.addNew')"
       class="ui-pressable text-white rounded-full bg-blue-600 flex h-14 w-14 cursor-pointer shadow-lg transition-colors duration-150 items-center bottom-6 right-6 justify-center absolute focus-visible:outline-none dark:bg-blue-600 hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none dark:hover:bg-blue-700"
       @click="handleAddConnection"
     >

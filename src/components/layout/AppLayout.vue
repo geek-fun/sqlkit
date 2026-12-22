@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 import { openUpgradeDialog } from '@/components/upgrade'
 import { usePlatform } from '@/composables/usePlatform'
 import { shouldReserveMacTrafficLightInset, useWindowControls } from '@/composables/useWindowControls'
+import { isMobile } from '@/mobile/platform'
 import { useDataStudioStore } from '@/store/dataStudioStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { useTabStore } from '@/store/tabStore'
@@ -242,7 +243,7 @@ onBeforeUnmount(() => {
       >
         <AppMainBar
           :page-title="pageTitle"
-          :show-window-controls="platformReady && !isMac"
+          :show-window-controls="!isMobile && platformReady && !isMac"
           :leading-track="leadingTrack"
           :has-leading="hasLeading"
         >
