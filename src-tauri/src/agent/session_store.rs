@@ -782,18 +782,73 @@ pub async fn migrate_session_metadata(
     .await
 }
 
-pub(crate) fn recover_stuck_sessions(conn: &rusqlite::Connection) -> Result<(), String> {
-    conn.execute_batch("UPDATE agent_sessions SET status = 'idle' WHERE status IN ('running', 'waiting_confirmation');
-      UPDATE agent_tool_calls SET status = 'interrupted' WHERE status IN ('pending','approved','executing');
-      UPDATE confirmation_rules SET action = CASE WHEN action = 'allow_always' THEN 'allow' ELSE 'deny' END
-      WHERE action NOT IN ('allow','deny');").map_err(|e| e.to_string())
-}
-
 #[cfg(test)]
 mod history_tests {
     use super::*;
     use serde_json::json;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn desktop_v2_upgrade_preserves_history_and_recovers_only_unfinished_work() {
+        let db = data_studio_agent::storage::db::open(std::path::Path::new(":memory:")).unwrap();
+        // Desktop schema v2 had pin/archive metadata but no scope or audit table.
+        db.0.lock().unwrap().execute_batch(
+            "CREATE TABLE agent_sessions (
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL,
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                sources TEXT NOT NULL DEFAULT '[]', permissions_mode TEXT NOT NULL DEFAULT 'Ask',
+                model_id TEXT, pinned_at INTEGER, archived_at INTEGER, title_customized INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE confirmation_rules (
+                id TEXT PRIMARY KEY, session_id TEXT NOT NULL, tool_name TEXT NOT NULL,
+                action TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE(session_id, tool_name)
+             );
+             INSERT INTO agent_sessions (id,title,status,created_at,updated_at,pinned_at,title_customized)
+                VALUES ('chat','Saved','waiting_confirmation',1,2,3,1);
+             INSERT INTO agent_sessions (id,title,status,created_at,updated_at,archived_at)
+                VALUES ('past','Archived','idle',1,2,4);
+             INSERT INTO confirmation_rules VALUES ('rule','chat','read','allow_always',1);
+             PRAGMA user_version = 2;",
+        ).unwrap();
+        crate::db::initialize_agent_db(&db).unwrap();
+        db.0.lock()
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO agent_messages VALUES ('m','chat','assistant','Previous',5);
+             INSERT INTO agent_tool_calls VALUES ('t','m','chat','read','{}','executing',6);
+             INSERT INTO agent_tool_calls VALUES ('c','m','chat','read','{}','completed',7);",
+            )
+            .unwrap();
+        crate::db::initialize_agent_db(&db).unwrap();
+        crate::db::initialize_agent_db(&db).unwrap();
+
+        let conn = db.0.lock().unwrap();
+        let count = |sql: &str| conn.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap();
+        assert_eq!(count("PRAGMA user_version"), 3);
+        assert_eq!(count("SELECT COUNT(*) FROM agent_sessions WHERE id='chat' AND scope_id IS NULL
+            AND title='Saved' AND title_customized=1 AND pinned_at=3 AND status='idle' AND updated_at=2"), 1);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM agent_sessions WHERE id='past' AND archived_at=4"),
+            1
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM agent_messages WHERE content='Previous'"),
+            1
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM agent_tool_calls WHERE id='t' AND status='interrupted'"),
+            1
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM agent_tool_calls WHERE id='c' AND status='completed'"),
+            1
+        );
+        assert_eq!(count("SELECT COUNT(*) FROM agent_audit_log"), 0);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM confirmation_rules WHERE id='rule' AND action='allow'"),
+            1
+        );
+    }
 
     #[test]
     fn startup_interrupts_queued_tools_and_canonicalizes_confirmation_rules() {
@@ -808,8 +863,10 @@ mod history_tests {
         for status in ["pending", "approved", "executing", "done"] {
             conn.execute("INSERT INTO agent_tool_calls(id,message_id,session_id,tool_name,arguments,status,created_at) VALUES (?1,'m','s','read','{}',?1,1)",[status]).unwrap();
         }
-        recover_stuck_sessions(&conn).unwrap();
-        recover_stuck_sessions(&conn).unwrap();
+        drop(conn);
+        crate::db::initialize_agent_db(&db).unwrap();
+        crate::db::initialize_agent_db(&db).unwrap();
+        let conn = db.0.lock().unwrap();
         let counts: (i64,String,String) = conn.query_row("SELECT COUNT(*), (SELECT status FROM agent_sessions), (SELECT action FROM confirmation_rules) FROM agent_tool_calls WHERE status='interrupted'",[],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))).unwrap();
         assert_eq!(counts, (3, "idle".into(), "deny".into()));
     }
@@ -828,9 +885,9 @@ mod history_tests {
             "INSERT INTO agent_sessions (id,title,created_at,updated_at) VALUES ('chat','New Chat',1,2)",
             [],
         ).unwrap();
-        crate::db::migrate_conversations(&db).unwrap();
-        crate::db::migrate_conversations(&db).unwrap();
-        assert!(db::get_schema_version(&db).unwrap() >= 2);
+        crate::db::initialize_agent_db(&db).unwrap();
+        crate::db::initialize_agent_db(&db).unwrap();
+        assert!(db::get_schema_version(&db).unwrap() >= 3);
 
         let store = SqliteSessionStore::new(db.clone());
         store
@@ -917,8 +974,7 @@ mod history_tests {
             .execute_batch("PRAGMA foreign_keys = ON;")
             .unwrap();
         let db = AgentDb(std::sync::Arc::new(std::sync::Mutex::new(connection)));
-        data_studio_agent::storage::db::migrate(&db).unwrap();
-        crate::db::migrate_conversations(&db).unwrap();
+        crate::db::initialize_agent_db(&db).unwrap();
         let mut conn = db.0.lock().unwrap();
         conn.execute_batch(
             "INSERT INTO agent_sessions (id,title,created_at,updated_at,pinned_at,archived_at) VALUES

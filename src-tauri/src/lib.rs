@@ -215,12 +215,7 @@ pub fn run() {
                 .map_err(|e| format!("Failed to resolve app data dir: {}", e))?;
             let db_path = app_data_dir.join("agent.sqlite");
             let agent_db = storage::db::open(&db_path)?;
-            storage::db::migrate(&agent_db)?;
-            db::migrate_conversations(&agent_db)?;
-            {
-                let conn = agent_db.0.lock().map_err(|e| e.to_string())?;
-                agent::session_store::recover_stuck_sessions(&conn)?;
-            }
+            db::initialize_agent_db(&agent_db)?;
             app.manage(agent_db);
 
             use std::collections::HashMap;
