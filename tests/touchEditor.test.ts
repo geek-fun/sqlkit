@@ -2,7 +2,7 @@
 import { bindTouchEditor } from '@/mobile/touchEditor'
 
 type Editor = Parameters<typeof bindTouchEditor>[0]
-const mount = (mobile = true) => {
+const mount = (mobile = true, executable = true) => {
   document.body.innerHTML = '<div class="monaco-editor"><div class="margin"></div><div class="view-lines"></div><textarea class="inputarea"></textarea></div>'
   document.documentElement.classList.toggle('touch-app', mobile)
   const root = document.querySelector<HTMLElement>('.monaco-editor')!
@@ -18,6 +18,13 @@ const mount = (mobile = true) => {
   const listen = () => ({
     dispose: jest.fn(),
   })
+  let render = () => {}
+  let changeModel = () => {}
+  let editContent = () => {}
+  const model = {
+    getVersionId: () => version,
+    getWordAtPosition: (): { startColumn: number, endColumn: number } | null => ({ startColumn: 3, endColumn: 8 }),
+  }
   const editor = {
     getDomNode: () => root,
     getSelection: () => ({
@@ -25,13 +32,10 @@ const mount = (mobile = true) => {
       getStartPosition: () => ({ lineNumber: 2, column: 3 }),
       getEndPosition: () => ({ lineNumber: 2, column: 8 }),
     }),
-    getScrolledVisiblePosition: () => ({ top: 10, left: 10, height: 20 }),
+    getScrolledVisiblePosition: (_point: { column: number }): { top: number, left: number, height: number } | null => ({ top: 10, left: 10, height: 20 }),
     hasTextFocus: () => false,
-    getLayoutInfo: () => ({}),
-    getModel: () => ({
-      getVersionId: () => version,
-      getWordAtPosition: () => ({ startColumn: 3, endColumn: 8 }),
-    }),
+    getLayoutInfo: () => ({ contentLeft: 20, contentWidth: 80, height: 100 }),
+    getModel: () => model,
     getLineDecorations: (line: number) => line === 2
       ? [
           {
@@ -40,7 +44,7 @@ const mount = (mobile = true) => {
           },
         ]
       : [],
-    getTargetAtClientPoint: (x: number, y: number) => ({
+    getTargetAtClientPoint: (x: number, y: number): { type: number, position: { lineNumber: number, column: number } } | null => ({
       type: x < 10
         ? 4
         : 6,
@@ -51,19 +55,34 @@ const mount = (mobile = true) => {
     focus: jest.fn(),
     updateOptions: jest.fn(),
     onDidChangeCursorSelection: listen,
-    onDidScrollChange: listen,
+    onDidScrollChange: (fn: () => void) => {
+      render = fn
+      return listen()
+    },
     onDidLayoutChange: listen,
     onDidFocusEditorText: listen,
     onDidBlurEditorText: listen,
-    onDidChangeModel: listen,
-    onDidChangeModelContent: listen,
+    onDidChangeModel: (fn: () => void) => {
+      changeModel = fn
+      return listen()
+    },
+    onDidChangeModelContent: (fn: () => void) => {
+      editContent = fn
+      return listen()
+    },
     onDidDispose: (fn: () => void) => { dispose = fn },
   }
   root.getClientRects = () => [
     { width: 100, height: 100 },
   ] as unknown as DOMRectList
-  bindTouchEditor(editor as unknown as Editor, { gutterClass: 'run', runLine, runCurrent })
+  bindTouchEditor(editor as unknown as Editor, executable
+    ? { gutterClass: 'run', runLine, runCurrent }
+    : undefined)
   return {
+    editor,
+    render,
+    changeModel,
+    editContent,
     root,
     input,
     lines,
@@ -77,8 +96,8 @@ const mount = (mobile = true) => {
   }
 }
 
-const touch = (target: Element, type: string, x: number, y: number) => {
-  const point = { clientX: x, clientY: y, identifier: 1 }
+const touch = (target: Element, type: string, x: number, y: number, identifier = 1) => {
+  const point = { clientX: x, clientY: y, identifier }
   const event = new Event(type, { bubbles: true, cancelable: true })
   Object.assign(event, {
     touches: type === 'touchend'
@@ -215,4 +234,213 @@ it('stops handling input on disposal and leaves desktop editors unchanged', () =
     input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyUndo', cancelable: true }))
     expect(trigger).not.toHaveBeenCalled()
   }
+})
+
+it('positions grips inside the text viewport and hides clipped or unfocused endpoints', () => {
+  const { root, editor, render } = mount()
+  const [start, end] = Array.from(root.querySelectorAll<HTMLElement>('.editor-selection-grip'))
+  editor.hasTextFocus = () => true
+  editor.getScrolledVisiblePosition = ({ column }) => column === 3
+    ? { left: 24, top: 0, height: 20 }
+    : { left: 98, top: 90, height: 20 }
+  render()
+  expect([start.hidden, end.hidden]).toEqual([false, false])
+  expect([
+    start.style.left,
+    start.style.top,
+    end.style.left,
+    end.style.top,
+  ]).toEqual(['24px', '12px', '98px', '88px'])
+  editor.getScrolledVisiblePosition = ({ column }) => ({
+    left: column === 3
+      ? 19
+      : 55,
+    top: 10,
+    height: 20,
+  })
+  render()
+  expect([start.hidden, end.hidden]).toEqual([true, false])
+  editor.getScrolledVisiblePosition = ({ column }) => ({
+    left: column === 3
+      ? 101
+      : 55,
+    top: column === 3
+      ? 10
+      : 100,
+    height: 20,
+  })
+  render()
+  expect([start.hidden, end.hidden]).toEqual([true, true])
+  editor.getScrolledVisiblePosition = () => ({ top: 2, left: 60, height: 20 })
+  editor.hasTextFocus = () => false
+  render()
+  expect([start.hidden, end.hidden]).toEqual([true, true])
+})
+
+it('abandons pending holds and gutter taps on a tab or content change, even at the same version', () => {
+  jest.useFakeTimers()
+  const { lines, margin, changeModel, editContent, runLine, setSelection, root, dispose } = mount()
+  for (const reset of [changeModel, editContent]) {
+    touch(margin, 'touchstart', 5, 2)
+    reset()
+    touch(margin, 'touchend', 5, 2)
+    touch(lines, 'touchstart', 16, 2)
+    reset()
+    jest.advanceTimersByTime(500)
+  }
+  touch(lines, 'touchstart', 16, 2)
+  jest.advanceTimersByTime(500)
+  changeModel()
+  expect(root.classList.contains('dragging-selection')).toBe(false)
+  touch(lines, 'touchmove', 30, 3)
+  touch(lines, 'touchstart', 16, 2)
+  dispose()
+  jest.advanceTimersByTime(500)
+  expect(setSelection).toHaveBeenCalledTimes(1)
+  expect(runLine).not.toHaveBeenCalled()
+})
+
+it('rejects a long gutter press, another finger, an unmarked line or a hidden editor', () => {
+  jest.useFakeTimers()
+  const { margin, runLine, root } = mount()
+  expect(touch(margin, 'touchstart', 5, 4).defaultPrevented).toBe(false)
+  expect(touch(margin, 'touchstart', 12, 2).defaultPrevented).toBe(false)
+  touch(margin, 'touchstart', 5, 2)
+  jest.advanceTimersByTime(450)
+  touch(margin, 'touchend', 5, 2)
+  touch(margin, 'touchstart', 5, 2)
+  touch(margin, 'touchend', 5, 2, 2)
+  touch(margin, 'touchstart', 5, 2)
+  touch(margin, 'touchmove', 5, 2, 2)
+  touch(margin, 'touchend', 5, 2)
+  touch(margin, 'touchstart', 5, 2)
+  root.getClientRects = () => [] as unknown as DOMRectList
+  touch(margin, 'touchend', 5, 2)
+  expect(runLine).not.toHaveBeenCalled()
+})
+
+it('keeps the original word within its bounds and extends to the final release position', () => {
+  jest.useFakeTimers()
+  const { lines, root, setSelection } = mount()
+  touch(lines, 'touchstart', 5, 2)
+  jest.advanceTimersByTime(450)
+  touch(lines, 'touchmove', 7, 2)
+  expect(setSelection).toHaveBeenLastCalledWith({
+    startLineNumber: 2,
+    endLineNumber: 2,
+    startColumn: 3,
+    endColumn: 8,
+  })
+  touch(lines, 'touchmove', 1, 2)
+  expect(setSelection).toHaveBeenLastCalledWith({
+    selectionStartLineNumber: 2,
+    selectionStartColumn: 8,
+    positionLineNumber: 2,
+    positionColumn: 1,
+  })
+  expect(touch(lines, 'touchend', 20, 2).defaultPrevented).toBe(true)
+  expect(setSelection).toHaveBeenLastCalledWith({
+    selectionStartLineNumber: 2,
+    selectionStartColumn: 3,
+    positionLineNumber: 2,
+    positionColumn: 20,
+  })
+  expect(root.dispatchEvent(new Event('-monaco-gesturetap', { cancelable: true }))).toBe(false)
+  jest.runOnlyPendingTimers()
+  expect(root.dispatchEvent(new Event('-monaco-gesturetap', { cancelable: true }))).toBe(true)
+})
+
+it('does not invent a word on whitespace or start a drag outside the text', () => {
+  jest.useFakeTimers()
+  const { root, lines, editor, setSelection } = mount()
+  touch(lines, 'touchstart', 11, 2)
+  touch(lines, 'touchend', 11, 2)
+  jest.advanceTimersByTime(500)
+  touch(root, 'touchstart', 10, 2)
+  jest.advanceTimersByTime(500)
+  editor.getTargetAtClientPoint = () => null
+  touch(lines, 'touchstart', 10, 2)
+  jest.advanceTimersByTime(500)
+  expect(setSelection).not.toHaveBeenCalled()
+  editor.getTargetAtClientPoint = () => ({
+    type: 6,
+    position: { lineNumber: 4, column: 11 },
+  })
+  editor.getModel().getWordAtPosition = () => null
+  touch(lines, 'touchstart', 11, 4)
+  jest.advanceTimersByTime(500)
+  expect(setSelection).toHaveBeenCalledWith({
+    startLineNumber: 4,
+    endLineNumber: 4,
+    startColumn: 11,
+    endColumn: 11,
+  })
+  editor.getTargetAtClientPoint = () => null
+  touch(lines, 'touchmove', 18, 5)
+  expect(setSelection).toHaveBeenCalledTimes(1)
+  touch(lines, 'touchcancel', 18, 5)
+  editor.getScrolledVisiblePosition = () => null
+  touch(root.querySelector('.editor-selection-grip')!, 'touchstart', 11, 4)
+  expect(root.classList.contains('dragging-selection')).toBe(false)
+})
+
+it('handles non-cancelable history once on input and leaves other shortcuts to Monaco', () => {
+  const { input, trigger, runCurrent } = mount()
+  input.className = 'ime-text-area'
+  const history = { bubbles: true, inputType: 'historyUndo' }
+  input.dispatchEvent(new InputEvent('beforeinput', history))
+  input.dispatchEvent(new InputEvent('input', { ...history, isComposing: true }))
+  expect(trigger).not.toHaveBeenCalled()
+  input.dispatchEvent(new InputEvent('input', history))
+  expect(trigger.mock.calls).toEqual([
+    ['keyboard', 'undo', null],
+  ])
+  for (const extra of [
+    { altKey: true },
+    { shiftKey: true },
+    { key: 's' },
+  ]) {
+    expect(input.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter',
+      ctrlKey: true,
+      cancelable: true,
+      bubbles: true,
+      ...extra,
+    }))).toBe(true)
+  }
+  expect(runCurrent).not.toHaveBeenCalled()
+})
+
+it('keeps editing history available without installing query commands in other editors', () => {
+  const { input, margin, editor, trigger, runCurrent, runLine } = mount(true, false)
+  expect(editor.updateOptions).not.toHaveBeenCalled()
+  expect(touch(margin, 'touchstart', 5, 2).defaultPrevented).toBe(false)
+  touch(margin, 'touchend', 5, 2)
+  expect(input.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Enter',
+    metaKey: true,
+    cancelable: true,
+    bubbles: true,
+  }))).toBe(true)
+  expect(runLine).not.toHaveBeenCalled()
+  expect(runCurrent).not.toHaveBeenCalled()
+  input.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyRedo', cancelable: true, bubbles: true }))
+  expect(trigger).toHaveBeenCalledWith('keyboard', 'redo', null)
+})
+
+it('does not start a hold for two fingers or select in an editor hidden during the hold', () => {
+  jest.useFakeTimers()
+  const { lines, root, setSelection, editor } = mount()
+  const first = { identifier: 1, clientX: 14, clientY: 2 }
+  const second = { ...first, identifier: 2, clientX: 18 }
+  lines.dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true }), {
+    touches: [first, second],
+  }))
+  jest.advanceTimersByTime(500)
+  expect(setSelection).not.toHaveBeenCalled()
+  touch(lines, 'touchstart', 14, 2)
+  root.getClientRects = () => [] as unknown as DOMRectList
+  jest.advanceTimersByTime(500)
+  expect(setSelection).not.toHaveBeenCalled()
+  expect(editor.focus).not.toHaveBeenCalled()
 })

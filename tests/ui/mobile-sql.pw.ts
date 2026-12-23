@@ -658,3 +658,62 @@ test('pasting multiple lines preserves their order in the selected SQL', async (
   await page.getByRole('button', { name: 'Execute', exact: true }).tap()
   await expect.poll(() => calls).toEqual([text])
 })
+
+test('a long press extends across tokens and executes only the dragged text', async ({ page, tauri }) => {
+  const calls: string[] = []
+  tauri.handle('execute_query', (args) => {
+    calls.push(String(args.sql))
+    return {
+      status: 'success',
+      data: { columns: [], columnTypes: [], rows: [] },
+    }
+  })
+  await resizeTablet(page)
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 12345 FROM orders;')
+  const editor = page.locator('.sql-editor-container')
+  const line = editor.locator('.view-line').first()
+  const [start, end] = await line.evaluate((row) => {
+    const at = (offset: number) => {
+      const nodes = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+      let remaining = offset
+      while (nodes.nextNode()) {
+        const node = nodes.currentNode
+        const length = node.textContent?.length ?? 0
+        if (remaining <= length) {
+          const range = document.createRange()
+          range.setStart(node, remaining)
+          range.collapse(true)
+          const rect = range.getBoundingClientRect()
+          return { x: rect.left, y: rect.top + rect.height / 2 }
+        }
+        remaining -= length
+      }
+      throw new Error('Character outside the rendered query')
+    }
+    return [
+      at(2),
+      at('SELECT 12345'.length),
+    ]
+  })
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [start],
+    })
+    await expect(editor.locator('.dragging-selection')).toHaveCount(1)
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [end],
+    })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(editor.locator('.editor-selection-grip:visible')).toHaveCount(2)
+    expect(calls).toEqual([])
+    await page.getByRole('button', { name: 'Execute', exact: true }).tap()
+    await expect.poll(() => calls).toEqual(['SELECT 12345'])
+  }
+  finally {
+    await session.detach()
+  }
+})
