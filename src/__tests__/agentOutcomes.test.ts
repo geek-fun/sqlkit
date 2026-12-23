@@ -87,7 +87,7 @@ describe('tool outcome notices', () => {
   it('labels an earlier denial as history after the user sends a new request', async () => {
     const wrapper = render()
     await wrapper.setProps({ historical: true })
-    expect(wrapper.get('[role="alert"]').text()).toContain('Previous attempt blocked')
+    expect(wrapper.get('[role="note"]').text()).toContain('Previous attempt blocked')
   })
 
   it('distinguishes user rejection without offering to change permissions', () => {

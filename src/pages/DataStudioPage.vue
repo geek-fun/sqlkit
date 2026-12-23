@@ -150,7 +150,9 @@ const permissionMenuOpen = computed(() =>
   permissionMenuSessionId.value !== undefined && permissionMenuSessionId.value === activeSession.value?.id,
 )
 const showModifyModal = ref(false)
-const selectedSourceIdx = ref<number>(-1)
+const selectedSource = ref<{ sessionId: string, sourceId: string }>()
+const addingSource = ref(false)
+const sourceError = ref('')
 const addSourceOpen = ref(false)
 const addSourceQuery = ref('')
 const addSourceSelectedId = ref('')
@@ -158,6 +160,7 @@ const addSourceMode = ref<'Ask' | 'Inherit'>('Inherit')
 const addSourcePickerRef = ref<HTMLElement | null>(null)
 
 function resetAddSourceState() {
+  sourceError.value = ''
   addSourceOpen.value = false
   addSourceQuery.value = ''
   addSourceSelectedId.value = ''
@@ -223,13 +226,21 @@ function selectAddConnection(conn: ServerConnection) {
 }
 
 async function confirmAddSource() {
-  if (!addSourceSelectedId.value)
+  if (!addSourceSelectedId.value || addingSource.value || isArchived.value)
     return
   const conn = connections.value.find(c => String(c.id) === addSourceSelectedId.value)
   if (!conn || conn.id === undefined)
     return
 
+  const mode = addSourceMode.value === 'Ask'
+    ? 'custom'
+    : 'inherit'
+  addingSource.value = true
+  sourceError.value = ''
+  let targetId = dataStudioStore.activeSession?.id
   try {
+    if (!targetId)
+      targetId = (await dataStudioStore.getOrCreateSession()).id
     const newSource = await dataStudioStore.addDatabaseSourceFromConnection({
       connectionId: String(conn.id),
       name: conn.name,
@@ -242,20 +253,18 @@ async function confirmAddSource() {
       },
     })
 
-    if (!dataStudioStore.activeSession) {
-      await dataStudioStore.getOrCreateSession()
-    }
-    await dataStudioStore.attachSourceToActiveSession(newSource.sourceId)
-    if (addSourceMode.value === 'Ask' && dataStudioStore.activeSession) {
-      dataStudioStore.updateSessionSourceMode(
-        newSource.sourceId,
-        'custom',
-      )
-    }
-    resetAddSourceState()
+    await dataStudioStore.attachSourceToActiveSession(newSource.sourceId, targetId, mode)
+    if (activeSession.value?.id === targetId)
+      resetAddSourceState()
   }
   catch (err) {
-    console.error('Failed to add data source:', err)
+    if (targetId && (targetId !== activeSession.value?.id || !addSourceOpen.value))
+      dataStudioStore.setSessionError(targetId, String(err))
+    else
+      sourceError.value = String(err)
+  }
+  finally {
+    addingSource.value = false
   }
 }
 
@@ -269,7 +278,14 @@ const setAutoMode = async (auto: boolean) => {
 
   permissionMenuSessionId.value = undefined
   permissionTrigger.value?.focus()
-  await dataStudioStore.setSessionPermissionsMode(auto ? 'Auto' : 'Ask')
+  const targetId = activeSession.value?.id
+  try {
+    await dataStudioStore.setSessionPermissionsMode(auto ? 'Auto' : 'Ask')
+  }
+  catch (error) {
+    if (targetId)
+      dataStudioStore.setSessionError(targetId, String(error))
+  }
 }
 
 const reloadIfIdle = (sessionId: string) => {
@@ -355,8 +371,10 @@ watch([
   void initContextSettings(true)
 })
 
-function openModifyModal(index: number) {
-  selectedSourceIdx.value = index
+function openModifyModal(sourceId: string) {
+  if (!activeSession.value || isArchived.value)
+    return
+  selectedSource.value = { sessionId: activeSession.value.id, sourceId }
   showModifyModal.value = true
 }
 
@@ -565,15 +583,16 @@ function syncAllProviderModels() {
               @model-picker-open="syncAllProviderModels"
               @dismiss-error="dismissError"
             >
-              <template v-if="!isArchived" #toolbar-left>
+              <template #toolbar-left>
                 <!-- Connected source chips -->
                 <TransitionGroup name="chip-list">
                   <button
-                    v-for="(source, idx) in activeSessionSources"
+                    v-for="source in activeSessionSources"
                     :key="source.sourceId"
+                    :disabled="isArchived"
                     class="source-chip ui-pressable"
                     :title="t('dataStudio.modifySource.title')"
-                    @click="openModifyModal(idx)"
+                    @click="openModifyModal(source.sourceId)"
                   >
                     <img
                       :src="getConnectionIcon(source.databaseType)"
@@ -586,7 +605,7 @@ function syncAllProviderModels() {
                 </TransitionGroup>
 
                 <!-- Add source dropdown -->
-                <div ref="addSourcePickerRef" class="add-source-picker">
+                <div v-if="!isArchived" ref="addSourcePickerRef" class="add-source-picker">
                   <button
                     class="icon-button-sm ui-pressable"
                     :aria-expanded="addSourceOpen"
@@ -666,10 +685,13 @@ function syncAllProviderModels() {
                         </div>
                       </div>
 
+                      <div v-if="sourceError" role="alert" class="text-xs text-destructive-text">
+                        {{ sourceError }}
+                      </div>
                       <div class="add-source-footer">
                         <button
                           class="add-source-connect-btn ui-pressable"
-                          :disabled="!addSourceSelectedId"
+                          :disabled="!addSourceSelectedId || addingSource" :aria-busy="addingSource"
                           @click="confirmAddSource"
                         >
                           <span class="i-carbon-data-connected h-3.5 w-3.5" />
@@ -681,7 +703,7 @@ function syncAllProviderModels() {
                 </div>
 
                 <!-- Permission mode picker -->
-                <div class="permission-picker">
+                <div v-if="!isArchived" class="permission-picker">
                   <button
                     ref="permissionTrigger"
                     class="permission-trigger ui-pressable"
@@ -742,7 +764,7 @@ function syncAllProviderModels() {
 
         <!-- Modals -->
         <DeleteSessionDialog v-model="pendingDeleteId" />
-        <ModifySourceModal v-model:open="showModifyModal" :source-idx="selectedSourceIdx" />
+        <ModifySourceModal v-if="selectedSource" v-model:open="showModifyModal" v-bind="selectedSource" />
       </div>
     </PaidGate>
   </div>

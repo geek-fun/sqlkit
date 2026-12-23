@@ -30,13 +30,18 @@ jest.mock('@/store/tabStore', () => ({
   useTabStore: () => ({}),
 }))
 const mockGetFeatureModelConfig = jest.fn(async () => ({
-  provider: { name: 'test-provider' },
+  provider: { name: 'test-provider', contextWindowOverride: 8192 },
   model: { label: 'test-model' },
 }))
 jest.mock('@/store/appStore', () => ({
   useAppStore: () => ({
     llmSettings: {
-      chat: { maxIterations: 3 },
+      chat: {
+        maxIterations: 3,
+        autoCompact: false,
+        wallClockBudgetMin: 7,
+        tokenBudget: 12345,
+      },
     },
     getFeatureModelConfig: mockGetFeatureModelConfig,
   }),
@@ -71,12 +76,88 @@ describe('sidebar assistant event delivery', () => {
     listeners.clear()
   })
 
+  it('uses the same budget and context override for initial context polling', async () => {
+    const assistant = useSidebarChatAgent()
+    await assistant.initContextSettings()
+    expect(assistant.lastSettings.value).toMatchObject({
+      maxIterations: 3,
+      autoCompact: false,
+      wallClockBudgetMin: 7,
+      tokenBudget: 12345,
+      contextWindowOverride: 8192,
+    })
+  })
+
+  it('keeps parallel approvals pending until the rule is saved and the last tool is resolved', async () => {
+    const store = useDataStudioStore()
+    const assistant = useSidebarChatAgent()
+    store.sidebarSessionId = 'sidebar'
+    store.sessions = [
+      {
+        ...sessionRow,
+        title_customized: false,
+        pinned_at: null,
+        archived_at: null,
+        model_id: '',
+        sources: [],
+        status: 'waiting_confirmation',
+        permissionsMode: 'Ask',
+        messages: [
+          {
+            id: 'm',
+            role: 'assistant',
+            status: 'streaming',
+            content: '',
+            timestamp: 0,
+            toolCalls: ['first', 'second'].map(id => ({
+              id,
+              toolName: 'read',
+              args: {},
+              status: 'pending',
+              requiresConfirmation: true,
+              riskLevel: 'elevated',
+            })),
+          },
+        ],
+      },
+    ]
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    jest.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'save_confirmation_rule') {
+        await pending
+        return {
+          id: 'rule',
+          tool_name: 'read',
+          session_id: 'sidebar',
+          action: 'allow',
+        } as never
+      }
+      return undefined as never
+    })
+    const first = assistant.handleConfirmation('m', 'first', 'allow_always')
+    await assistant.handleConfirmation('m', 'first', 'allow_once')
+    expect(invoke).not.toHaveBeenCalledWith('confirm_tool_call', expect.anything())
+    finish()
+    await first
+    expect(invoke).toHaveBeenCalledWith('confirm_tool_call', { toolCallId: 'first', allowed: true })
+    expect(assistant.activeSession.value?.status).toBe('waiting_confirmation')
+    jest.mocked(invoke).mockRejectedValueOnce(new Error('IPC offline'))
+    await assistant.handleConfirmation('m', 'second', 'allow_once')
+    expect(assistant.error.value).toContain('IPC offline')
+    expect(assistant.activeSession.value?.status).toBe('waiting_confirmation')
+    await assistant.handleConfirmation('m', 'second', 'allow_once')
+    expect(assistant.activeSession.value?.status).toBe('running')
+  })
+
   it.each(['reply', 'error'] as const)('handles a model %s on the first turn without opening Data Studio', async (outcome) => {
     jest.mocked(invoke).mockImplementation(async (command) => {
       if (command === 'create_agent_session')
         return sessionRow as never
       if (command === 'get_available_tools')
-        return { tools: [], metadata: {} } as never
+        return JSON.stringify({ tools: [], metadata: {} }) as never
       if (command === 'get_ai_context')
         return { schema: '', effectivePermissions: {}, readableConnectionIds: [] } as never
       if (command === 'confirm_tool_call')
@@ -115,6 +196,13 @@ describe('sidebar assistant event delivery', () => {
     await assistant.sendMessage('Summarize the data')
     expect(invoke).toHaveBeenCalledWith('run_agent_loop', expect.objectContaining({
       autoTitle: 'Summarize the data',
+      settings: expect.objectContaining({
+        maxIterations: 3,
+        autoCompact: false,
+        wallClockBudgetMin: 7,
+        tokenBudget: 12345,
+        contextWindowOverride: 8192,
+      }),
     }))
     expect(useDataStudioStore().activeSessionId).toBeUndefined()
     expect(assistant.isLoading.value).toBe(false)
@@ -176,7 +264,7 @@ describe('sidebar assistant event delivery', () => {
         if (command === 'create_agent_session')
           return sessionRow as never
         if (command === 'get_available_tools')
-          return { tools: [], metadata: {} } as never
+          return JSON.stringify({ tools: [], metadata: {} }) as never
         if (command === 'get_ai_context')
           throw new Error('Context unavailable')
         throw new Error(`Unexpected command ${command}`)

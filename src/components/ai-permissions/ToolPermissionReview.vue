@@ -26,10 +26,10 @@ const editor = ref<InstanceType<typeof ConnectionPermissionEditor> | null>(null)
 const saving = ref(false)
 const error = ref('')
 const ruleRemoved = ref(false)
-const sourceIdx = computed(() => store.activeSession?.id === props.sessionId
-  ? store.activeSession.sources.filter(source => !source.detached).findIndex(source => source.sourceId === props.denial.sourceId)
-  : -1)
-const reviewConversation = computed(() => props.denial.source === 'conversation' && sourceIdx.value >= 0)
+const source = computed(() => store.activeSession?.id === props.sessionId
+  ? store.activeSession.sources.find(item => !item.detached && item.sourceId === props.denial.sourceId)
+  : undefined)
+const reviewConversation = computed(() => props.denial.source === 'conversation' && source.value)
 watch(() => [props.open, props.denial], () => {
   error.value = ''
   ruleRemoved.value = false
@@ -70,7 +70,7 @@ const removeRule = async () => {
 </script>
 
 <template>
-  <ModifySourceModal v-if="reviewConversation" :open="open" :source-idx="sourceIdx" @update:open="emit('update:open', $event)" />
+  <ModifySourceModal v-if="reviewConversation" :open="open" :session-id="sessionId" :source-id="reviewConversation.sourceId" @update:open="emit('update:open', $event)" />
   <Dialog v-else :open="open" @update:open="emit('update:open', $event)">
     <DialogContent class="max-h-[85vh] max-w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-xl">
       <DialogHeader>

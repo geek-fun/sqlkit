@@ -1335,6 +1335,9 @@ export const esES = {
       },
     },
     contextIndicator: {
+      sendMessage: 'Enviar mensaje',
+      lastRequest: 'Última solicitud · entrada / salida',
+      outputTruncated: 'El modelo alcanzó el límite de salida. Pídele que continúe.',
       offBadgeTitle: 'La compactación automática está DESACTIVADA: el contexto no se reducirá automáticamente',
       popoverTitle: 'Ventana de contexto',
       warningText: 'La compactación automática está DESACTIVADA y el contexto supera el umbral. Compacta ahora o la próxima solicitud podría fallar.',

@@ -11,6 +11,7 @@ import {
   getAgentContextUsage,
   onAgentContextUsage,
 } from '@/datasources/agentApi'
+import { useDataStudioStore } from '@/store/dataStudioStore'
 
 const props = defineProps<{
   sessionId: string | null
@@ -19,6 +20,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ compacted: [usage: ContextUsage] }>()
+const chatStore = useDataStudioStore()
+const currentChat = computed(() => chatStore.sessions.find(session => session.id === props.sessionId))
 
 const { t } = useI18n()
 
@@ -236,6 +239,10 @@ defineExpose({ refresh })
           <div>
             <dt>{{ t('dataStudio.contextIndicator.labelStatus') || 'Status' }}</dt>
             <dd>{{ statusText }}</dd>
+          </div>
+          <div v-if="currentChat?.providerUsage">
+            <dt>{{ t('dataStudio.contextIndicator.lastRequest') }}</dt>
+            <dd>{{ formatTokens(currentChat.providerUsage.input_tokens) }} / {{ formatTokens(currentChat.providerUsage.output_tokens) }}</dd>
           </div>
         </dl>
 

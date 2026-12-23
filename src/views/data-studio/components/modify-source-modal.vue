@@ -11,11 +11,13 @@ import { useDataStudioStore } from '@/store/dataStudioStore'
 
 type SourceMode = 'inherit' | 'custom'
 
-const props = defineProps<{ open: boolean, sourceIdx: number }>()
+const props = defineProps<{ open: boolean, sessionId: string, sourceId: string }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 const { t } = useI18n()
 const store = useDataStudioStore()
-const source = computed(() => store.activeSession?.sources.filter(s => !s.detached)[props.sourceIdx])
+const source = computed(() => store.activeSession?.id === props.sessionId && store.activeSession.archived_at == null
+  ? store.activeSession.sources.find(s => !s.detached && s.sourceId === props.sourceId)
+  : undefined)
 const base = ref<AiPermissions>({})
 const local = ref<AiPermissions>({})
 const mode = ref<SourceMode>('inherit')

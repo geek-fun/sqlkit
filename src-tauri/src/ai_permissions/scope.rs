@@ -110,9 +110,9 @@ fn intersect(a: &PermissionRules, b: &PermissionRules) -> PermissionRules {
 impl SessionAccess {
     pub fn confirmation_required(&self, risk: RiskLevel) -> Result<bool, String> {
         match self.rule.as_deref() {
-            Some("deny") => Err(super::AccessDenial::rule().encode()),
             Some("allow") => Ok(false),
-            _ => Ok(match risk {
+            Some(_) => Err(super::AccessDenial::rule().encode()),
+            None => Ok(match risk {
                 RiskLevel::Safe => false,
                 RiskLevel::Destructive => true,
                 RiskLevel::Elevated => self.mode != "Auto",
@@ -223,6 +223,18 @@ mod tests {
         let scope = access.current("tool").unwrap();
         assert!(scope.restrictions.contains_key("42"));
         assert!(!scope.restrictions.contains_key("99"));
+    }
+
+    #[test]
+    fn unknown_rule_cannot_auto_approve() {
+        for rule in ["deny_always", "unknown", ""] {
+            let session = SessionAccess {
+                restrictions: HashMap::new(),
+                mode: "Auto".into(),
+                rule: Some(rule.into()),
+            };
+            assert!(session.confirmation_required(RiskLevel::Safe).is_err());
+        }
     }
 
     #[test]

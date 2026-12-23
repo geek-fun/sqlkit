@@ -1335,6 +1335,9 @@ export const koKR = {
       },
     },
     contextIndicator: {
+      sendMessage: '메시지 보내기',
+      lastRequest: '최근 요청 · 입력 / 출력',
+      outputTruncated: '모델의 출력 한도에 도달했습니다. 계속해 달라고 요청하세요.',
       offBadgeTitle: '자동 압축이 꺼져 있음 — 컨텍스트가 자동으로 줄어들지 않습니다',
       popoverTitle: '컨텍스트 윈도우',
       warningText: '자동 압축이 꺼져 있고 컨텍스트가 임계값을 초과했습니다. 지금 압축하지 않으면 다음 요청이 실패할 수 있습니다.',

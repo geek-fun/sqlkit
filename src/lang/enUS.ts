@@ -1335,6 +1335,9 @@ export const enUS = {
       },
     },
     contextIndicator: {
+      sendMessage: 'Send message',
+      lastRequest: 'Last request · input / output',
+      outputTruncated: 'The model reached its output limit. Ask it to continue.',
       offBadgeTitle: 'Auto-compact is OFF — context will not shrink automatically',
       popoverTitle: 'Context window',
       warningText: 'Auto-compact is OFF and context is over threshold. Compact now or the next request may fail.',
