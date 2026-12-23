@@ -7,8 +7,10 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { isSshTunnelStrippedError, shouldStripSshTunnel } from '@/common'
+import { filterConnections } from '@/common/connectionSearch'
 import { ServerCard, ServerFormDialog } from '@/components/connections'
 import ConnectingModal from '@/components/connections/ConnectingModal.vue'
+import SavedConnectionsToolbar from '@/components/connections/SavedConnectionsToolbar.vue'
 import SshProfileDialog from '@/components/connections/SshProfileDialog.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { openUpgradeDialog } from '@/components/upgrade'
 import { toast } from '@/composables/useNotifications'
+import { isMobile } from '@/mobile/platform'
 import { ConnectionStatus, useConnectionStore, useEntitlementStore } from '@/store'
 import { useSshProfileStore } from '@/store/sshProfileStore'
 
@@ -101,16 +104,7 @@ async function confirmProfileDelete() {
 }
 const connectingModal = ref<InstanceType<typeof ConnectingModal> | null>(null)
 
-const filteredConnections = computed(() => {
-  const query = connectionSearch.value.trim().toLowerCase()
-  return query
-    ? connectionStore.connections.filter(connection =>
-        [connection.name, connection.host, connection.type].some(value =>
-          value.toLowerCase().includes(query),
-        ),
-      )
-    : connectionStore.connections
-})
+const filteredConnections = computed(() => filterConnections(connectionStore.connections, connectionSearch.value, c => [c.type]))
 
 const filteredProfiles = computed(() => {
   const query = profileSearch.value.trim().toLowerCase()
@@ -569,57 +563,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
         </div>
       </div>
 
-      <div class="mb-4 p-6 pt-0 flex flex-wrap gap-x-4 gap-y-2 items-center justify-between">
-        <h2 class="text-lg font-semibold">
-          {{ t('pages.connections.saved') }}
-        </h2>
-        <div class="flex flex-wrap gap-2 max-w-full items-center">
-          <div class="max-w-full w-52 relative">
-            <Search class="text-muted-foreground h-4 w-4 pointer-events-none left-3 top-1/2 absolute -translate-y-1/2" aria-hidden="true" />
-            <Input
-              v-model="connectionSearch"
-              type="search"
-              :placeholder="t('pages.connections.search')"
-              :aria-label="t('pages.connections.search')"
-              class="pl-9 bg-muted/50"
-            />
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            :aria-label="t('connectionsPage.gridView')"
-            :class="{ 'bg-accent': viewMode === 'grid' }"
-            @click="viewMode = 'grid'"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-              <rect width="7" height="7" x="3" y="3" rx="1" />
-              <rect width="7" height="7" x="14" y="3" rx="1" />
-              <rect width="7" height="7" x="14" y="14" rx="1" />
-              <rect width="7" height="7" x="3" y="14" rx="1" />
-            </svg>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            :aria-label="t('connectionsPage.listView')"
-            :class="{ 'bg-accent': viewMode === 'list' }"
-            @click="viewMode = 'list'"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-              <line x1="8" x2="21" y1="6" y2="6" />
-              <line x1="8" x2="21" y1="12" y2="12" />
-              <line x1="8" x2="21" y1="18" y2="18" />
-              <line x1="3" x2="3.01" y1="6" y2="6" />
-              <line x1="3" x2="3.01" y1="12" y2="12" />
-              <line x1="3" x2="3.01" y1="18" y2="18" />
-            </svg>
-          </Button>
-        </div>
-      </div>
-
-      <p v-if="connectionSearch.trim() && !filteredConnections.length" class="text-sm text-muted-foreground mx-6 mb-4" role="status">
-        {{ t('pages.connections.empty.message', { query: connectionSearch.trim() }) }}
-      </p>
+      <SavedConnectionsToolbar v-model:connection-search="connectionSearch" v-model:view-mode="viewMode" :empty="!filteredConnections.length" />
       <div
         class="mx-6 pb-24" :class="viewMode === 'grid'
           ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
@@ -639,6 +583,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
         />
 
         <Card
+          v-if="!isMobile"
           class="ui-pressable border-dashed cursor-pointer transition-colors duration-150 hover:border-primary hover:bg-accent/50 motion-reduce:transition-none"
           @click="handleAddConnection"
         >
@@ -665,6 +610,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
     <!-- Floating Add Connection — INSIDE the relative page container so the
            absolute anchor tracks the content edge even with a side panel open -->
     <button
+      :aria-label="t('pages.connections.addNew')"
       class="ui-pressable text-white rounded-full bg-blue-600 flex h-14 w-14 cursor-pointer shadow-lg transition-colors duration-150 items-center bottom-6 right-6 justify-center absolute focus-visible:outline-none dark:bg-blue-600 hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none dark:hover:bg-blue-700"
       @click="handleAddConnection"
     >

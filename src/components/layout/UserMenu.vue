@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { Loader2, LogOut, RefreshCw, Settings, UserRound } from 'lucide-vue-next'
+import { Loader2, LogOut, RefreshCw, Settings } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { createAvatarFailureGuard, refreshAvatar } from '@/common'
 import DefaultAvatar from '@/components/DefaultAvatar.vue'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { toast } from '@/composables/useNotifications'
+import { openAccount } from '@/mobile/account'
+import { isMobile } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { GEEKFUN_BASE_URL as CONSOLE_BASE_URL, isSafeAvatarUrl, openLoginUrl, openRegisterUrl } from '@/utils/authService'
+import SignedOutAvatar from './SignedOutAvatar.vue'
 
 const { t } = useI18n()
 const accountStore = useAccountStore()
@@ -71,6 +75,9 @@ async function handleRefresh() {
   try {
     await entitlementStore.refreshEntitlement(true)
   }
+  catch {
+    toast.error(t('mobileAccount.storage'))
+  }
   finally {
     refreshing.value = false
   }
@@ -80,6 +87,9 @@ async function runRecovery() {
   recovering.value = true
   try {
     await entitlementStore.attemptSessionRecovery()
+  }
+  catch {
+    toast.error(t('mobileAccount.storage'))
   }
   finally {
     recovering.value = false
@@ -100,7 +110,12 @@ watch(open, (isOpen) => {
 
 async function handleLogout() {
   open.value = false
-  await entitlementStore.clearSessionState()
+  try {
+    await entitlementStore.clearSessionState()
+  }
+  catch {
+    toast.error(t('mobileAccount.storage'))
+  }
 }
 
 // A dead signature renders blank — fall back and re-sign once per failed URL.
@@ -149,12 +164,7 @@ watch(() => accountStore.avatar, (url) => {
             :seed="accountStore.username || accountStore.email"
           />
         </span>
-        <span
-          v-else
-          class="text-muted-foreground border border-border/60 rounded-md bg-muted/40 flex h-8 w-8 items-center justify-center"
-        >
-          <UserRound class="h-4 w-4" />
-        </span>
+        <SignedOutAvatar v-else />
         <span
           v-if="!accountStore.isLoggedIn"
           class="rounded-full bg-destructive h-2 w-2 ring-2 ring-chrome bottom-0.5 right-0.5 absolute"
@@ -198,7 +208,7 @@ watch(() => accountStore.avatar, (url) => {
         >
           {{ t('plan.section.loginLink') }}
         </DropdownMenuItem>
-        <DropdownMenuItem v-else :disabled="recovering" @click="openUrl(`${CONSOLE_BASE_URL}/subscribe`)">
+        <DropdownMenuItem v-else-if="!isMobile" :disabled="recovering" @click="openUrl(`${CONSOLE_BASE_URL}/subscribe`)">
           {{ t('plan.tab') }}
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -216,9 +226,9 @@ watch(() => accountStore.avatar, (url) => {
           <RefreshCw class="mr-2" :class="{ 'motion-safe:animate-spin': refreshing }" />
           {{ t('plan.section.refresh') }}
         </DropdownMenuItem>
-        <DropdownMenuItem :disabled="recovering" @click="openUrl(`${CONSOLE_BASE_URL}`)">
+        <DropdownMenuItem :disabled="recovering" @click="isMobile ? openAccount('manage') : openUrl(CONSOLE_BASE_URL)">
           <Settings class="mr-2" />
-          {{ t('plan.section.manage') }}
+          {{ t(isMobile ? 'mobileAccount.manage' : 'plan.section.manage') }}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -235,16 +245,16 @@ watch(() => accountStore.avatar, (url) => {
           <p class="text-sm text-foreground font-semibold">
             {{ t('plan.section.notLoggedIn') }}
           </p>
-          <p class="text-caption text-muted-foreground mt-1">
+          <p v-if="!isMobile" class="text-caption text-muted-foreground mt-1">
             {{ t('plan.pricing') }}
           </p>
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem @click="openLoginUrl()">
-          Log in
+          {{ t('mobileAccount.login') }}
         </DropdownMenuItem>
         <DropdownMenuItem @click="openRegisterUrl()">
-          Register
+          {{ t('mobileAccount.register') }}
         </DropdownMenuItem>
       </template>
     </DropdownMenuContent>

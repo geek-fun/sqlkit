@@ -8,6 +8,7 @@ const host = process.env.TAURI_DEV_HOST
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  envPrefix: ['VITE_', 'TAURI_ENV_PLATFORM'],
   plugins: [
     vue(),
     UnoCSS(),

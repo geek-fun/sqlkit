@@ -21,6 +21,9 @@ import { openUpgradeDialog } from '@/components/upgrade/upgradeDialogService'
 import { disposeAgentRuntime } from '@/composables/agentRuntime'
 import { useAppUpdater } from '@/composables/useAppUpdater'
 import { toast } from '@/composables/useNotifications'
+import { restoreMobile } from '@/mobile/account'
+import MobileAccount from '@/mobile/MobileAccount.vue'
+import { isMobile } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
 import { useAppStore } from '@/store/appStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -81,17 +84,27 @@ const sessionLifecycle = createSessionLifecycle({
       avatar,
       resolveAvatarExpiresSec(avatar, payload.avatarExpiresAt ?? 0) ?? 0,
     )
+    if (isMobile)
+      accountStore.setRefreshToken(payload.token)
   },
   applyRotation: payload => accountStore.applySessionRefresh(payload.previousRefreshToken, payload.accessToken, payload.refreshToken),
   seed: payload => entitlementStore.seedFromHandoff(payload),
   hydrate: () => entitlementStore.hydrate(),
   refresh: () => entitlementStore.refreshEntitlement(true),
-  ensureFreshAvatar: () => ensureFreshAvatar(),
-  activate: force => deviceStore.ensureActivated(force),
+  ensureFreshAvatar: () => isMobile
+    ? Promise.resolve()
+    : ensureFreshAvatar(),
+  // Mobile sign-in must not register a desktop activation or replace a desktop device.
+  activate: force => isMobile
+    ? Promise.resolve()
+    : deviceStore.ensureActivated(force),
   clearCache: () => entitlementStore.clearCachedEntitlement(),
   rotate: refreshToken => invoke('rotate_session_now', { refreshToken }),
-  listenAuth: handler => listen('sqlkit://auth', event => handler(event.payload as Parameters<typeof handler>[0])),
+  listenAuth: handler => isMobile
+    ? Promise.resolve(() => {})
+    : listen('sqlkit://auth', event => handler(event.payload as Parameters<typeof handler>[0])),
   listenRotation: handler => listen('session-refreshed', event => handler(event.payload as Parameters<typeof handler>[0])),
+  restoreSession: isMobile ? restoreMobile : undefined,
   consumeAuth: () => invoke('consume_pending_auth'),
 })
 
@@ -101,13 +114,21 @@ const purgeArchives = () => useDataStudioStore().purgeExpiredArchivedSessions().
 onMounted(async () => {
   void purgeArchives()
   archivePurgeTimer = setInterval(purgeArchives, 60 * 60 * 1000)
-  checkForUpdates(false)
+  if (!isMobile)
+    checkForUpdates(false)
 
   // Tray → "Stopped (subscription required)" opens the upgrade dialog.
   listen('mcp-bridge://subscription', () => openUpgradeDialog('mcp_bridge')).catch(() => {})
 
   await pushUiLocale()
-  await sessionLifecycle.start()
+  try {
+    await sessionLifecycle.start()
+  }
+  catch (error) {
+    if (!isMobile)
+      throw error
+    toast.error(lang.global.t('mobileAccount.storage'))
+  }
 })
 
 onUnmounted(() => {
@@ -137,7 +158,8 @@ watch(
     </RouterView>
   </AppLayout>
   <AppNotifications />
-  <UpdateNotification />
-  <UpgradeDialog />
-  <DeviceReplaceDialog />
+  <UpdateNotification v-if="!isMobile" />
+  <MobileAccount v-if="isMobile" />
+  <UpgradeDialog v-else />
+  <DeviceReplaceDialog v-if="!isMobile" />
 </template>

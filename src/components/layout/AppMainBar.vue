@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isMobile } from '@/mobile/platform'
 import WindowControls from './WindowControls.vue'
 
 defineProps<{
@@ -22,14 +23,14 @@ defineProps<{
           'app-main-bar--native-controls': showWindowControls,
         },
       ]"
-    data-tauri-drag-region
+    :data-tauri-drag-region="isMobile ? undefined : ''"
   >
     <template v-if="leadingTrack">
       <div
         id="app-main-bar-leading"
         class="app-main-bar-leading flex h-full min-w-0 items-center"
         :class="{ 'app-main-bar-leading--collapsed': leadingTrack === 'collapsed' }"
-        data-tauri-drag-region
+        :data-tauri-drag-region="isMobile ? undefined : ''"
       >
         <slot name="leading" />
       </div>
@@ -40,13 +41,13 @@ defineProps<{
           'app-main-bar-main--open': leadingTrack === 'open',
           'app-main-bar-main--native-controls': showWindowControls,
         }"
-        data-tauri-drag-region
+        :data-tauri-drag-region="isMobile ? undefined : ''"
       >
-        <div id="app-main-bar-title" class="flex gap-2 h-full min-w-0 items-center" data-tauri-drag-region>
+        <div id="app-main-bar-title" class="flex gap-2 h-full min-w-0 items-center" :data-tauri-drag-region="isMobile ? undefined : ''">
           <slot name="title" />
         </div>
 
-        <div class="flex-1 shrink-0 h-full min-w-6" data-tauri-drag-region />
+        <div class="flex-1 shrink-0 h-full min-w-6" :data-tauri-drag-region="isMobile ? undefined : ''" />
 
         <div
           id="app-main-bar-actions"
@@ -74,7 +75,7 @@ defineProps<{
         id="app-main-bar-leading"
         class="flex h-full min-w-0 items-center"
         :class="{ 'flex-1': !$slots.title }"
-        data-tauri-drag-region
+        :data-tauri-drag-region="isMobile ? undefined : ''"
       >
         <slot name="leading" />
       </div>
@@ -83,7 +84,7 @@ defineProps<{
         v-if="$slots.title || !(hasLeading || $slots.leading)"
         class="flex gap-2 h-full min-w-0 items-center"
         :class="{ 'pl-2': Boolean(hasLeading || $slots.leading) }"
-        data-tauri-drag-region
+        :data-tauri-drag-region="isMobile ? undefined : ''"
       >
         <slot name="title">
           <Transition name="bar-title" mode="out-in">
@@ -92,7 +93,7 @@ defineProps<{
               :key="pageTitle"
               class="text-body font-medium min-w-0 select-none truncate"
               :title="pageTitle"
-              data-tauri-drag-region
+              :data-tauri-drag-region="isMobile ? undefined : ''"
             >
               {{ pageTitle }}
             </h1>
@@ -100,7 +101,7 @@ defineProps<{
               v-else
               key="brand"
               class="text-xs text-muted-foreground font-semibold select-none"
-              data-tauri-drag-region
+              :data-tauri-drag-region="isMobile ? undefined : ''"
             >
               SqlKit
             </span>
@@ -111,7 +112,7 @@ defineProps<{
       <div
         class="shrink-0 h-full min-w-6"
         :class="{ 'flex-1': !((hasLeading || $slots.leading) && !$slots.title) }"
-        data-tauri-drag-region
+        :data-tauri-drag-region="isMobile ? undefined : ''"
       />
 
       <div

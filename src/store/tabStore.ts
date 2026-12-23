@@ -2,6 +2,7 @@ import type { ApiError, ApiResponse } from '@/types/api'
 import type { ExplainResult } from '@/types/explainPlan'
 import { invoke } from '@tauri-apps/api/core'
 import { defineStore } from 'pinia'
+import { closeWorkspace, focusWorkspace, neighborTab, openWorkspace } from '@/common/workspaceTabs'
 import { withMinLoadingTime } from '@/composables/useMinLoadingTime'
 import { isApiError, isApiSuccess } from '@/types/api'
 import { parseExplainResult } from '@/utils/explainPlanParser'
@@ -153,22 +154,16 @@ export const useTabStore = defineStore('tabs', {
     },
 
     openWorkspace(connectionId: string) {
-      const ids = this.workspaceIds ?? []
-      if (!ids.includes(connectionId))
-        this.workspaceIds = [...ids, connectionId]
-      this.selectWorkspace(connectionId)
+      openWorkspace(this, connectionId)
+      this.restoreWorkspaceTab(connectionId)
     },
 
     selectWorkspace(connectionId: string | null) {
-      if (connectionId) {
-        this.recentWorkspaces = [
-          connectionId,
-          ...this.recentWorkspaces.filter(id => id !== connectionId),
-        ]
-      }
-      else {
-        this.recentWorkspaces = []
-      }
+      focusWorkspace(this, connectionId)
+      this.restoreWorkspaceTab(connectionId)
+    },
+
+    restoreWorkspaceTab(connectionId: string | null) {
       const tabs = this.tabsForWorkspace(connectionId)
       const previous = this.workspaceTabs[connectionId ?? '']
       this.activeTabId = tabs.find(tab => tab.id === previous)?.id ?? tabs[0]?.id ?? null
@@ -176,12 +171,11 @@ export const useTabStore = defineStore('tabs', {
 
     closeWorkspace(connectionId: string) {
       const wasActive = this.activeWorkspaceId === connectionId
-      this.workspaceIds = this.workspaceIds?.filter(id => id !== connectionId) ?? []
-      this.recentWorkspaces = this.recentWorkspaces.filter(id => id !== connectionId)
+      closeWorkspace(this, connectionId)
       delete this.workspaceTabs[connectionId]
       this.tabs = this.tabs.filter(tab => tab.connectionId !== connectionId)
       if (wasActive)
-        this.selectWorkspace(this.activeWorkspaceId ?? this.workspaceIds[0] ?? null)
+        this.restoreWorkspaceTab(this.activeWorkspaceId)
     },
 
     createTab(connectionId?: string, database?: string, schema?: string): QueryTab {
@@ -301,8 +295,7 @@ export const useTabStore = defineStore('tabs', {
 
       const connectionId = this.tabs[index].connectionId ?? null
       const workspaceTabs = this.tabsForWorkspace(connectionId)
-      const workspaceIndex = workspaceTabs.findIndex(tab => tab.id === tabId)
-      const next = workspaceTabs[workspaceIndex - 1] ?? workspaceTabs[workspaceIndex + 1]
+      const next = neighborTab(workspaceTabs, tabId)
       this.tabs = [
         ...this.tabs.slice(0, index),
         ...this.tabs.slice(index + 1),

@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { ResizeHandle } from '@/components/ui/resize-handle'
+import { isMobile } from '@/mobile/platform'
 
 defineProps<{
   open: boolean
@@ -43,19 +44,19 @@ const { t } = useI18n()
         @update:model-value="emit('update:modelValue', $event)"
         @dragging="emit('resizing', $event)"
       />
-      <header class="app-utility-pane-header px-2 flex shrink-0 gap-1 h-10 items-center" data-tauri-drag-region>
+      <header class="app-utility-pane-header px-2 flex shrink-0 gap-1 h-10 items-center" :data-tauri-drag-region="isMobile ? undefined : ''">
         <Transition name="pane-title" mode="out-in">
           <h2
             v-if="title"
             :key="title"
             class="text-body font-semibold pl-2 min-w-0 select-none truncate"
             :title="title"
-            data-tauri-drag-region
+            :data-tauri-drag-region="isMobile ? undefined : ''"
           >
             {{ title }}
           </h2>
         </Transition>
-        <div class="flex-1 h-full min-w-2" data-tauri-drag-region />
+        <div class="flex-1 h-full min-w-2" :data-tauri-drag-region="isMobile ? undefined : ''" />
         <div id="app-pane-header-actions" class="flex shrink-0 gap-0.5 items-center" />
         <slot name="utilities" />
         <Button
@@ -65,6 +66,7 @@ const { t } = useI18n()
           class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
           :aria-label="t('common.buttons.close')"
           :title="t('common.buttons.close')"
+          :data-mobile-back="isMobile && open ? 'utility' : undefined"
           @click="emit('close')"
         >
           <span class="i-carbon-close h-4 w-4" aria-hidden="true" />

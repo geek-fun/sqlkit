@@ -1,0 +1,788 @@
+import type { Page } from '@playwright/test'
+import type { TauriMock } from './fixtures/app'
+import { expect, test } from './fixtures/app'
+import { ledger, setupConnections, warehouse } from './fixtures/connections'
+
+test.use({
+  hasTouch: true,
+  viewport: { width: 390, height: 844 },
+})
+
+test.beforeEach(async ({ page, tauri }) => {
+  setupConnections(tauri)
+  tauri.handle('mobile_account', () => null)
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_OS_PLUGIN_INTERNALS__: {
+        platform: location.search === '?android'
+          ? 'android'
+          : 'ios',
+      },
+    })
+  })
+  tauri.handle('plugin:app|version', () => '1.0.0')
+  tauri.handle('detect_system_proxy', () => null)
+  tauri.handle('get_ai_permissions', () => ({
+    connection_permissions: {},
+    permission_defaults: { read: true },
+  }))
+  tauri.handle('analyze_sql_editability_command', () => ({ editable: false }))
+})
+
+test('Android Back dismisses a real dialog, then releases the native listener', async ({ page, tauri }) => {
+  let channel: number | undefined
+  let removed = false
+  tauri.handle('plugin:app|register_listener', ({ event, handler }) => {
+    if (event === 'back-button') {
+      channel = typeof handler === 'string'
+        ? Number(handler.split(':')[1])
+        : (handler as { id: number }).id
+    }
+  })
+  tauri.handle('plugin:app|remove_listener', () => {
+    removed = true
+  })
+  await page.goto('/connections?android')
+  await page.getByRole('button', { name: 'Add New Connection', exact: true }).tap()
+  const form = page.getByRole('dialog')
+  await expect(form).toBeVisible()
+  await expect.poll(() => channel).toBeDefined()
+  await page.evaluate((id) => {
+    const api = (window as unknown as { __TAURI_INTERNALS__: { runCallback: (id: number, data: unknown) => void } }).__TAURI_INTERNALS__
+    api.runCallback(id, {
+      index: 0,
+      message: { canGoBack: false },
+    })
+  }, channel!)
+  await expect(form).toBeHidden()
+  await expect.poll(() => removed).toBe(true)
+})
+
+const resizeTablet = (page: Page) => page.setViewportSize({ width: 1024, height: 768 })
+const rail = (page: Page, name: string) => page.locator('.app-rail').getByRole('button', { name, exact: true })
+const openWorkspace = async (page: Page, name = warehouse.name) => {
+  await page.goto('/connections')
+  await page.getByRole('heading', { name }).tap()
+  await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true')
+}
+
+const newQuery = async (page: Page, sql: string) => {
+  await page.locator('.query-tabs').getByRole('button', { name: 'New query', exact: true }).tap()
+  const editor = page.locator('.sql-editor-container')
+  await editor.tap()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.insertText(sql)
+  await expect(editor.locator('.view-line')).toHaveText(sql)
+}
+
+for (const size of ['phone', 'tablet']) {
+  test(`${size} opens the standard connection form, SSH and settings by touch`, async ({ page }) => {
+    if (size === 'tablet')
+      await resizeTablet(page)
+    await page.goto('/connections')
+    await expect(page.locator('[data-tauri-drag-region]')).toHaveCount(0)
+    const add = page.getByRole('button', { name: 'Add New Connection', exact: true })
+    await expect(add).toBeInViewport()
+    await add.tap()
+    const form = page.getByRole('dialog')
+    const close = form.locator('.dialog-close-button')
+    await expect(form).toBeVisible()
+    await expect(close).toBeInViewport()
+    await expect(close).not.toBeFocused()
+    await form.getByRole('tab', { name: 'Advanced' }).tap()
+    await expect(form).toContainText('SSH')
+    await close.tap()
+    await expect(form).toBeHidden()
+    await rail(page, 'Settings').tap()
+    await page.getByRole('tab', { name: 'LLMs' }).tap()
+    await expect(page.getByRole('tab', { name: 'LLMs' })).toHaveAttribute('aria-selected', 'true')
+  })
+}
+
+test('Data Studio uses native agent sessions without activating a desktop device', async ({ page, tauri }) => {
+  tauri.handle('mobile_account', ({ request }) => (request as { action: string }).action === 'restore'
+    ? { handle: 'example-handle', accountId: 'test', email: 'example@example.com' }
+    : null)
+  const entitlement = {
+    localUltimate: true,
+    ultimateActive: true,
+    fetchedAtMs: Date.now(),
+    sessionPhase: 'signedIn',
+  }
+  tauri.handle('get_entitlement', () => entitlement)
+  tauri.handle('refresh_entitlement', () => entitlement)
+  tauri.handle('refresh_avatar', () => null)
+  tauri.handle('load_attached_sources', () => [])
+  let loaded = false
+  tauri.handle('load_agent_sessions', () => {
+    loaded = true
+    return []
+  })
+  await page.goto('/connections')
+  await rail(page, 'Data Studio').tap()
+  await expect.poll(() => loaded).toBe(true)
+  const chat = page.locator('.conversation-pane')
+  await expect(chat).toBeInViewport()
+  await resizeTablet(page)
+  await expect(chat).toBeInViewport()
+})
+
+test('phone object browser shows the standard groups, icons and one-line table rows', async ({ page }) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'Database Browser', exact: true }).tap()
+  const table = page.getByRole('button', { name: 'orders', exact: true })
+  await expect(table).toBeVisible()
+  await expect(table.locator('.i-lucide-table')).toBeVisible()
+  await expect(table.getByText('orders')).toHaveCSS('white-space', 'nowrap')
+  for (const name of [
+    /^TABLES 1/i,
+    /^VIEWS 0/i,
+    /^PROCEDURES 0/i,
+    /^FUNCTIONS 0/i,
+  ])
+    await expect(page.getByRole('button', { name })).toBeVisible()
+  await table.tap()
+  await expect(page.getByText('ITEM-1000')).toBeInViewport()
+})
+
+test('connection workspaces preserve independent Monaco drafts and child tabs across resizing', async ({ page }) => {
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 42;')
+  await rail(page, 'Connections').tap()
+  await page.getByRole('heading', { name: ledger.name }).tap()
+  await newQuery(page, 'SELECT 27;')
+  await resizeTablet(page)
+  await page.getByRole('tab', { name: warehouse.name, exact: true }).tap()
+  await expect(page.locator('.sql-editor-container .view-line')).toHaveText('SELECT 42;')
+  await page.getByRole('tab', { name: ledger.name, exact: true }).tap()
+  await expect(page.locator('.sql-editor-container .view-line')).toHaveText('SELECT 27;')
+})
+
+test('pending queries stay scoped to their own scripts when replies arrive out of order', async ({ page, tauri }) => {
+  const calls: Record<string, unknown>[] = []
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  tauri.handle('execute_query', async (args) => {
+    calls.push(args)
+    const first = calls.length === 1
+    if (first)
+      await pending
+    return {
+      status: 'success',
+      data: {
+        columns: ['id'],
+        columnTypes: ['int'],
+        rows: [
+          {
+            id: first ? 412 : 513,
+          },
+        ],
+      },
+    }
+  })
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 412;')
+  const run = page.getByRole('button', { name: 'Execute', exact: true })
+  const results = page.locator('.query-result-panel')
+  await run.tap()
+  await expect(run).toBeDisabled()
+  await expect.poll(() => calls).toMatchObject([
+    { connectionId: warehouse.id, database: 'inventory' },
+  ])
+  await newQuery(page, 'SELECT 513;')
+  await run.tap()
+  await expect(results.getByText('513', { exact: true })).toBeVisible()
+  release()
+  await resizeTablet(page)
+  await page.locator('.query-tabs').getByText('Query 1', { exact: true }).tap()
+  await expect(results.getByText('412', { exact: true })).toBeVisible()
+  await page.locator('.query-tabs').getByText('Query 2', { exact: true }).tap()
+  await expect(results.getByText('513', { exact: true })).toBeVisible()
+  expect(calls.map(call => call.sql)).toEqual(['SELECT 412;', 'SELECT 513;'])
+})
+
+test('touch target sizes survive desktop styles and inactive queries keep the discard guard', async ({ page }) => {
+  await resizeTablet(page)
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 1;')
+  await newQuery(page, 'SELECT 2;')
+  const tabs = page.locator('.query-tabs')
+  const close = tabs.locator('.tab-item:not(.tab-item--active) .tab-close-btn').first()
+  await expect(close).toHaveCSS('opacity', '1')
+  await expect(close).toHaveCSS('width', '44px')
+  await expect(close).toHaveCSS('height', '44px')
+  await expect(tabs.locator('.new-query-button')).toHaveCSS('width', '44px')
+  await expect(page.locator('.sql-editor-container .minimap:visible')).toHaveCount(0)
+  await close.tap()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).tap()
+  await expect(tabs.locator('.tab-item')).toHaveCount(2)
+  await expect(page.locator('.sql-editor-container .view-line')).toHaveText('SELECT 2;')
+})
+
+test('cancelling close keeps the unsaved script and its connection active', async ({ page }) => {
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 123;')
+  await page.getByRole('button', { name: `Close ${warehouse.name}`, exact: true }).tap()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toContainText(warehouse.name)
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).tap()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('.sql-editor-container .view-line')).toHaveText('SELECT 123;')
+})
+
+test('opening a saved script selects its original connection without running it', async ({ page }) => {
+  await resizeTablet(page)
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'Saved Queries', exact: true }).tap()
+  const actions = page.locator('.saved-query-actions').first()
+  await expect(actions).toHaveCSS('opacity', '1')
+  await expect(actions).toHaveCSS('width', '44px')
+  await actions.tap()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByText('balances.sql', { exact: true }).tap()
+  const tab = page.getByRole('tab', { name: ledger.name, exact: true })
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  await expect(tab).toHaveAccessibleDescription('Disconnected')
+  await expect(page.locator('.sql-editor-container .view-line')).toHaveText('SELECT 10 AS balance;')
+})
+
+test('an unavailable database does not prevent opening a different workspace', async ({ page, tauri }) => {
+  tauri.handle('connect_server', ({ config }) => {
+    const { id, database } = config as { id: string, database: string }
+    if (id === warehouse.id)
+      throw new Error('Connection timed out')
+    return { is_connected: true, current_database: database }
+  })
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).tap()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Connection timed out')
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).tap()
+  await page.getByRole('heading', { name: ledger.name }).tap()
+  await expect(page.getByRole('tab', { name: ledger.name, exact: true })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('the database browser follows the viewport without duplicating navigation or losing the active object', async ({ page }) => {
+  await resizeTablet(page)
+  await openWorkspace(page)
+  const browser = page.getByRole('button', { name: 'Database Browser', exact: true })
+  await expect(browser).toHaveCount(0)
+  await page.getByRole('button', { name: 'orders', exact: true }).tap()
+  await expect(page.getByText('ITEM-1000')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(browser).toHaveAttribute('aria-expanded', 'false')
+  await browser.tap()
+  await expect(browser).toHaveAttribute('aria-expanded', 'true')
+  await browser.tap()
+  await rail(page, 'History').tap()
+  await expect(browser).toHaveCount(0)
+  await rail(page, 'Queries').tap()
+  await expect(page.getByText('ITEM-1000')).toBeVisible()
+  await expect(page.getByRole('tab', { name: warehouse.name, exact: true })).toHaveCount(1)
+})
+
+const accountSummary = () => ({
+  accountId: 'user',
+  email: 's***@example.com',
+  verified: true,
+  methods: ['password', 'google'],
+  currentDeviceId: 'local',
+  desktopDevices: [
+    {
+      id: 'desk',
+      name: 'Office Mac',
+      platform: 'macOS',
+      modified: null,
+    },
+  ],
+  access: {
+    deviceUsed: 1,
+    deviceLimit: 3,
+    mobile: {
+      phone: {
+        id: 'local',
+        activationId: 'current',
+        model: 'Personal phone',
+        platform: 'ios',
+      },
+      tablet: {
+        id: 'remote',
+        activationId: 'target',
+        model: 'Work tablet',
+        platform: 'android',
+      },
+    },
+  },
+})
+
+type Change = { kind: string, code?: string }
+const openSecurity = async (page: Page, tauri: TauriMock, respond: (change: Change) => unknown, summary = accountSummary()) => {
+  const email = 'sample@example.com'
+  tauri.handle('mobile_account', ({ request }) => {
+    const { action, change } = request as { action: string, change: Change }
+    if (action === 'restore')
+      return { accountId: 'user', handle: 'local-reference', email }
+    if (action === 'providers')
+      return { apple: true, google: true }
+    if (action === 'security') {
+      return change.kind === 'summary'
+        ? summary
+        : respond(change)
+    }
+    return null
+  })
+  tauri.handle('revoke_session', () => null)
+  let hydrated = false
+  tauri.handle('get_entitlement', ({ tokenPresent }) => {
+    hydrated = tokenPresent === true
+    return {
+      cached: true,
+      sessionPhase: 'signedIn',
+      fetchedAtMs: Date.now(),
+    }
+  })
+  tauri.handle('refresh_entitlement', () => ({
+    sessionPhase: 'signedIn',
+    fetchedAtMs: Date.now(),
+  }))
+  await page.goto('/connections')
+  await page.getByTitle(email).tap()
+  await expect.poll(() => hydrated).toBe(true)
+  await page.getByRole('menuitem', { name: 'GEEKFUN account' }).tap()
+  const sheet = page.locator('.account-sheet')
+  await expect(sheet.getByText('Manage devices')).toBeVisible()
+  return {
+    sheet,
+    tap: (text: string) => sheet.getByText(text, { exact: true }).first().tap(),
+    fill: (name: string, value = 'test-password') => sheet.locator(`input[name="${name}"]`).fill(value),
+    submit: sheet.locator('button[type=submit]'),
+  }
+}
+
+test('mobile account registration, recovery and deletion stay in the app', async ({ page, tauri }) => {
+  const actions: string[] = []
+  const email = 'sample@example.com'
+  tauri.handle('mobile_account', ({ request }) => {
+    const { action, change } = request as { action: string, change: Change }
+    actions.push(action)
+    if (action === 'security') {
+      actions.push(change.kind)
+      return change.kind === 'summary'
+        ? accountSummary()
+        : { signOut: true }
+    }
+    if (action === 'register')
+      return { accountId: 'user', handle: 'local-reference', email }
+    if (action === 'providers')
+      return { apple: false, google: false }
+    return null
+  })
+  tauri.handle('revoke_session', () => null)
+  tauri.handle('refresh_entitlement', () => ({
+    sessionPhase: 'signedIn',
+    fetchedAtMs: Date.now(),
+  }))
+  await page.route('https://console.geekfun.club/mobile-verification.html', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<script>addEventListener("message", e => e.ports[0].postMessage({status:"verified",token:"test"}))</script>',
+  }))
+  await page.goto('/connections')
+  await page.getByTitle('Log in with Geekfun').tap()
+  await page.getByRole('menuitem', { name: 'Log in', exact: true }).tap()
+  const sheet = page.locator('.account-sheet')
+  const submit = sheet.locator('button[type=submit]')
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByText('Sign in with Google')).toHaveCount(0)
+  await sheet.locator('input[name=email]').fill(email)
+  await sheet.getByText('Forgot password?').tap()
+  await submit.tap()
+  await expect(sheet.getByRole('status')).toContainText('reset link')
+  await sheet.getByText('Use email code').tap()
+  await expect(sheet.locator('input[name=code]')).toBeVisible()
+  await sheet.getByText('Create account', { exact: true }).tap()
+  await sheet.getByText('Send code').tap()
+  await sheet.locator('input[name=code]').fill('123456')
+  await sheet.locator('input[name=password]').fill('sample-password')
+  await expect(submit).toBeDisabled()
+  await sheet.getByRole('checkbox').check()
+  await submit.tap()
+  await expect(sheet).toBeHidden()
+  await expect(page.getByTitle(email)).toBeVisible()
+  await resizeTablet(page)
+  await page.getByTitle(email).tap()
+  await page.getByRole('menuitem', { name: 'GEEKFUN account' }).tap()
+  await sheet.getByText('Delete account', { exact: true }).tap()
+  await sheet.locator('input[name=password]').fill('sample-password')
+  await expect(submit).toBeDisabled()
+  await sheet.getByRole('checkbox').check()
+  await submit.tap()
+  await expect(sheet.getByRole('status')).toContainText('Account deleted')
+  await expect(page.getByTitle('Log in with Geekfun')).toBeVisible()
+  expect(actions).toEqual(expect.arrayContaining([
+    'restore',
+    'providers',
+    'reset',
+    'code',
+    'register',
+    'delete',
+  ]))
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('local-reference')
+})
+
+test('mobile account device controls never revoke this device or release seats on sign out', async ({ page, tauri }) => {
+  const changes: Change[] = []
+  const { sheet, tap, fill, submit } = await openSecurity(page, tauri, (change) => {
+    changes.push(change)
+    return { signOut: false }
+  })
+  await tap('Manage devices')
+  await expect(sheet.getByText('This device')).toBeVisible()
+  await expect(sheet.getByText('Log out')).toHaveCount(1)
+  for (const label of ['Log out', 'Deactivate', 'Sign out other devices']) {
+    await tap(label)
+    await fill('password')
+    await submit.tap()
+    await expect(sheet.getByRole('status')).toHaveText('Changes saved.')
+  }
+  const proof = { method: 'password', password: 'test-password' }
+  expect(changes).toEqual([
+    { kind: 'revoke-mobile', proof, activationId: 'target' },
+    {
+      kind: 'revoke-desktop',
+      proof,
+      deviceId: 'desk',
+      revision: null,
+    },
+    { kind: 'logout-others', proof },
+  ])
+  await tap('Back to account')
+  await expect(sheet.getByText('sample@example.com')).toBeVisible()
+})
+
+test('mobile account merge requires two proofs, a valid preview and explicit confirmation', async ({ page, tauri }) => {
+  const changes: Change[] = []
+  const side = {
+    methods: ['google'],
+    desktop: 1,
+    mobile: 1,
+    subscriptions: [],
+    trials: [],
+    cloudObjects: 0,
+  }
+  const { sheet, tap, fill, submit } = await openSecurity(page, tauri, (change) => {
+    changes.push(change)
+    if (change.kind === 'merge') {
+      return {
+        keep: { ...side, email: 's***@example.com' },
+        remove: {
+          ...side,
+          email: 'a***@example.com',
+          methods: ['apple'],
+        },
+        reason: changes.length === 1
+          ? 'bothHaveHistory'
+          : null,
+        confirmation: changes.length === 1
+          ? null
+          : 'preview',
+      }
+    }
+    if (change.kind === 'confirm-merge' && changes.filter(c => c.kind === 'confirm-merge').length === 1)
+      throw new Error('4013')
+    return { signOut: change.kind === 'confirm-merge' }
+  })
+  await resizeTablet(page)
+  for (const attempt of [
+    'blocked',
+    'cancel',
+    'expired',
+    'confirm',
+  ]) {
+    await tap('Merge accounts')
+    await fill('password')
+    await sheet.getByRole('button', { name: 'Apple', exact: true }).tap()
+    await submit.tap()
+    await expect(sheet.getByText(/Close · a\*\*\*/)).toBeVisible()
+    if (attempt === 'blocked') {
+      await expect(sheet.getByRole('alert')).toContainText('billing or trial')
+      await expect(submit).toHaveCount(0)
+    }
+    else {
+      await expect(submit).toBeDisabled()
+    }
+    if (attempt === 'confirm' || attempt === 'expired') {
+      await sheet.getByRole('checkbox').check()
+      await submit.tap()
+      if (attempt === 'expired') {
+        await expect(sheet.getByRole('alert')).toContainText('no longer valid')
+        await expect(sheet.getByRole('checkbox')).toHaveCount(0)
+        await expect(sheet.locator('input[name=password]')).toHaveValue('')
+        await tap('Cancel')
+      }
+    }
+    else {
+      await tap('Cancel')
+    }
+  }
+  await expect(sheet.getByRole('status')).toContainText('sign in again')
+  expect(changes.map(c => c.kind)).toEqual([
+    'merge',
+    'merge',
+    'cancel-merge',
+    'merge',
+    'confirm-merge',
+    'cancel-merge',
+    'merge',
+    'confirm-merge',
+  ])
+  expect(changes[0]).toEqual({
+    kind: 'merge',
+    proof: { method: 'password', password: 'test-password' },
+    other: { method: 'apple' },
+  })
+  expect(changes.at(-1)).toEqual({ kind: 'confirm-merge', confirmation: 'preview' })
+})
+
+test('mobile account verifies email with a separate code and clears credentials', async ({ page, tauri }) => {
+  const changes: Change[] = []
+  const { sheet, tap, fill, submit } = await openSecurity(page, tauri, (change) => {
+    changes.push(change)
+    if (change.kind === 'email')
+      return { challenge: 'challenge-reference' }
+    if (change.code === '111111')
+      throw new Error('4022')
+    return { signOut: true }
+  })
+  await tap('Verify or change email')
+  await fill('password')
+  await fill('new-email', 'updated@example.com')
+  await submit.tap()
+  await expect(sheet.locator('input[type=password]')).toHaveCount(0)
+  await fill('code', '111111')
+  await submit.tap()
+  await expect(sheet.getByRole('alert')).toBeVisible()
+  await fill('code', '123456')
+  await submit.tap()
+  await expect(sheet.getByRole('status')).toContainText('sign in again')
+  expect(changes.at(-1)).toEqual({ kind: 'verify-email', challenge: 'challenge-reference', code: '123456' })
+})
+
+test('mobile account protects the last sign-in method and requires verified email to add a password', async ({ page, tauri }) => {
+  const { sheet } = await openSecurity(page, tauri, () => null, {
+    ...accountSummary(),
+    verified: false,
+    methods: ['apple'],
+  })
+  await expect(sheet.getByRole('button', { name: /Apple.*another sign-in method/ })).toBeDisabled()
+  await expect(sheet.getByRole('button', { name: /Set password/ })).toBeDisabled()
+  await expect(sheet.getByRole('button', { name: /Link Google/ })).toBeEnabled()
+})
+
+for (const [label, result] of [
+  [
+    'Link Apple',
+    { kind: 'link', provider: 'apple' },
+  ],
+  [
+    'Unlink Google',
+    { kind: 'unlink', provider: 'google' },
+  ],
+  [
+    'Change password',
+    { kind: 'password', password: 'new-password' },
+  ],
+] as const) {
+  test(`mobile account reauthenticates before ${label}`, async ({ page, tauri }) => {
+    const changes: Change[] = []
+    const { tap, fill, submit, sheet } = await openSecurity(page, tauri, (change) => {
+      changes.push(change)
+      return { signOut: true }
+    })
+    await tap(label)
+    await fill('password')
+    if (result.kind === 'password') {
+      await fill('new-password', 'new-password')
+      await fill('repeat', 'wrong-password')
+      await expect(submit).toBeDisabled()
+      await fill('repeat', 'new-password')
+    }
+    await submit.tap()
+    await expect(sheet.getByRole('status')).toContainText('sign in again')
+    expect(changes).toEqual([
+      {
+        ...result,
+        proof: { method: 'password', password: 'test-password' },
+      },
+    ])
+  })
+}
+
+test('mobile account rejects repeat submissions and returns to login after remote sign-out', async ({ page, tauri }) => {
+  let calls = 0
+  let release = () => {}
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const { tap, sheet, fill, submit } = await openSecurity(page, tauri, async () => {
+    calls++
+    await pending
+    throw new Error('SESSION_REJECTED')
+  })
+  await tap('Manage devices')
+  await tap('Sign out other devices')
+  await fill('password')
+  await submit.tap()
+  await expect(submit).toBeDisabled()
+  await sheet.locator('form').dispatchEvent('submit')
+  release()
+  await expect(sheet.getByRole('status')).toContainText('session expired')
+  await expect(sheet.locator('input[name=password]')).toHaveValue('')
+  expect(calls).toBe(1)
+})
+
+test('mobile account shows the replacement device after stale selection and requires a fresh proof', async ({ page, tauri }) => {
+  const summary = accountSummary()
+  const attempts: Change[] = []
+  const { tap, sheet, submit, fill } = await openSecurity(page, tauri, (change) => {
+    attempts.push(change)
+    summary.access.mobile.tablet = { ...summary.access.mobile.tablet, model: 'Replacement', activationId: 'new-target' }
+    throw new Error('5045')
+  }, summary)
+  await tap('Manage devices')
+  await tap('Log out')
+  await fill('password')
+  await submit.tap()
+  await expect(sheet.getByRole('alert')).toContainText('device list changed')
+  await tap('Cancel')
+  await expect(sheet.getByText(/Replacement/)).toBeVisible()
+  await tap('Log out')
+  await expect(sheet.locator('input[name=password]')).toHaveValue('')
+  expect(attempts).toHaveLength(1)
+})
+
+test('touch executes only the marked statement and honors a selection from the toolbar', async ({ page, tauri }) => {
+  const calls: string[] = []
+  tauri.handle('execute_query', (args) => {
+    calls.push(String(args.sql).trim().replace(/;$/, ''))
+    return {
+      status: 'success',
+      data: {
+        columns: ['id'],
+        columnTypes: ['int'],
+        rows: [
+          { id: calls.length },
+        ],
+      },
+    }
+  })
+  await resizeTablet(page)
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 12;')
+  const editor = page.locator('.sql-editor-container')
+  await page.keyboard.press('End')
+  await page.keyboard.insertText('\nSELECT 34;')
+  const markers = editor.locator('.sql-execute-decoration')
+  await expect(markers).toHaveCount(2)
+  await markers.first().tap()
+  await expect.poll(() => calls).toEqual(['SELECT 12'])
+  const run = page.getByRole('button', { name: 'Execute', exact: true })
+  await expect(run).toBeEnabled()
+  await editor.locator('.view-line').nth(1).tap()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Shift+Home')
+  await run.tap()
+  await expect.poll(() => calls).toEqual(['SELECT 12', 'SELECT 34'])
+  await expect(run).toBeEnabled()
+  await editor.locator('.view-line').first().tap()
+  await page.keyboard.press('Meta+Enter')
+  await expect.poll(() => calls).toEqual(['SELECT 12', 'SELECT 34', 'SELECT 12'])
+})
+
+test('pasting multiple lines preserves their order in the selected SQL', async ({ page, tauri }) => {
+  const calls: string[] = []
+  tauri.handle('execute_query', (args) => {
+    calls.push(String(args.sql))
+    return {
+      status: 'success',
+      data: { columns: [], columnTypes: [], rows: [] },
+    }
+  })
+  await resizeTablet(page)
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 0;')
+  await page.keyboard.press('ControlOrMeta+A')
+  const text = Array.from({ length: 18 }, (_, i) => `SELECT ${i + 1};`).join('\n')
+  await page.locator('.sql-editor-container :focus').evaluate((input, value) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', value)
+    input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+  }, text)
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.getByRole('button', { name: 'Execute', exact: true }).tap()
+  await expect.poll(() => calls).toEqual([text])
+})
+
+test('a long press extends across tokens and executes only the dragged text', async ({ page, tauri }) => {
+  const calls: string[] = []
+  tauri.handle('execute_query', (args) => {
+    calls.push(String(args.sql))
+    return {
+      status: 'success',
+      data: { columns: [], columnTypes: [], rows: [] },
+    }
+  })
+  await resizeTablet(page)
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 12345 FROM orders;')
+  const editor = page.locator('.sql-editor-container')
+  const line = editor.locator('.view-line').first()
+  const [start, end] = await line.evaluate((row) => {
+    const at = (offset: number) => {
+      const nodes = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+      let remaining = offset
+      while (nodes.nextNode()) {
+        const node = nodes.currentNode
+        const length = node.textContent?.length ?? 0
+        if (remaining <= length) {
+          const range = document.createRange()
+          range.setStart(node, remaining)
+          range.collapse(true)
+          const rect = range.getBoundingClientRect()
+          return { x: rect.left, y: rect.top + rect.height / 2 }
+        }
+        remaining -= length
+      }
+      throw new Error('Character outside the rendered query')
+    }
+    return [
+      at(2),
+      at('SELECT 12345'.length),
+    ]
+  })
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [start],
+    })
+    await expect(editor.locator('.dragging-selection')).toHaveCount(1)
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [end],
+    })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(editor.locator('.editor-selection-grip:visible')).toHaveCount(2)
+    expect(calls).toEqual([])
+    await page.getByRole('button', { name: 'Execute', exact: true }).tap()
+    await expect.poll(() => calls).toEqual(['SELECT 12345'])
+  }
+  finally {
+    await session.detach()
+  }
+})

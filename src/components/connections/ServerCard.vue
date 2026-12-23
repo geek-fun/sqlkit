@@ -14,8 +14,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ProBadge } from '@/components/upgrade'
-import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
+import { isMobile } from '@/mobile/platform'
 import { ConnectionStatus, formatConnectionUrl, formatServerVersion, getConnectionStrategy, useEntitlementStore } from '@/store'
+import ConnectionIdentity from './ConnectionIdentity.vue'
 
 const props = defineProps<{
   connection: ServerConnection
@@ -33,7 +34,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const entitlementStore = useEntitlementStore()
-const { getDatabaseIcon, getDatabaseColor } = useDatabaseIcon()
 
 const statusColor = computed(() => {
   switch (props.connectionStatus) {
@@ -86,10 +86,15 @@ const connectTooltip = computed(() =>
     ? t('components.serverCard.actions.openEditor')
     : t('components.serverCard.actions.connect'),
 )
+
+const handleTap = (event: MouseEvent) => {
+  if (isMobile && event.target instanceof Element && !event.target.closest('button, a, [role="menuitem"]'))
+    handleDoubleClick()
+}
 </script>
 
 <template>
-  <Card class="cursor-pointer transition-[box-shadow,border-color] duration-150 relative overflow-hidden hover:shadow-md motion-reduce:transition-none" @dblclick="handleDoubleClick">
+  <Card class="cursor-pointer transition-[box-shadow,border-color] duration-150 relative overflow-hidden hover:shadow-md motion-reduce:transition-none" @dblclick="!isMobile && handleDoubleClick()" @click="handleTap">
     <!-- Status indicator dot -->
     <TooltipProvider>
       <Tooltip>
@@ -106,30 +111,7 @@ const connectTooltip = computed(() =>
     </TooltipProvider>
 
     <div class="p-4 space-y-3">
-      <!-- Database type icon -->
-      <div class="flex items-start justify-between">
-        <div
-          class="p-1.5 rounded-lg flex h-9 w-9 items-center justify-center"
-          :class="getDatabaseColor(connection.type)"
-        >
-          <img
-            :src="getDatabaseIcon(connection.type)"
-            :alt="connection.type"
-            class="h-full w-full object-contain"
-          >
-        </div>
-      </div>
-
-      <!-- Connection name -->
-      <div>
-        <h3 class="text-base leading-tight font-semibold truncate">
-          {{ connection.name }}
-        </h3>
-        <p class="text-body text-muted-foreground mt-1 truncate" :title="connectionUrl">
-          {{ connectionUrl }}
-        </p>
-      </div>
-
+      <ConnectionIdentity :connection="connection" :connection-url="connectionUrl" />
       <!-- Tags -->
       <div class="flex flex-wrap gap-1.5">
         <Badge variant="outline" class="text-xs">

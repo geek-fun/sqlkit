@@ -29,6 +29,8 @@ import { toast } from '@/composables/useNotifications'
 import { usePlatform } from '@/composables/usePlatform'
 import { connectionApi } from '@/datasources'
 import { jdbcApi } from '@/datasources/jdbcApi'
+import { openPlan } from '@/mobile/account'
+import { isMobile } from '@/mobile/platform'
 import { buildOracleOptions, buildTransportLayers, databasePlaceholderFor, DatabaseType, dbTypeToBackend, isDatabaseRequired, isJdbcDatabase, resolveDatabase, useConnectionStore, useEntitlementStore } from '@/store'
 import { DEFAULT_SSL_MODE, isCqlDatabase, normalizeSslMode, sslModeToBackend, validateSslConfig } from '@/types/connection'
 import { buildMemoryDatabaseHost, createMemoryDatabaseLabel, isMemoryDatabaseHost, isSameDatabaseFile, memoryDatabaseLabel } from '@/utils/databaseFiles'
@@ -49,7 +51,7 @@ const emit = defineEmits<{
 }>()
 
 const openUpgrade = () => {
-  void openUrl(UPGRADE_URL)
+  void openPlan(() => openUrl(UPGRADE_URL))
 }
 
 const { t } = useI18n()
@@ -497,6 +499,7 @@ const preferredTypeRank = (value: DatabaseType, index: number) =>
 
 const databaseTypeOptions = computed(() =>
   Object.values(DatabaseType)
+    .filter(value => !isMobile || !isJdbcDatabase(value))
     .map((value, index) => ({ value, index }))
     .sort((a, b) => preferredTypeRank(a.value, a.index) - preferredTypeRank(b.value, b.index))
     .map(({ value }) => {
@@ -1626,7 +1629,7 @@ function handleSave() {
                 {{ t('components.serverForm.ssh.tunnelSkippedHint') }}
               </p>
               <Button size="sm" class="mt-3" @click="openUpgrade">
-                {{ t('plan.upgrade.cta') }}
+                {{ t(isMobile ? 'mobileAccount.manage' : 'plan.upgrade.cta') }}
               </Button>
             </div>
           </div>

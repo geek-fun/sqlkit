@@ -6,6 +6,8 @@ import { UPGRADE_URL } from '@/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
+import { openPlan } from '@/mobile/account'
+import { isMobile } from '@/mobile/platform'
 import { classifyDuckDbFailure } from '@/utils/duckdbErrors'
 
 const { t } = useI18n()
@@ -45,7 +47,7 @@ function showError(error: string, hint = '') {
 }
 
 function openUpgrade() {
-  void openUrl(UPGRADE_URL)
+  void openPlan(() => openUrl(UPGRADE_URL))
 }
 
 function handleDialogOpenChange(open: boolean) {
@@ -162,7 +164,7 @@ defineExpose({
                 {{ errorHint }}
               </p>
               <Button size="sm" class="mt-3" @click="openUpgrade">
-                {{ t('plan.upgrade.cta') }}
+                {{ t(isMobile ? 'mobileAccount.manage' : 'plan.upgrade.cta') }}
               </Button>
             </div>
           </div>

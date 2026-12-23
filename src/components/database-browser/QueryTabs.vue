@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { QueryTab } from '@/store/tabStore'
-import { ref } from 'vue'
+import type { QueryTab as DesktopTab } from '@/store/tabStore'
+import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertDialog,
@@ -14,6 +14,10 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
+
+import { isMobile } from '@/mobile/platform'
+
+type QueryTab = Pick<DesktopTab, 'id' | 'name' | 'database' | 'schema' | 'isExecuting' | 'hasUnsavedChanges' | 'tableView' | 'erDiagram' | 'orphanFromConnectionId' | 'error'>
 
 type Props = {
   tabs: QueryTab[]
@@ -50,13 +54,7 @@ function handleTabClick(tabId: string) {
 function handleCloseClick(event: MouseEvent, tab: QueryTab) {
   event.stopPropagation()
 
-  if (tab.hasUnsavedChanges) {
-    tabToClose.value = tab
-    showCloseDialog.value = true
-  }
-  else {
-    emit('close', tab.id)
-  }
+  triggerClose(tab.id)
 }
 
 function confirmClose() {
@@ -94,6 +92,12 @@ function handleNewTab() {
 const isActiveTab = (tabId: string) => props.activeTabId === tabId
 
 const tabsStripRef = ref<HTMLElement | null>(null)
+watch(() => props.activeTabId, async (id) => {
+  if (isMobile && id) {
+    await nextTick()
+    tabsStripRef.value?.querySelector('.tab-item--active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}, { immediate: true })
 const {
   visible: tabIndicatorVisible,
   isMoving: tabIndicatorMoving,
@@ -217,7 +221,6 @@ const {
         <span class="tab-title-stack max-w-32 min-w-0" :data-label="getTabTitle(tab)" :title="getTabTitle(tab)">
           <span class="truncate">{{ getTabTitle(tab) }}</span>
         </span>
-
         <!-- Unsaved indicator -->
         <span
           v-if="tab.hasUnsavedChanges"
@@ -240,8 +243,8 @@ const {
         <!-- Close button -->
         <button
           class="ui-pressable rounded flex flex-shrink-0 h-4 w-4 transition-[opacity,background-color] duration-150 items-center justify-center focus-visible:outline-none hover:bg-muted-foreground/20 focus-visible:opacity-100 group-hover:opacity-100 focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
-          :class="{ 'opacity-0': !isActiveTab(tab.id) }"
-          :aria-label="t('common.buttons.close')"
+          :class="{ 'opacity-0': !isMobile && !isActiveTab(tab.id), 'tab-close-btn': isMobile }"
+          :aria-label="isMobile ? `${t('common.buttons.close')} ${tab.name} · ${tab.database}` : t('common.buttons.close')"
           @click="handleCloseClick($event, tab)"
         >
           <span class="i-lucide-x shrink-0 h-3 w-3" />
@@ -254,13 +257,14 @@ const {
       v-if="props.allowNew"
       variant="ghost"
       size="icon"
-      class="text-muted-foreground shrink-0 h-7 w-7 hover:text-foreground"
-      :title="t('components.queryTabs.new')"
+      class="new-query-button text-muted-foreground shrink-0 h-7 w-7 hover:text-foreground"
+      :title="t('components.queryTabs.new')" :aria-label="t('components.queryTabs.new')"
       @click="handleNewTab"
     >
       <span class="i-lucide-plus shrink-0 h-3.5 w-3.5" />
     </Button>
 
+    <slot />
     <!-- Unsaved changes dialog -->
     <AlertDialog v-model:open="showCloseDialog">
       <AlertDialogContent>

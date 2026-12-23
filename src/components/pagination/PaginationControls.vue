@@ -171,7 +171,7 @@ const applyCustomSize = () => {
         <Button
           variant="ghost"
           size="icon"
-          class="text-foreground h-7 w-7"
+          class="text-foreground h-7 w-7" :class="{ 'page-edge': index === 0 || index === 3 }"
           :disabled="disabled || action.disabled"
           :aria-label="t(`components.pagination.${action.label}`)"
           :title="t(`components.pagination.${action.label}`)"

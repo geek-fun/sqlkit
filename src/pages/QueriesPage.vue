@@ -5,10 +5,12 @@ import type { TableInfo } from '@/store/databaseStore'
 import type { QueryTab, TableViewSubPage } from '@/store/tabStore'
 import type { ApiResponse } from '@/types/api'
 import { invoke } from '@tauri-apps/api/core'
+import { useWindowSize } from '@vueuse/core'
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { isSshTunnelStrippedError, shouldStripSshTunnel } from '@/common'
+import { formatEditorSql } from '@/common/formatSql'
 import { DataTableView, QueryResultPanel, QueryTabs } from '@/components/database-browser'
 import ListingTab from '@/components/database-browser/ListingTab.vue'
 import ErDiagramView from '@/components/er-diagram/ErDiagramView.vue'
@@ -27,6 +29,7 @@ import { toast } from '@/composables/useNotifications'
 import { usePlatform } from '@/composables/usePlatform'
 import { useSqlFormatter } from '@/composables/useSqlFormatter'
 import { browseApi, loadQueryFile, saveQueryFile, saveQueryFileAs, saveQueryMetadata } from '@/datasources'
+import { isMobile } from '@/mobile/platform'
 import { ConnectionStatus, useAppStore, useConnectionStore, useDatabaseStore, useTabStore } from '@/store'
 import { DatabaseType } from '@/store/connectionStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
@@ -51,6 +54,9 @@ const workspaceTreeKey = (id: string) => `${id}:${workspaceTreeEpochs.value[id] 
 const isPageActive = ref(true)
 const DEFAULT_SIDEBAR_WIDTH = 250
 const sidebarWidth = ref(DEFAULT_SIDEBAR_WIDTH)
+const { width: viewportWidth } = useWindowSize()
+const compactTree = computed(() => isMobile && viewportWidth.value < 768)
+const showTree = ref(false)
 const workspaceTabsRef = ref<InstanceType<typeof ConnectionWorkspaceTabs>>()
 const workspacePanel = ref<HTMLElement>()
 const tabStageRef = ref<HTMLElement>()
@@ -80,7 +86,7 @@ const schemaTreeRef = ref<InstanceType<typeof SchemaTree>>()
 const savedQueriesRef = ref<InstanceType<typeof SavedQueriesPanel>>()
 const savedQueriesCollapsed = ref(true)
 
-const { formatSql, resolveDialect } = useSqlFormatter()
+const { resolveDialect } = useSqlFormatter()
 
 // ── Destructive action dialog state ──
 const destructiveDialogOpen = ref(false)
@@ -132,7 +138,12 @@ const toggleTreeSearch = () => {
     tree.value.searchOpen = !tree.value.searchOpen
 }
 const workspaceTabs = computed(() => tabStore.tabsForWorkspace(workspaceId.value))
+const queryEditor = ref<InstanceType<typeof SQLEditor> | null>(null)
 const activeTab = computed(() => workspaceTabs.value.find(tab => tab.id === tabStore.activeTabId))
+watch([
+  workspaceId,
+  () => activeTab.value?.id,
+], () => { showTree.value = false })
 const showResultPanel = computed({
   get: () => {
     const tab = activeTab.value
@@ -396,6 +407,12 @@ const listingTabObjects = computed(() => {
   }
 })
 
+function handleToolbarExecute() {
+  if (isMobile && queryEditor.value?.executeSelection())
+    return
+  void executeQuery()
+}
+
 async function executeQuery(details?: StatementToExecute) {
   if (!activeTab.value) {
     return
@@ -516,12 +533,7 @@ function handleFormatSql(sql?: string): string {
     return content
 
   const dialect = getActiveDialect() || 'sql'
-  const { indentWidth, lineWidth } = appStore.editorConfig
-
-  const result = formatSql(content, dialect, {
-    tabWidth: indentWidth,
-    expressionWidth: lineWidth,
-  })
+  const result = formatEditorSql(content, dialect, appStore.editorConfig)
 
   if (result.error) {
     toast.error(t('pages.queries.notifications.formatFailed'), {
@@ -822,6 +834,7 @@ async function handleDestructiveConfirm() {
 }
 
 function handleSelectTable(table: TableInfo, database: string, schema?: string) {
+  showTree.value = false
   const connId = getActiveConnectionId()
   if (!connId)
     return
@@ -834,6 +847,7 @@ async function handleOpenDdlTab(name: string, type: string, database: string, sc
     return
 
   if (type === 'VIEW') {
+    showTree.value = false
     tabStore.openTableViewTab(connId, database, name, schema)
     return
   }
@@ -899,6 +913,7 @@ async function handleOpenSavedQuery(filePath: string, metadata: SavedQueryMetada
     }
     if (destination)
       focusWorkspace(destination)
+    showTree.value = false
     tabStore.setActiveTab(existingTab.id)
     return
   }
@@ -1365,6 +1380,16 @@ function closeResultPanel() {
 
 <template>
   <div class="h-full">
+    <Teleport v-if="isPageActive && compactTree && workspaceId" to="#app-main-bar-actions" defer>
+      <button
+        type="button" class="ui-pressable flex items-center justify-center"
+        :aria-label="t('components.databaseBrowser.title')" :aria-expanded="showTree"
+        :data-mobile-back="showTree ? 'tree' : undefined"
+        @click="showTree = !showTree"
+      >
+        <span class="i-lucide-panel-left h-5 w-5" aria-hidden="true" />
+      </button>
+    </Teleport>
     <Teleport v-if="isPageActive && tabStore.workspaceIds?.length" to="#app-main-bar-leading" defer>
       <ConnectionWorkspaceTabs
         ref="workspaceTabsRef"
@@ -1387,8 +1412,9 @@ function closeResultPanel() {
       <div class="flex flex-1 overflow-hidden">
         <!-- Sidebar -->
         <div
+          v-show="!compactTree || showTree"
           class="query-sidebar bg-chrome flex shrink-0 flex-col relative"
-          :style="{ width: `${sidebarWidth}px` }"
+          :style="{ width: compactTree ? '100%' : `${sidebarWidth}px` }"
         >
           <DatabaseTreeToolbar
             v-if="workspaceId && workspaceConnected"
@@ -1451,7 +1477,7 @@ function closeResultPanel() {
           </SidebarSplitView>
 
           <!-- Resize handle straddles the divider so the seam stays a single hairline -->
-          <div class="w-2 translate-x-1/2 inset-y-0 right-0 absolute z-30">
+          <div v-if="!compactTree" class="w-2 translate-x-1/2 inset-y-0 right-0 absolute z-30">
             <ResizeHandle
               v-model="sidebarWidth"
               :label="t('common.resize.databaseSidebar')"
@@ -1465,7 +1491,7 @@ function closeResultPanel() {
         </div>
 
         <!-- Editor area -->
-        <div class="flex flex-1 flex-col overflow-hidden">
+        <div v-show="!compactTree || !showTree" class="flex flex-1 flex-col overflow-hidden">
           <!-- Tabs -->
           <QueryTabs
             ref="queryTabsRef"
@@ -1545,7 +1571,7 @@ function closeResultPanel() {
                         class="text-emerald-600 h-7 w-7 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-40 dark:hover:bg-emerald-500/20"
                         :disabled="!activeTab || !workspaceConnected || activeTab.isExecuting || !activeTab.content.trim()"
                         :aria-label="t('pages.queries.editor.execute')"
-                        @click="executeQuery"
+                        @click="handleToolbarExecute"
                       >
                         <span class="i-lucide-play shrink-0 h-3.5 w-3.5" />
                       </Button>
@@ -1634,6 +1660,7 @@ function closeResultPanel() {
                 <KeepAlive :max="24">
                   <SQLEditor
                     v-if="activeViewKind === 'editor' && activeTab"
+                    ref="queryEditor"
                     :key="activeTab.id"
                     v-model="editorContent"
                     height="100%"

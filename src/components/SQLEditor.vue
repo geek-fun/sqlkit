@@ -81,7 +81,7 @@ const editorOptions: MonacoEditorOptions = {
   wordWrap: props.wordWrap,
 }
 
-const { initEditor, getValue, setValue, updateTheme, updateOptions, updateLanguage, setCompletionContext, executeAtLine, getStatementTextAtLine } = useMonacoEditor(
+const { initEditor, getValue, setValue, updateTheme, updateOptions, updateLanguage, setCompletionContext, executeAtLine, executeSelection, getStatementTextAtLine } = useMonacoEditor(
   editorContainer,
   editorValue,
   editorOptions,
@@ -331,7 +331,12 @@ async function handleContextMenuCopy() {
     await navigator.clipboard.writeText(statementText)
 }
 
-defineExpose({ getValue, setValue, handleFormat })
+defineExpose({
+  getValue,
+  setValue,
+  handleFormat,
+  executeSelection,
+})
 </script>
 
 <template>

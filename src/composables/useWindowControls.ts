@@ -1,5 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { onMounted, onUnmounted, ref } from 'vue'
+import { isMobile } from '@/mobile/platform'
 
 export function shouldReserveMacTrafficLightInset(
   isMac: boolean,
@@ -35,6 +36,8 @@ export function useWindowControls() {
   const close = () => getCurrentWindow().close()
 
   onMounted(async () => {
+    if (isMobile)
+      return
     await refreshState()
     try {
       const unlisten = await getCurrentWindow().onResized(() => {

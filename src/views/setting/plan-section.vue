@@ -8,6 +8,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { InfoTip } from '@/components/ui/info-tip'
 import { openUpgradeDialog } from '@/components/upgrade'
+import { toast } from '@/composables/useNotifications'
+import { openAccount } from '@/mobile/account'
+import { isMobile } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
 import { useDeviceStore } from '@/store/deviceStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
@@ -21,7 +24,7 @@ const refreshing = ref(false)
 
 onMounted(() => {
   if (accountStore.isLoggedIn)
-    entitlementStore.refreshEntitlement(false)
+    void entitlementStore.refreshEntitlement(false).catch(() => toast.error(t('mobileAccount.storage')))
 })
 
 const versionStateText = computed(() => {
@@ -105,16 +108,20 @@ const handleRefresh = () => runAccountAction(async () => {
   if (result === 'lost' || entitlementStore.hasEntitlementError)
     throw new Error(t('plan.section.checkFailed'))
 }, t('pages.settings.feedback.refreshing'), t('pages.settings.feedback.refreshed'))
-const handleLogin = () => runAccountAction(openLoginUrl, t('pages.settings.feedback.opening'), t('pages.settings.feedback.opened'))
-const handleStartFree = () => runAccountAction(openRegisterUrl, t('pages.settings.feedback.opening'), t('pages.settings.feedback.opened'))
+const handleLogin = () => isMobile
+  ? openLoginUrl()
+  : runAccountAction(openLoginUrl, t('pages.settings.feedback.opening'), t('pages.settings.feedback.opened'))
+const handleStartFree = () => isMobile
+  ? openRegisterUrl()
+  : runAccountAction(openRegisterUrl, t('pages.settings.feedback.opening'), t('pages.settings.feedback.opened'))
 const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionState(), t('pages.settings.feedback.saving'), t('pages.settings.feedback.signedOut'))
 </script>
 
 <template>
   <Card>
     <CardContent class="px-5 py-4 space-y-4">
-      <div class="flex gap-3 items-center justify-between">
-        <div class="flex flex-1 gap-2 min-w-0 items-center">
+      <div class="plan-actions flex flex-wrap gap-3 items-center justify-between">
+        <div class="plan-status flex flex-1 gap-2 min-w-0 items-center">
           <Badge class="shrink-0" :variant="entitlementStore.isLocalUltimate && !entitlementStore.sessionExpired ? 'default' : 'secondary'">
             <Loader2 v-if="entitlementStore.planState === 'checking'" class="mr-1 h-3 w-3 animate-spin" />
             {{ t(`plan.state.${entitlementStore.planState}`) }}
@@ -171,20 +178,23 @@ const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionS
             {{ t('plan.section.refresh') }}
           </Button>
           <Button
-            v-if="accountStore.isLoggedIn && !entitlementStore.isLocalUltimate"
+            v-if="!isMobile && accountStore.isLoggedIn && !entitlementStore.isLocalUltimate"
             size="sm"
             @click="openUpgradeDialog()"
           >
             {{ t('plan.upgrade.cta') }}
           </Button>
+          <Button v-if="isMobile && accountStore.isLoggedIn" variant="outline" size="sm" @click="openAccount('manage')">
+            {{ $t('mobileAccount.manage') }}
+          </Button>
           <template v-if="!accountStore.isLoggedIn">
             <Button variant="outline" size="sm" :disabled="refreshing" @click="handleLogin">
               <LogIn class="mr-2 h-4 w-4" aria-hidden="true" />
-              Log in
+              {{ t('mobileAccount.login') }}
             </Button>
             <Button size="sm" :disabled="refreshing" @click="handleStartFree">
               <UserPlus class="mr-2 h-4 w-4" aria-hidden="true" />
-              Register
+              {{ t('mobileAccount.register') }}
             </Button>
           </template>
           <Button

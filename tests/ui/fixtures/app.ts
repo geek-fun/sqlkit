@@ -3,7 +3,7 @@ import { test as base, expect } from '@playwright/test'
 import { build } from 'vite'
 
 type CommandHandler = (args: Record<string, unknown>) => unknown
-type TauriMock = { handle: (command: string, handler: CommandHandler) => void }
+export type TauriMock = { handle: (command: string, handler: CommandHandler) => void }
 
 // Bundle Tauri's mocks for injection before the production app entry runs.
 const bundleTauriScript = async (): Promise<string> => {

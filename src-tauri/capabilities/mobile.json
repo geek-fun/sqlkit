@@ -1,0 +1,19 @@
+{
+  "identifier": "mobile",
+  "platforms": [
+    "iOS",
+    "android"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "os:default",
+    "store:default",
+    "dialog:default",
+    "deep-link:default",
+    "clipboard-manager:allow-write-text",
+    "opener:default"
+  ]
+}

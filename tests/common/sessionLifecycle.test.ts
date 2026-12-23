@@ -315,3 +315,47 @@ describe('session startup and handoff', () => {
     expect(f.ports.refresh).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('native session restore', () => {
+  it('hydrates offline access before refreshing without running desktop handoff effects', async () => {
+    const { ports, lifecycle } = fixture('', '')
+    ports.restoreSession = async () => ({ token: 'handle', userId: 'user' })
+    await lifecycle.start()
+    expect(ports.authenticate).toHaveBeenCalledWith({ token: 'handle', userId: 'user' })
+    expect(jest.mocked(ports.hydrate).mock.invocationCallOrder[0]).toBeLessThan(jest.mocked(ports.refresh).mock.invocationCallOrder[0])
+    for (const fn of [
+      ports.clearCache,
+      ports.activate,
+      ports.rotate,
+      ports.ensureFreshAvatar,
+      ports.seed,
+      ports.consumeAuth,
+    ])
+      expect(fn).not.toHaveBeenCalled()
+  })
+
+  it('only removes the cache for confirmed absence, never for inaccessible storage', async () => {
+    const failed = fixture('', '')
+    failed.ports.restoreSession = jest.fn().mockRejectedValue(new Error('storage'))
+    await expect(failed.lifecycle.start()).rejects.toThrow('storage')
+    expect(failed.ports.clearCache).not.toHaveBeenCalled()
+    expect(failed.ports.hydrate).not.toHaveBeenCalled()
+    const empty = fixture('', '')
+    empty.ports.restoreSession = async () => null
+    await empty.lifecycle.start()
+    expect(empty.ports.clearCache).toHaveBeenCalledTimes(1)
+    expect(empty.ports.refresh).not.toHaveBeenCalled()
+  })
+
+  it('ignores a restore superseded by another login', async () => {
+    const { ports, lifecycle } = fixture('', '')
+    ports.restoreSession = async () => {
+      ports.authenticate({ token: 'new' })
+      return { token: 'old' }
+    }
+    await lifecycle.start()
+    expect(ports.read().token).toBe('new')
+    expect(ports.hydrate).not.toHaveBeenCalled()
+    expect(ports.refresh).not.toHaveBeenCalled()
+  })
+})

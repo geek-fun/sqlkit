@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { ProBadge } from '@/components/upgrade'
+import { openPlan } from '@/mobile/account'
+import { isMobile } from '@/mobile/platform'
 import { useAppStore } from '@/store/appStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import ProviderFormDialog from './provider-form-dialog.vue'
@@ -33,7 +35,7 @@ const systemPrompt = computed(() => llmSettings.value.chat.systemPrompt ?? '')
 const isPromptGated = computed(() => !entitlementStore.isLocalUltimate)
 const hasPromptChanges = computed(() => draftPrompt.value !== systemPrompt.value)
 const openUpgrade = () => {
-  void openUrl(UPGRADE_URL)
+  void openPlan(() => openUrl(UPGRADE_URL))
 }
 
 const startEditPrompt = () => {
@@ -186,7 +188,7 @@ function handleCloseDialog() {
         >
           <ProBadge size="xs" />
           <span class="text-sm text-muted-foreground">{{ t('pages.settings.ai.chat.systemPromptUltimateOnly') }}</span>
-          <span class="text-xs text-primary-text font-medium ml-auto px-2 py-1 rounded-md bg-primary/10 shrink-0">{{ t('plan.upgrade.cta') }}</span>
+          <span class="text-xs text-primary-text font-medium ml-auto px-2 py-1 rounded-md bg-primary/10 shrink-0">{{ t(isMobile ? 'mobileAccount.manage' : 'plan.upgrade.cta') }}</span>
         </button>
         <div v-else class="p-4 border border-border/70 rounded-xl bg-card/70 space-y-3">
           <div class="flex gap-4 items-center justify-between">
