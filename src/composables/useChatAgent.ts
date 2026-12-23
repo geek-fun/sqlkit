@@ -658,16 +658,18 @@ export function useChatAgent(config: UseChatAgentConfig) {
         return
       await agentApi.confirmToolCall(toolCallId, allowed)
       const session = config.sessionStore.sessions.value.find(s => s.id === sessionId)
-      const call = session?.messages.find(m => m.id === assistantMsgId)?.toolCalls?.find(tc => tc.id === toolCallId)
-      if (!session || !call || call.status !== 'pending')
+      if (!session)
         return
-      if (allowed)
-        config.sessionStore.updateToolCallStatus(assistantMsgId, toolCallId, 'confirmed', undefined, undefined, sessionId)
-      else
-        markRejected()
+      // A tool result can arrive before the confirmation promise resolves.
+      if (stillPending()) {
+        if (allowed)
+          config.sessionStore.updateToolCallStatus(assistantMsgId, toolCallId, 'confirmed', undefined, undefined, sessionId)
+        else
+          markRejected()
+      }
       const pending = session.messages.some(m => m.toolCalls?.some(tc => tc.id !== toolCallId && tc.status === 'pending' && tc.requiresConfirmation))
-      if (session.status === 'waiting_confirmation')
-        config.sessionStore.setSessionStatus(sessionId, pending ? 'waiting_confirmation' : 'running')
+      if (session.status === 'waiting_confirmation' && !pending)
+        config.sessionStore.setSessionStatus(sessionId, 'running')
     }
     catch (error) {
       dataStudioStore.setSessionError(sessionId, String(error))

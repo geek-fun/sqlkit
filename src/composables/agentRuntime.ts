@@ -106,8 +106,9 @@ const initAgentRuntime = (): Promise<void> => {
 
 function finishSessionTools(session_id: string, status: 'done' | 'error') {
   const store = useDataStudioStore()
-  const session = getSessionById(store.sessions, session_id)
   store.removePreparingPlaceholder(session_id)
+  store.removeOrphanedStreamingMessages(session_id)
+  const session = getSessionById(store.sessions, session_id)
   session?.messages.forEach((message) => {
     const unresolved = message.toolCalls?.some(call => ['pending', 'confirmed', 'executing'].includes(call.status))
     if (unresolved) {
@@ -329,7 +330,6 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
       store.setSessionStatus(session_id, 'blocked')
       store.clearSessionProgress(session_id)
       store.setSessionActiveTool(session_id, null)
-      store.removeOrphanedStreamingMessages(session_id)
     }),
   )
 
@@ -354,14 +354,8 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
   await register(
     agentApi.onAgentLoopDone(({ session_id }) => {
       const store = useDataStudioStore()
-      const session = getSessionById(store.sessions, session_id)
-      if (session) {
-        session.messages
-          .filter(message => message.role === 'assistant' && message.status === 'streaming')
-          .forEach(message => store.setMessageStatus(message.id, 'done', session_id))
-      }
+      finishSessionTools(session_id, 'done')
       store.setSessionStatus(session_id, 'idle')
-      store.removeOrphanedStreamingMessages(session_id)
       store.clearSessionError(session_id)
     }),
   )
@@ -398,7 +392,6 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
         : 'error')
       if (error === 'cancelled') {
         store.setSessionStatus(session_id, 'idle')
-        store.removeOrphanedStreamingMessages(session_id)
         return
       }
       store.setSessionStatus(session_id, 'error')
@@ -483,16 +476,12 @@ async function registerAgentEvents(register: (registration: Promise<Unlisten>) =
 
   await register(
     agentApi.onAgentLoopUsage(({ session_id, usage }) => {
-      const session = getSessionById(useDataStudioStore().sessions, session_id)
-      if (session)
-        session.providerUsage = usage
+      useDataStudioStore().updateSessionOutput(session_id, { providerUsage: usage })
     }),
   )
   await register(
     agentApi.onAgentOutputTruncated(({ session_id }) => {
-      const session = getSessionById(useDataStudioStore().sessions, session_id)
-      if (session)
-        session.outputTruncated = true
+      useDataStudioStore().updateSessionOutput(session_id, { outputTruncated: true })
     }),
   )
   await register(

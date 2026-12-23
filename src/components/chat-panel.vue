@@ -429,7 +429,7 @@ onBeforeUnmount(() => {
           <span aria-hidden="true" class="i-carbon-pause shrink-0 h-4 w-4" />
           {{ t('dataStudio.agent.message.awaitingPermissionDecision') }}
         </p>
-        <p v-if="currentChat?.outputTruncated" role="status" class="text-xs text-muted-foreground mb-2">
+        <p v-if="!readOnly && currentChat?.outputTruncated" role="status" class="text-xs text-muted-foreground mb-2">
           {{ t('dataStudio.contextIndicator.outputTruncated') }}
         </p>
         <div v-if="!readOnly && stopReason && stopMessage" class="loop-stopped-banner" role="status">

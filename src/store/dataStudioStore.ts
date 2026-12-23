@@ -816,7 +816,7 @@ export const useDataStudioStore = defineStore('dataStudio', {
           ? {
               ...s,
               messages: s.messages.filter(
-                m => !(m.status === 'streaming' && !m.content && !m.toolCalls?.length),
+                m => !(m.status === 'streaming' && !m.content && !m.thinking && !m.toolCalls?.length),
               ),
             }
           : s,
@@ -958,6 +958,15 @@ export const useDataStudioStore = defineStore('dataStudio', {
     },
 
     // ── Status ─────────────────────────────────────────────────────────────
+
+    updateSessionOutput(sessionId: string, output: Pick<AgentSession, 'providerUsage' | 'outputTruncated'>) {
+      this.sessions = this.sessions.map(session => session.id === sessionId
+        ? {
+            ...session,
+            ...output,
+          }
+        : session)
+    },
 
     setSessionStatus(sessionId: string, status: AgentSessionStatus) {
       this.sessions = this.sessions.map(s =>
