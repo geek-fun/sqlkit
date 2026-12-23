@@ -113,14 +113,27 @@ describe('tool outcome notices', () => {
     expect(wrapper.find('.activity-status-icon.done').exists()).toBe(false)
   })
 
-  it('does not mislabel unavailable sources or invalid requests as permission failures', () => {
+  it.each(['error', 'denied'] as const)('identifies unavailable sources with status %s', (status) => {
     const wrapper = render({
       ...call,
+      status,
       denial: { kind: 'unavailable', source: 'unknown', message: 'Saved connection is no longer available' },
     })
     expect(wrapper.get('[role="alert"]').text()).toContain('Action unavailable — action not executed')
     expect(wrapper.get('[role="alert"]').text()).toContain('Saved connection is no longer available')
     expect(wrapper.text()).not.toContain('Review permissions')
+  })
+
+  it('shows invalid input as a tool error without permission recovery', () => {
+    const wrapper = render({
+      ...call,
+      status: 'error',
+      denial: { kind: 'invalid_input', source: 'unknown', message: 'Missing table name' },
+    })
+    const notice = wrapper.get('[role="alert"]').text()
+    expect(notice).toContain('Tool execution failed')
+    expect(notice).toContain('Missing table name')
+    expect(notice).not.toContain('Review permissions')
   })
 
   it.each([

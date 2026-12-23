@@ -643,33 +643,40 @@ pub async fn clear_session_confirmation_rules(
 pub async fn load_attached_sources(
     agent_db: State<'_, AgentDb>,
 ) -> Result<Vec<AttachedSourceRow>, String> {
-    with_session_db(agent_db.inner(), move |conn| {
-        let mut stmt = conn
-            .prepare("SELECT id, kind, alias, name, database_type, file_type, file_path, connection_id, created_at, updated_at FROM attached_sources ORDER BY updated_at DESC")
-            .map_err(|e| format!("Failed to prepare: {}", e))?;
+    with_session_db(agent_db.inner(), |conn| load_attached_sources_inner(conn)).await
+}
 
-        let sources = stmt
-            .query_map([], |row| {
-                Ok(AttachedSourceRow {
-                    id: row.get(0)?,
-                    kind: row.get(1)?,
-                    alias: row.get(2)?,
-                    name: row.get(3)?,
-                    database_type: row.get(4)?,
-                    file_type: row.get(5)?,
-                    file_path: row.get(6)?,
-                    connection_id: row.get(7)?,
-                    created_at: row.get(8)?,
-                    updated_at: row.get(9)?,
-                })
+fn load_attached_sources_inner(
+    conn: &rusqlite::Connection,
+) -> Result<Vec<AttachedSourceRow>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, kind, alias, name, database_type, file_type, file_path,
+                    CAST(connection_id AS TEXT), created_at, updated_at
+             FROM attached_sources ORDER BY updated_at DESC",
+        )
+        .map_err(|e| format!("Failed to prepare: {}", e))?;
+
+    let sources = stmt
+        .query_map([], |row| {
+            Ok(AttachedSourceRow {
+                id: row.get(0)?,
+                kind: row.get(1)?,
+                alias: row.get(2)?,
+                name: row.get(3)?,
+                database_type: row.get(4)?,
+                file_type: row.get(5)?,
+                file_path: row.get(6)?,
+                connection_id: row.get(7)?,
+                created_at: row.get(8)?,
+                updated_at: row.get(9)?,
             })
-            .map_err(|e| format!("Failed to query: {}", e))?
-            .collect::<Result<_, _>>()
-            .map_err(|error| error.to_string())?;
+        })
+        .map_err(|e| format!("Failed to query: {}", e))?
+        .collect::<Result<_, _>>()
+        .map_err(|error| error.to_string())?;
 
-        Ok(sources)
-    })
-    .await
+    Ok(sources)
 }
 
 #[tauri::command]
@@ -848,6 +855,24 @@ mod history_tests {
             count("SELECT COUNT(*) FROM confirmation_rules WHERE id='rule' AND action='allow'"),
             1
         );
+    }
+
+    #[test]
+    fn attached_sources_restore_numeric_text_and_null_connection_ids() {
+        let db = data_studio_agent::storage::db::open(std::path::Path::new(":memory:")).unwrap();
+        data_studio_agent::storage::db::migrate(&db).unwrap();
+        let conn = db.0.lock().unwrap();
+        conn.execute_batch(
+            "INSERT INTO attached_sources (id, kind, alias, name, connection_id, created_at, updated_at)
+             VALUES ('a', 'database', 'a', 'Numeric', '42', 1, 3),
+                    ('b', 'database', 'b', 'Text', 'db-42', 1, 2),
+                    ('c', 'file', 'c', 'File', NULL, 1, 1);",
+        )
+        .unwrap();
+
+        let sources = load_attached_sources_inner(&conn).unwrap();
+        let ids: Vec<_> = sources.iter().map(|s| s.connection_id.as_deref()).collect();
+        assert_eq!(ids, [Some("42"), Some("db-42"), None]);
     }
 
     #[test]

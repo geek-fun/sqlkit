@@ -590,8 +590,9 @@ function syncAllProviderModels() {
                     v-for="source in activeSessionSources"
                     :key="source.sourceId"
                     :disabled="isArchived"
-                    class="source-chip ui-pressable"
-                    :title="t('dataStudio.modifySource.title')"
+                    class="source-chip"
+                    :class="{ 'ui-pressable': !isArchived }"
+                    :title="isArchived ? source.alias : t('dataStudio.modifySource.title')"
                     @click="openModifyModal(source.sourceId)"
                   >
                     <img
@@ -600,7 +601,7 @@ function syncAllProviderModels() {
                       :alt="source.databaseType"
                     >
                     <span class="source-chip-name">{{ source.alias }}</span>
-                    <span class="source-chip-edit i-carbon-settings h-3.5 w-3.5" />
+                    <span v-if="!isArchived" class="source-chip-edit i-carbon-settings h-3.5 w-3.5" />
                   </button>
                 </TransitionGroup>
 
@@ -890,7 +891,11 @@ function syncAllProviderModels() {
     background-color 150ms ease-out;
 }
 
-.source-chip:hover {
+.source-chip:disabled {
+  cursor: default;
+}
+
+.source-chip:enabled:hover {
   border-color: hsl(var(--foreground) / 0.3);
   color: hsl(var(--foreground));
 }

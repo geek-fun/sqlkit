@@ -31,12 +31,12 @@ const connectionLabel = (call: AgentToolCall) => {
     : ''
 }
 const outcomeTitle = (call: AgentToolCall) => {
+  if (call.denial?.kind === 'unavailable')
+    return t('dataStudio.agent.message.unavailableNotice')
   const key = call.status === 'denied'
     ? call.denial?.kind === 'user'
       ? 'rejectedNotice'
-      : call.denial?.kind === 'unavailable'
-        ? 'unavailableNotice'
-        : props.historical ? 'historicalBlockedNotice' : 'blockedNotice'
+      : props.historical ? 'historicalBlockedNotice' : 'blockedNotice'
     : call.status === 'interrupted'
       ? 'interruptedNotice'
       : 'toolError'
@@ -484,7 +484,7 @@ function toolVerb(toolName: string, tc: AgentToolCall): string {
               <p v-if="tc.status === 'denied' && tc.denial?.kind !== 'user' && tc.denial?.kind !== 'unavailable'" class="text-xs text-foreground leading-relaxed">
                 {{ t(`dataStudio.agent.message.denialSource.${tc.denial?.source ?? 'unknown'}`) }}
               </p>
-              <p v-if="tc.denial?.kind === 'unavailable'" class="text-xs text-foreground leading-relaxed">
+              <p v-if="tc.denial?.kind === 'unavailable' || tc.denial?.kind === 'invalid_input'" class="text-xs text-foreground leading-relaxed">
                 {{ tc.denial.message }}
               </p>
               <div v-if="tc.status === 'denied'" class="flex flex-wrap gap-2">

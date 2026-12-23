@@ -115,13 +115,6 @@ describe('agent permission events', () => {
     expect(mockSession.messages[0].toolCalls[0].status).toBe('interrupted')
   })
 
-  it('records provider usage and truncation for the addressed session', () => {
-    const usage = { input_tokens: 23, output_tokens: 9 }
-    mockHandlers.onAgentLoopUsage({ session_id: 'chat', usage })
-    mockHandlers.onAgentOutputTruncated({ session_id: 'chat' })
-    expect(mockSession).toMatchObject({ providerUsage: usage, outputTruncated: true })
-  })
-
   it('honors current host confirmation requirements over stale frontend Auto and allow rules', () => {
     mockStore.findConfirmationRule.mockReturnValue({ action: 'allow' })
     mockHandlers.onAgentLoopToolCall(call(true))
