@@ -134,18 +134,18 @@ export function useDataStudioChatAgent() {
           compaction: message.compaction,
         }, sessionId)
       },
-      updateStreamingContent: (_sessionId: string, messageId: string, chunk: string) =>
-        dataStudioStore.updateStreamingContent(messageId, chunk),
-      updateStreamingThinking: (_sessionId: string, messageId: string, chunk: string) =>
-        dataStudioStore.updateStreamingThinking(messageId, chunk),
-      setMessageStatus: (_sessionId: string, messageId: string, status: ChatMessageStatus) =>
-        dataStudioStore.setMessageStatus(messageId, status as 'pending' | 'streaming' | 'done' | 'error'),
-      setMessageToolCalls: (_sessionId: string, messageId: string, toolCalls: Array<AgentToolCall>) =>
-        dataStudioStore.setMessageToolCalls(messageId, toolCalls),
-      removeOrphanedStreamingMessages: (_sessionId: string, _finalizedMessageId: string) =>
-        dataStudioStore.removeOrphanedStreamingMessages(),
-      updateToolCallStatus: (messageId: string, toolCallId: string, status: AgentToolCallStatus, _result?: string, _durationMs?: number, _sessionId?: string) =>
-        dataStudioStore.updateToolCallStatus(messageId, toolCallId, status),
+      updateStreamingContent: (sessionId: string, messageId: string, chunk: string) =>
+        dataStudioStore.updateStreamingContent(messageId, chunk, sessionId),
+      updateStreamingThinking: (sessionId: string, messageId: string, chunk: string) =>
+        dataStudioStore.updateStreamingThinking(messageId, chunk, sessionId),
+      setMessageStatus: (sessionId: string, messageId: string, status: ChatMessageStatus) =>
+        dataStudioStore.setMessageStatus(messageId, status as 'pending' | 'streaming' | 'done' | 'error', sessionId),
+      setMessageToolCalls: (sessionId: string, messageId: string, toolCalls: Array<AgentToolCall>) =>
+        dataStudioStore.setMessageToolCalls(messageId, toolCalls, sessionId),
+      removeOrphanedStreamingMessages: (sessionId: string, _finalizedMessageId: string) =>
+        dataStudioStore.removeOrphanedStreamingMessages(sessionId),
+      updateToolCallStatus: (messageId: string, toolCallId: string, status: AgentToolCallStatus, result?: string, durationMs?: number, sessionId?: string) =>
+        dataStudioStore.updateToolCallStatus(messageId, toolCallId, status, result, durationMs, sessionId),
       setSessionStatus: (sessionId: string, status: ChatSessionStatus) =>
         dataStudioStore.setSessionStatus(sessionId, status),
       setSessionStopped: (sessionId, reason, message) =>

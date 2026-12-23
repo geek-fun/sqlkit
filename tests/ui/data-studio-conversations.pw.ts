@@ -219,6 +219,123 @@ test('keeps the latest Data Studio message in view through layout changes unless
   await expect.poll(distanceToBottom).toBeLessThanOrEqual(1)
 })
 
+;(['enUS', 'zhCN'] as const).forEach((locale) => {
+  test.describe(`Archived conversations in ${locale}`, () => {
+    const chinese = locale === 'zhCN'
+    test.use({
+      viewport: chinese
+        ? { width: 1024, height: 680 }
+        : { width: 1280, height: 800 },
+      deviceScaleFactor: chinese ? 1.25 : 1,
+    })
+
+    test('keeps archived sources visible without edit or continue prompts', async ({ page, tauri }, testInfo) => {
+      const { rows } = await setupConversations(page, tauri, locale, chinese ? 'dark' : 'light')
+      const recent = rows.get('recent')!
+      rows.set('recent', {
+        ...recent,
+        sources: JSON.stringify([
+          {
+            sourceId: 'db',
+            alias: 'Inventory',
+            kind: 'database',
+            databaseType: 'MYSQL',
+          },
+        ]),
+      })
+      tauri.handle('store_get', ({ key }) => key === 'llmSettings'
+        ? {
+            providers: [
+              {
+                id: 'local',
+                name: 'Local',
+                enabled: true,
+                models: ['test-model'],
+              },
+            ],
+          }
+        : null)
+      tauri.handle('get_available_tools', () => JSON.stringify({ tools: [], metadata: {} }))
+      tauri.handle('get_agent_context_usage', () => null)
+      tauri.handle('get_ai_context', () => ({ schema: '', effectivePermissions: {}, readableConnectionIds: [] }))
+      tauri.handle('run_agent_loop', ({ sessionId }) => page.evaluate(async (session_id) => {
+        const { invoke } = (window as Window & { __TAURI_INTERNALS__: { invoke: (command: string, args: object) => Promise<void> } }).__TAURI_INTERNALS__
+        await invoke('plugin:event|emit', {
+          event: 'agent-loop-delta',
+          payload: { session_id, content: 'Partial result' },
+        })
+        await invoke('plugin:event|emit', {
+          event: 'agent-loop-output-truncated',
+          payload: { session_id },
+        })
+        await invoke('plugin:event|emit', {
+          event: 'agent-loop-done',
+          payload: { session_id },
+        })
+      }, String(sessionId)))
+      await page.goto('/data-studio')
+      const chip = page.locator('.source-chip').filter({ hasText: 'Inventory' })
+      await expect(chip).toBeEnabled()
+      const input = page.locator('textarea.chat-textarea')
+      await input.fill('Describe the source')
+      await input.press('Enter')
+      const prompt = page.getByText(/模型已达到输出上限|Ask it to continue/)
+      await expect(prompt).toBeVisible()
+      await expect(page.getByText('Partial result')).toBeVisible()
+      tauri.handle('load_session_messages', ({ sessionId }) => sessionId === recent.id
+        ? [
+            {
+              id: 'question',
+              role: 'user',
+              content: 'Describe the source',
+              session_id: recent.id,
+              created_at: recent.created_at,
+            },
+            {
+              id: 'reply',
+              role: 'assistant',
+              content: 'Partial result',
+              session_id: recent.id,
+              created_at: recent.created_at + 1,
+            },
+          ]
+        : [])
+      await page.getByRole('button', { name: /^(Conversation actions|对话操作) \(Investigate query timeouts\)/ }).click()
+      await page.getByRole('menuitem', {
+        name: chinese ? '归档' : 'Archive',
+        exact: true,
+      }).click()
+      await page.getByRole('button', { name: /^(Archived|已归档)/ }).click()
+      await page.getByRole('button', { name: /^Investigate query timeouts/ }).click()
+
+      await expect(input).toBeDisabled()
+      await expect(page.getByText('Partial result')).toBeVisible()
+      await expect(prompt).toHaveCount(0)
+      await expect(chip).toBeDisabled()
+      await expect(chip).toHaveAttribute('title', 'Inventory')
+      await expect(chip.locator('.source-chip-edit')).toHaveCount(0)
+      await chip.hover()
+      await expect(chip).toHaveCSS('cursor', 'default')
+      await expect(chip).toBeInViewport()
+      await page.screenshot({
+        path: testInfo.outputPath(`archived-source-${locale}.png`),
+        animations: 'disabled',
+      })
+
+      const unarchive = page.getByRole('button', {
+        name: chinese ? '取消归档' : 'Unarchive',
+        exact: true,
+      })
+      await expect(unarchive).toBeInViewport()
+      await unarchive.press('Enter')
+      await expect(prompt).toBeVisible()
+      await expect(chip).toBeEnabled()
+      await expect(chip).toHaveAttribute('title', chinese ? '修改数据源' : 'Modify Datasource')
+      await expect(chip.locator('.source-chip-edit')).toBeVisible()
+    })
+  })
+})
+
 test('runs the conversation lifecycle through Data Studio', async ({ page, tauri }) => {
   const { deletes, purges, failDelete } = await setupConversations(page, tauri)
   await page.goto('/data-studio')
