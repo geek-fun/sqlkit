@@ -104,6 +104,7 @@ export const esES = {
     failed: 'Comprueba los datos e inténtalo de nuevo.',
     slow: 'Demasiados intentos. Inténtalo más tarde.',
     network: 'Comprueba tu conexión e inténtalo de nuevo.',
+    signOutDevice: 'Cierra sesión en este dispositivo antes de cambiar su tipo.',
     modelError: 'Este modelo aún no está habilitado para sesiones móviles.',
     expired: 'La sesión ha caducado. Vuelve a iniciarla.',
     conflict: 'Usa el método original. Las cuentas no se vinculan automáticamente.',

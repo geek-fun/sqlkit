@@ -1,4 +1,4 @@
-//! Refresh-token session (geekfun#59 §2.2 / cloud-sync P0).
+//! Refresh-token session.
 //!
 //! The refresh token is an opaque 30-day bearer credential rotated on every
 //! use. Storage lives with the frontend session (the persisted account
@@ -17,6 +17,7 @@ use serde_json::json;
 use std::collections::VecDeque;
 use tauri::{AppHandle, Emitter, State};
 
+#[cfg(desktop)]
 use crate::common::console;
 use crate::device_identity;
 
@@ -158,6 +159,7 @@ pub async fn rotate_session_now(
     Ok(refreshed)
 }
 
+#[cfg(any(desktop, test))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AvatarRefresh {
@@ -167,6 +169,7 @@ pub struct AvatarRefresh {
 }
 
 /// The console wraps payloads as `{code, data}` with 2000 meaning success.
+#[cfg(any(desktop, test))]
 fn parse_avatar_envelope(raw: serde_json::Value) -> Result<AvatarRefresh, String> {
     let code = raw.get("code").and_then(|v| v.as_u64()).unwrap_or(0);
     if code != 2000 {
@@ -189,6 +192,7 @@ fn parse_avatar_envelope(raw: serde_json::Value) -> Result<AvatarRefresh, String
 
 /// Fresh signed URL for the account avatar — the frontend renews it on the
 /// session schedule, so this stays cheap and stateless (no caching here).
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn refresh_avatar(token: String, user_id: String) -> Result<AvatarRefresh, String> {
     let token = token.trim();

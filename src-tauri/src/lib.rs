@@ -30,10 +30,11 @@ pub mod device_activation;
 pub mod device_identity;
 pub mod entitlement;
 pub mod mcp_bridge;
-#[cfg(any(mobile, test))]
-mod mobile;
 #[cfg(mobile)]
 mod mobile_account;
+#[cfg(all(test, desktop))]
+#[path = "mobile_account/pending.rs"]
+mod mobile_pending;
 pub mod session;
 
 use std::sync::Arc;
@@ -177,8 +178,6 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_window_state::Builder::default().build());
-    #[cfg(mobile)]
-    let builder = builder.manage(mobile::Requests::default());
     builder
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
@@ -321,10 +320,6 @@ pub fn run() {
             crate::ai_permissions::get_ai_permissions,
             ai_permissions::invocation::get_ai_context,
             crate::ai_permissions::save_ai_permissions,
-            #[cfg(mobile)]
-            mobile::mobile_read,
-            #[cfg(mobile)]
-            mobile::mobile_cancel,
             // SSH profile management + host-key store
             crate::ssh::commands::list_ssh_profiles,
             crate::ssh::commands::save_ssh_profile,
@@ -473,6 +468,7 @@ pub fn run() {
             crate::entitlement::clear_entitlement,
             crate::session::rotate_session_now,
             crate::session::revoke_session,
+            #[cfg(desktop)]
             crate::session::refresh_avatar,
             #[cfg(desktop)]
             crate::device_activation::activate_device,

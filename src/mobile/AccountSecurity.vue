@@ -14,7 +14,7 @@ import MergeReview from './MergeReview.vue'
 import VerifyIdentity from './VerifyIdentity.vue'
 
 const props = defineProps<{ providers: MobileProviders }>()
-const emit = defineEmits<{ dismiss: [], signedOut: [message: string] }>()
+const emit = defineEmits<{ dismiss: [], refreshProviders: [], signedOut: [message: string] }>()
 const busy = defineModel<boolean>('busy', { required: true })
 const { t } = useI18n()
 const label = (key: string) => t(`accountSecurity.${key}`)
@@ -210,9 +210,10 @@ const load = async () => {
     if (!result || result.accountId !== userId || !Array.isArray(result.methods) || !result.access?.mobile)
       throw new Error()
     profile.value = result
+    return true
   }
   catch (e) {
-    profile.value = undefined
+    notice.value = ''
     await reportError(e)
   }
   finally { loading.value = false }
@@ -227,7 +228,10 @@ const run = async (fn: () => Promise<void>) => {
     await fn()
   }
   catch (e) { await reportError(e) }
-  finally { busy.value = false }
+  finally {
+    if (mounted)
+      busy.value = false
+  }
 }
 const back = () => run(async () => {
   if (preview.value?.confirmation) {
@@ -235,8 +239,12 @@ const back = () => run(async () => {
       await cancelPreview()
     }
     catch (e) {
-      if (String(e) !== '4022')
-        throw e
+      // A failed remote cancellation must not trap the user in the preview.
+      if (String(e).includes('SESSION_REJECTED')) {
+        reset()
+        await reportError(e)
+        return
+      }
     }
   }
   if (!op.value)
@@ -268,7 +276,12 @@ const submit = () => run(async () => {
     focusTitle()
     return
   }
-  if ('keep' in result && result.remove) {
+  if ('keep' in result) {
+    if (![result.keep, result.remove].every(side => side && Array.isArray(side.methods)
+      && Array.isArray(side.subscriptions) && Array.isArray(side.trials))
+    || !(result.reason || result.confirmation)) {
+      throw new Error()
+    }
     owner.value = credential()
     other.value = credential()
     preview.value = result
@@ -287,13 +300,14 @@ const submit = () => run(async () => {
     }
     return
   }
-  notice.value = label('updated')
-  focusTitle()
-  await load()
+  if (await load()) {
+    notice.value = label('updated')
+    focusTitle()
+  }
 })
 const refresh = () => run(async () => {
-  await load()
-  if (current())
+  emit('refreshProviders')
+  if (await load() && current())
     await plan.refreshEntitlement(true)
 })
 const logout = () => run(async () => {
@@ -320,6 +334,7 @@ watch(failure, (value) => {
 onMounted(load)
 onBeforeUnmount(() => {
   mounted = false
+  busy.value = false
   void cancelPreview().catch(() => {})
   reset()
 })
@@ -393,7 +408,7 @@ onBeforeUnmount(() => {
             </p>
           </template>
         </template>
-        <label v-if="op.kind === 'delete' || preview?.confirmation" class="flex gap-2 min-h-11 items-center">
+        <label v-if="op.kind === 'delete' || (preview?.confirmation && !preview.reason)" class="flex gap-2 min-h-11 items-center">
           <input v-model="confirmed" type="checkbox" class="shrink-0 h-5 w-5" required>
           {{ preview ? label('confirmMerge') : t('mobileAccount.confirmDelete') }}
         </label>

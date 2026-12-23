@@ -104,9 +104,8 @@ const sessionLifecycle = createSessionLifecycle({
     ? Promise.resolve(() => {})
     : listen('sqlkit://auth', event => handler(event.payload as Parameters<typeof handler>[0])),
   listenRotation: handler => listen('session-refreshed', event => handler(event.payload as Parameters<typeof handler>[0])),
-  consumeAuth: () => isMobile
-    ? restoreMobile()
-    : invoke('consume_pending_auth'),
+  restoreSession: isMobile ? restoreMobile : undefined,
+  consumeAuth: () => invoke('consume_pending_auth'),
 })
 
 let archivePurgeTimer: ReturnType<typeof setInterval> | undefined
@@ -122,7 +121,14 @@ onMounted(async () => {
   listen('mcp-bridge://subscription', () => openUpgradeDialog('mcp_bridge')).catch(() => {})
 
   await pushUiLocale()
-  await sessionLifecycle.start()
+  try {
+    await sessionLifecycle.start()
+  }
+  catch (error) {
+    if (!isMobile)
+      throw error
+    toast.error(lang.global.t('mobileAccount.storage'))
+  }
 })
 
 onUnmounted(() => {

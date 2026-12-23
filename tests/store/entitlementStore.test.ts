@@ -4,6 +4,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { ENTITLEMENT_ERROR_TYPE, SESSION_REJECTED_ERROR_TYPE } from '../../src/common/entitlement'
 
+let mockMobile = false
+jest.mock('@/mobile/platform', () => ({
+  get isMobile() { return mockMobile },
+}))
+
 let mockInvoke = jest.fn()
 
 jest.mock('@tauri-apps/api/core', () => ({
@@ -64,6 +69,23 @@ describe('entitlementStore', () => {
     mockInvoke = jest.fn()
     mockInvoke.mockResolvedValue(undefined)
     mockLoggedIn = true
+    mockMobile = false
+    mockClearAuth.mockImplementation(() => {
+      mockLoggedIn = false
+    })
+  })
+
+  it('reports a native revoke failure once without claiming sign-out or retrying the session', async () => {
+    mockMobile = true
+    mockInvoke.mockResolvedValueOnce(view({ sessionPhase: 'expired' })).mockRejectedValueOnce(new Error('storage'))
+    const store = useEntitlementStore()
+    await expect(store.refreshEntitlement(true)).rejects.toThrow('storage')
+    expect(mockInvoke.mock.calls.map(([command]) => command)).toEqual(['refresh_entitlement', 'revoke_session'])
+    expect(mockClearAuth).not.toHaveBeenCalled()
+    expect(store.sessionLostNotice).toBe(0)
+    await store.handleSessionLoss()
+    expect(mockClearAuth).toHaveBeenCalledTimes(1)
+    expect(store.sessionLostNotice).toBeGreaterThan(0)
   })
 
   describe('no account session', () => {

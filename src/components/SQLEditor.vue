@@ -7,7 +7,6 @@ import { useI18n } from 'vue-i18n'
 import { ProgressBar } from '@/components/ui/progress'
 import { useMonacoEditor } from '@/composables/useMonacoEditor'
 import { usePlatform } from '@/composables/usePlatform'
-import { getSelectedStatement } from '@/composables/useSqlStatements'
 import { ThemeType, useAppStore } from '@/store/appStore'
 
 type Props = {
@@ -82,7 +81,7 @@ const editorOptions: MonacoEditorOptions = {
   wordWrap: props.wordWrap,
 }
 
-const { initEditor, getValue, setValue, updateTheme, updateOptions, updateLanguage, setCompletionContext, executeAtLine, getStatementTextAtLine } = useMonacoEditor(
+const { initEditor, getValue, setValue, updateTheme, updateOptions, updateLanguage, setCompletionContext, executeAtLine, executeSelection, getStatementTextAtLine } = useMonacoEditor(
   editorContainer,
   editorValue,
   editorOptions,
@@ -332,15 +331,11 @@ async function handleContextMenuCopy() {
     await navigator.clipboard.writeText(statementText)
 }
 
-const getSelection = () => editorInstance
-  ? getSelectedStatement(editorInstance)
-  : undefined
-
 defineExpose({
   getValue,
   setValue,
   handleFormat,
-  getSelection,
+  executeSelection,
 })
 </script>
 

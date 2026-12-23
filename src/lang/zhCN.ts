@@ -104,6 +104,7 @@ export const zhCN = {
     failed: '操作未完成，请检查输入后重试。',
     slow: '操作过于频繁，请稍后再试。',
     network: '请检查网络连接后重试。',
+    signOutDevice: '请先在此设备上退出登录，再切换设备类型。',
     modelError: '当前机型尚未完成移动设备分类，请稍后再试。',
     expired: '会话已过期，请重新登录。',
     conflict: '请先使用原来的方式登录。账号不会自动关联。',

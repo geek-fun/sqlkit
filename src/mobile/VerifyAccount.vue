@@ -7,34 +7,51 @@ const emit = defineEmits<{ verified: [token: string], failed: [] }>()
 const { t } = useI18n()
 const frame = ref<HTMLIFrameElement>()
 const origin = 'https://console.geekfun.club'
-const channel = new MessageChannel()
+let channel: MessageChannel | undefined
+const close = () => {
+  channel?.port1.close()
+  channel = undefined
+}
 let complete = false
+let timeout: number
 const finish = (token?: string) => {
   if (complete)
     return
   complete = true
+  window.clearTimeout(timeout)
+  close()
   if (token)
     emit('verified', token)
   else emit('failed')
 }
-const timeout = window.setTimeout(finish, 60000)
+timeout = window.setTimeout(finish, 60000)
 const start = () => {
-  channel.port1.onmessage = ({ data }) => {
-    if (data?.status === 'verified' && typeof data.token === 'string' && data.token.length <= 2048)
+  if (complete)
+    return
+  close()
+  const target = frame.value?.contentWindow
+  if (!target)
+    return finish()
+  const active = new MessageChannel()
+  channel = active
+  active.port1.onmessage = ({ data }) => {
+    if (channel !== active)
+      return
+    if (data?.status === 'verified' && typeof data.token === 'string' && data.token.trim() && data.token.length <= 2048)
       finish(data.token)
     else finish()
   }
   try {
-    frame.value?.contentWindow?.postMessage({
+    target.postMessage({
       action: props.register ? 'register' : 'login',
-    }, origin, [channel.port2])
+    }, origin, [active.port2])
   }
   catch { finish() }
 }
 onBeforeUnmount(() => {
   complete = true
   window.clearTimeout(timeout)
-  channel.port1.close()
+  close()
 })
 </script>
 

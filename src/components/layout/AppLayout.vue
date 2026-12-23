@@ -74,7 +74,7 @@ const utilityWidth = computed(() => Math.min(requestedUtilityWidth.value, maxUti
 const { isMac, platformReady } = usePlatform()
 const { isFullscreen } = useWindowControls()
 const reserveTrafficLights = computed(() =>
-  !platformReady.value || shouldReserveMacTrafficLightInset(isMac.value, isFullscreen.value),
+  !isMobile && (!platformReady.value || shouldReserveMacTrafficLightInset(isMac.value, isFullscreen.value)),
 )
 
 const pageTitle = computed(() => typeof route.meta.titleKey === 'string'

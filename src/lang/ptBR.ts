@@ -104,6 +104,7 @@ export const ptBR = {
     failed: 'Verifique os dados e tente de novo.',
     slow: 'Muitas tentativas. Tente mais tarde.',
     network: 'Verifique a conexão e tente de novo.',
+    signOutDevice: 'Saia da conta neste dispositivo antes de alterar o tipo dele.',
     modelError: 'Este modelo ainda não está habilitado para sessões móveis.',
     expired: 'A sessão expirou. Entre novamente.',
     conflict: 'Entre pelo método original. As contas não são vinculadas automaticamente.',

@@ -407,6 +407,12 @@ const listingTabObjects = computed(() => {
   }
 })
 
+function handleToolbarExecute() {
+  if (isMobile && queryEditor.value?.executeSelection())
+    return
+  void executeQuery()
+}
+
 async function executeQuery(details?: StatementToExecute) {
   if (!activeTab.value) {
     return
@@ -841,6 +847,7 @@ async function handleOpenDdlTab(name: string, type: string, database: string, sc
     return
 
   if (type === 'VIEW') {
+    showTree.value = false
     tabStore.openTableViewTab(connId, database, name, schema)
     return
   }
@@ -906,6 +913,7 @@ async function handleOpenSavedQuery(filePath: string, metadata: SavedQueryMetada
     }
     if (destination)
       focusWorkspace(destination)
+    showTree.value = false
     tabStore.setActiveTab(existingTab.id)
     return
   }
@@ -1376,6 +1384,7 @@ function closeResultPanel() {
       <button
         type="button" class="ui-pressable flex items-center justify-center"
         :aria-label="t('components.databaseBrowser.title')" :aria-expanded="showTree"
+        :data-mobile-back="showTree ? 'tree' : undefined"
         @click="showTree = !showTree"
       >
         <span class="i-lucide-panel-left h-5 w-5" aria-hidden="true" />
@@ -1562,7 +1571,7 @@ function closeResultPanel() {
                         class="text-emerald-600 h-7 w-7 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-40 dark:hover:bg-emerald-500/20"
                         :disabled="!activeTab || !workspaceConnected || activeTab.isExecuting || !activeTab.content.trim()"
                         :aria-label="t('pages.queries.editor.execute')"
-                        @click="executeQuery(isMobile ? queryEditor?.getSelection() : undefined)"
+                        @click="handleToolbarExecute"
                       >
                         <span class="i-lucide-play shrink-0 h-3.5 w-3.5" />
                       </Button>

@@ -24,7 +24,7 @@ const isInput = (event: Event) => event.target instanceof HTMLElement
 const bindEditing = (instance: Editor, root: HTMLElement, signal: AbortSignal, commands?: Commands) => {
   const capture = { capture: true, signal }
   root.addEventListener('keydown', (event) => {
-    if (!commands || !isInput(event) || event.isComposing || event.altKey || event.shiftKey
+    if (!commands || !isInput(event) || event.isComposing || event.keyCode === 229 || event.key === 'Process' || event.altKey || event.shiftKey
       || !(event.ctrlKey || event.metaKey) || !(event.key === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Enter')) {
       return
     }
@@ -34,18 +34,53 @@ const bindEditing = (instance: Editor, root: HTMLElement, signal: AbortSignal, c
   }, capture)
 
   // WKWebView's keyboard edits the hidden textarea. Keep Monaco's model as the history owner.
+  let pending: { target: EventTarget | null, type: string, handled: boolean, restore: () => void } | undefined
   const history = (event: Event) => {
     if (!(event instanceof InputEvent) || !isInput(event) || event.isComposing)
       return
-    const { inputType } = event
+    const { inputType, target } = event
+    const previous = pending
+    pending = undefined
     if (inputType !== 'historyUndo' && inputType !== 'historyRedo')
       return
-    if (event.type === 'beforeinput' && !event.cancelable)
-      return
-    consume(event)
-    instance.trigger('keyboard', inputType === 'historyUndo'
-      ? 'undo'
-      : 'redo', null)
+    if (event.type === 'input' && previous?.target === target && previous.type === inputType) {
+      previous.restore()
+      if (previous.handled)
+        return consume(event)
+    }
+    if (event.type === 'input' || event.cancelable) {
+      consume(event)
+      instance.trigger('keyboard', inputType === 'historyUndo'
+        ? 'undo'
+        : 'redo', null)
+    }
+    if (event.type === 'beforeinput') {
+      // Preserve Monaco's mirror across native mutations and duplicate input events.
+      const state = target instanceof HTMLTextAreaElement
+        ? {
+            value: target.value,
+            start: target.selectionStart,
+            end: target.selectionEnd,
+            direction: target.selectionDirection,
+          }
+        : null
+      const entry = {
+        target,
+        type: inputType,
+        handled: event.cancelable,
+        restore: () => {
+          if (state && target instanceof HTMLTextAreaElement) {
+            target.value = state.value
+            target.setSelectionRange(state.start, state.end, state.direction)
+          }
+        },
+      }
+      pending = entry
+      window.setTimeout(() => {
+        if (pending === entry)
+          pending = undefined
+      }, 0)
+    }
   }
   root.addEventListener('beforeinput', history, capture)
   root.addEventListener('input', history, capture)
@@ -81,14 +116,15 @@ type Gesture = {
   offset?: number
 }
 
-export const bindTouchEditor = (instance: Editor, commands?: Commands) => {
+export const bindTouchEditor = (instance: Editor, commands?: Commands, readOnly = false) => {
   const root = instance.getDomNode()
   if (!root?.closest('.touch-app'))
     return
   const controller = new AbortController()
   const { signal } = controller
   const capture = { capture: true, passive: false, signal }
-  bindEditing(instance, root, signal, commands)
+  if (!readOnly)
+    bindEditing(instance, root, signal, commands)
   if (commands)
     instance.updateOptions({ lineDecorationsWidth: 28 })
 
@@ -173,11 +209,23 @@ export const bindTouchEditor = (instance: Editor, commands?: Commands) => {
   root.addEventListener('-monaco-gesturetap', suppressTap, capture)
   root.addEventListener('-monaco-gesturecontextmenu', suppressTap, capture)
   root.addEventListener('contextmenu', suppressTap, capture)
+  // Monaco tracks touches on document. WebKit can finish a drag on a detached
+  // token, and Monaco does not handle touchcancel. Finish that identifier once.
+  const finishTracking = (event: TouchEvent) => {
+    if (!gesture || gesture.line || gesture.offset !== undefined)
+      return
+    if (event.type !== 'touchcancel' && event.composedPath().includes(document))
+      return
+    const end = new Event('touchend', { cancelable: true })
+    Object.defineProperty(end, 'changedTouches', { value: event.changedTouches })
+    document.dispatchEvent(end)
+  }
   const end = (event: TouchEvent) => {
     const drag = gesture
     if (!drag)
       return
     clearTimeout(timer)
+    finishTracking(event)
     const touch = event.changedTouches[0]
     if (event.touches.length || touch?.identifier !== drag.id)
       return reset()
@@ -211,7 +259,10 @@ export const bindTouchEditor = (instance: Editor, commands?: Commands) => {
     const options = { ...capture, signal: tracking.signal }
     target.addEventListener('touchmove', move, options)
     target.addEventListener('touchend', end, options)
-    target.addEventListener('touchcancel', reset, options)
+    target.addEventListener('touchcancel', (event) => {
+      finishTracking(event)
+      reset()
+    }, options)
   }
   root.addEventListener('touchstart', (event) => {
     reset()

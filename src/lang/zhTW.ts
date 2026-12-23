@@ -104,6 +104,7 @@ export const zhTW = {
     failed: '操作未完成，請檢查輸入後重試。',
     slow: '操作過於頻繁，請稍後重試。',
     network: '請檢查網路連線後重試。',
+    signOutDevice: '請先在此裝置上登出，再切換裝置類型。',
     modelError: '目前尚未完成此機型的分類，請稍後再試。',
     expired: '工作階段已逾時，請重新登入。',
     conflict: '請先使用原本的方式登入。帳號不會自動連結。',

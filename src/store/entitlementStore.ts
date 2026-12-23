@@ -100,11 +100,9 @@ export const useEntitlementStore = defineStore('entitlement', {
     async handleSessionLoss(): Promise<void> {
       const accountStore = useAccountStore()
       const hadIdentity = accountStore.isLoggedIn
-      const clearing = this.clearSessionState()
-      if (hadIdentity) {
+      await this.clearSessionState()
+      if (hadIdentity && !accountStore.isLoggedIn)
         this.sessionLostNotice = Date.now()
-      }
-      await clearing
     },
     async resolveSessionRejection(): Promise<void> {
       this.sessionRejections += 1
@@ -220,10 +218,8 @@ export const useEntitlementStore = defineStore('entitlement', {
             return 'ok'
           }
           this.view = view
-          if (view.sessionPhase === 'expired') {
-            await this.handleSessionLoss()
-            return 'lost'
-          }
+          if (view.sessionPhase === 'expired')
+            break
           this.sessionRejections = 0
           return 'ok'
         }
@@ -254,6 +250,8 @@ export const useEntitlementStore = defineStore('entitlement', {
           await sleep(REFRESH_RETRY_DELAYS_MS[attempt])
         }
       }
+      await this.handleSessionLoss()
+      return 'lost'
     },
     async clearCachedEntitlement(): Promise<void> {
       this.view = null

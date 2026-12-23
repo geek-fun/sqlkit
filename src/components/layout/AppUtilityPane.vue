@@ -66,6 +66,7 @@ const { t } = useI18n()
           class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
           :aria-label="t('common.buttons.close')"
           :title="t('common.buttons.close')"
+          :data-mobile-back="isMobile && open ? 'utility' : undefined"
           @click="emit('close')"
         >
           <span class="i-carbon-close h-4 w-4" aria-hidden="true" />

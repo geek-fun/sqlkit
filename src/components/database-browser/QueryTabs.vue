@@ -15,10 +15,11 @@ import {
 import { Button } from '@/components/ui/button'
 import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
 
+import { isMobile } from '@/mobile/platform'
+
 type QueryTab = Pick<DesktopTab, 'id' | 'name' | 'database' | 'schema' | 'isExecuting' | 'hasUnsavedChanges' | 'tableView' | 'erDiagram' | 'orphanFromConnectionId' | 'error'>
 
 type Props = {
-  touchLabel?: string
   tabs: QueryTab[]
   activeTabId: string | null
   allowNew?: boolean
@@ -73,7 +74,7 @@ function triggerClose(tabId: string) {
   const tab = props.tabs.find(t => t.id === tabId)
   if (!tab)
     return
-  if (!props.touchLabel && tab.hasUnsavedChanges) {
+  if (tab.hasUnsavedChanges) {
     tabToClose.value = tab
     showCloseDialog.value = true
   }
@@ -91,22 +92,11 @@ function handleNewTab() {
 const isActiveTab = (tabId: string) => props.activeTabId === tabId
 
 const tabsStripRef = ref<HTMLElement | null>(null)
-const focusTab = (id: string, focus = false) => {
-  void nextTick(() => {
-    const target = Array.from(tabsStripRef.value?.querySelectorAll<HTMLElement>('[role=tab]') ?? []).find(el => el.dataset.tabId === id)
-    target?.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    if (focus)
-      target?.focus({ preventScroll: true })
-  })
-}
-const move = (index: number) => {
-  const tab = props.tabs[(index + props.tabs.length) % props.tabs.length]
-  emit('select', tab.id)
-  focusTab(tab.id, true)
-}
-watch(() => props.activeTabId, (id) => {
-  if (props.touchLabel && id)
-    focusTab(id)
+watch(() => props.activeTabId, async (id) => {
+  if (isMobile && id) {
+    await nextTick()
+    tabsStripRef.value?.querySelector('.tab-item--active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
 }, { immediate: true })
 const {
   visible: tabIndicatorVisible,
@@ -126,7 +116,7 @@ const {
   <div class="query-tabs bg-chrome flex shrink-0 items-stretch">
     <!-- Tabs -->
     <div
-      ref="tabsStripRef" :role="touchLabel ? 'tablist' : undefined" :aria-label="touchLabel"
+      ref="tabsStripRef"
       class="flex flex-1 min-w-0 items-stretch relative overflow-x-auto"
       :class="{ 'query-tabs-strip--gliding': tabIndicatorMoving }"
     >
@@ -137,7 +127,7 @@ const {
         :style="tabIndicatorStyle"
       />
       <div
-        v-for="(tab, index) in tabs"
+        v-for="tab in tabs"
         :key="tab.id"
         class="tab-item ui-pressable group text-body px-3 flex shrink-0 gap-1 cursor-pointer select-none items-center relative z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
         :class="{
@@ -145,106 +135,92 @@ const {
           'bg-muted/30 text-muted-foreground transition-colors duration-150 hover:bg-background/50 hover:text-foreground motion-reduce:transition-none': !isActiveTab(tab.id),
           'opacity-60': isOrphanTab(tab),
         }"
-        :tabindex="touchLabel ? undefined : 0"
+        tabindex="0"
         :title="[tab.database, tab.schema, tab.name].filter(Boolean).join('.')"
         @click="handleTabClick(tab.id)"
         @keydown.enter.self="handleTabClick(tab.id)"
         @keydown.space.self.prevent="handleTabClick(tab.id)"
       >
-        <button
-          v-if="touchLabel" class="tab-label ui-pressable" role="tab" :data-tab-id="tab.id"
-          :aria-selected="isActiveTab(tab.id)" :aria-label="`${tab.name} · ${tab.database}`"
-          :tabindex="isActiveTab(tab.id) ? 0 : -1"
-          @keydown.right.prevent="move(index + 1)" @keydown.left.prevent="move(index - 1)"
-          @keydown.home.prevent="move(0)" @keydown.end.prevent="move(tabs.length - 1)"
-          @keydown.delete.prevent="triggerClose(tab.id)"
+        <!-- Orphan warning icon -->
+        <svg
+          v-if="isOrphanTab(tab)"
+          xmlns="http://www.w3.org/2000/svg"
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="text-orange-500 flex-shrink-0"
+          :title="t('components.queryTabs.orphan')"
         >
-          <span v-if="tab.error" class="danger i-lucide-circle-alert" :aria-label="String(tab.error)" />
-          <span v-else class="i-lucide-file-code-2" />
-          <span>{{ tab.name }}<small>{{ tab.database }}</small></span>
-        </button>
-        <template v-else>
-          <!-- Orphan warning icon -->
-          <svg
-            v-if="isOrphanTab(tab)"
-            xmlns="http://www.w3.org/2000/svg"
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="text-orange-500 flex-shrink-0"
-            :title="t('components.queryTabs.orphan')"
-          >
-            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 3 21h18a2 2 0 0 0 1.73-3Z" />
-            <line x1="12" x2="12" y1="9" y2="13" />
-            <line x1="12" x2="12.01" y1="17" y2="17" />
-          </svg>
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 3 21h18a2 2 0 0 0 1.73-3Z" />
+          <line x1="12" x2="12" y1="9" y2="13" />
+          <line x1="12" x2="12.01" y1="17" y2="17" />
+        </svg>
 
-          <!-- Tab icon: ER diagram icon, table grid icon for table-view tabs, file icon for query tabs -->
-          <svg
-            v-if="tab.erDiagram"
-            xmlns="http://www.w3.org/2000/svg"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="text-muted-foreground flex-shrink-0"
-          >
-            <circle cx="12" cy="12" r="3" />
-            <circle cx="19" cy="5" r="2" />
-            <circle cx="5" cy="19" r="2" />
-            <line x1="12" y1="12" x2="13.65" y2="5.87" />
-            <line x1="12" y1="12" x2="6.35" y2="17.13" />
-            <line x1="12" y1="12" x2="17" y2="14" />
-          </svg>
-          <svg
-            v-else-if="tab.tableView"
-            xmlns="http://www.w3.org/2000/svg"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="text-muted-foreground flex-shrink-0"
-          >
-            <rect width="18" height="18" x="3" y="3" rx="2" />
-            <path d="M3 9h18" />
-            <path d="M3 15h18" />
-            <path d="M9 3v18" />
-          </svg>
-          <svg
-            v-else
-            xmlns="http://www.w3.org/2000/svg"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="text-muted-foreground flex-shrink-0"
-          >
-            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
-            <polyline points="14 2 14 8 20 8" />
-          </svg>
+        <!-- Tab icon: ER diagram icon, table grid icon for table-view tabs, file icon for query tabs -->
+        <svg
+          v-if="tab.erDiagram"
+          xmlns="http://www.w3.org/2000/svg"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="text-muted-foreground flex-shrink-0"
+        >
+          <circle cx="12" cy="12" r="3" />
+          <circle cx="19" cy="5" r="2" />
+          <circle cx="5" cy="19" r="2" />
+          <line x1="12" y1="12" x2="13.65" y2="5.87" />
+          <line x1="12" y1="12" x2="6.35" y2="17.13" />
+          <line x1="12" y1="12" x2="17" y2="14" />
+        </svg>
+        <svg
+          v-else-if="tab.tableView"
+          xmlns="http://www.w3.org/2000/svg"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="text-muted-foreground flex-shrink-0"
+        >
+          <rect width="18" height="18" x="3" y="3" rx="2" />
+          <path d="M3 9h18" />
+          <path d="M3 15h18" />
+          <path d="M9 3v18" />
+        </svg>
+        <svg
+          v-else
+          xmlns="http://www.w3.org/2000/svg"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="text-muted-foreground flex-shrink-0"
+        >
+          <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+          <polyline points="14 2 14 8 20 8" />
+        </svg>
 
-          <!-- Tab title (reserves medium-weight width so switching active tab never shifts neighbors) -->
-          <span class="tab-title-stack max-w-32 min-w-0" :data-label="getTabTitle(tab)" :title="getTabTitle(tab)">
-            <span class="truncate">{{ getTabTitle(tab) }}</span>
-          </span>
-        </template>
+        <!-- Tab title (reserves medium-weight width so switching active tab never shifts neighbors) -->
+        <span class="tab-title-stack max-w-32 min-w-0" :data-label="getTabTitle(tab)" :title="getTabTitle(tab)">
+          <span class="truncate">{{ getTabTitle(tab) }}</span>
+        </span>
         <!-- Unsaved indicator -->
         <span
           v-if="tab.hasUnsavedChanges"
@@ -267,8 +243,8 @@ const {
         <!-- Close button -->
         <button
           class="ui-pressable rounded flex flex-shrink-0 h-4 w-4 transition-[opacity,background-color] duration-150 items-center justify-center focus-visible:outline-none hover:bg-muted-foreground/20 focus-visible:opacity-100 group-hover:opacity-100 focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
-          :class="{ 'opacity-0': !touchLabel && !isActiveTab(tab.id), 'tab-close': touchLabel }"
-          :aria-label="touchLabel ? `${t('common.buttons.close')} ${tab.name} · ${tab.database}` : t('common.buttons.close')"
+          :class="{ 'opacity-0': !isMobile && !isActiveTab(tab.id), 'tab-close-btn': isMobile }"
+          :aria-label="isMobile ? `${t('common.buttons.close')} ${tab.name} · ${tab.database}` : t('common.buttons.close')"
           @click="handleCloseClick($event, tab)"
         >
           <span class="i-lucide-x shrink-0 h-3 w-3" />
@@ -281,7 +257,7 @@ const {
       v-if="props.allowNew"
       variant="ghost"
       size="icon"
-      class="text-muted-foreground shrink-0 h-7 w-7 hover:text-foreground"
+      class="new-query-button text-muted-foreground shrink-0 h-7 w-7 hover:text-foreground"
       :title="t('components.queryTabs.new')" :aria-label="t('components.queryTabs.new')"
       @click="handleNewTab"
     >

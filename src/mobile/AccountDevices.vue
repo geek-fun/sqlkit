@@ -3,12 +3,14 @@ import type { Profile, Target } from './accountSecurity'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 
+import { currentBcp47Locale } from '@/lang'
+
 defineProps<{ profile: Profile, disabled: boolean }>()
 defineEmits<{ select: [target: Target] }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const lastSeen = (time: string | null) => time && Number.isFinite(Date.parse(time))
   ? t('accountSecurity.seen', {
-      date: new Date(time).toLocaleString(locale.value.replace(/^(..)(..)$/, '$1-$2'), { dateStyle: 'medium', timeStyle: 'short' }),
+      date: new Date(time).toLocaleString(currentBcp47Locale(), { dateStyle: 'medium', timeStyle: 'short' }),
     })
   : ''
 </script>

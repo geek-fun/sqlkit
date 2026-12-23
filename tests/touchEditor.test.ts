@@ -2,7 +2,7 @@
 import { bindTouchEditor } from '@/mobile/touchEditor'
 
 type Editor = Parameters<typeof bindTouchEditor>[0]
-const mount = (mobile = true, executable = true) => {
+const mount = (mobile = true, executable = true, readOnly = false) => {
   document.body.innerHTML = '<div class="monaco-editor"><div class="margin"></div><div class="view-lines"></div><textarea class="inputarea"></textarea></div>'
   document.documentElement.classList.toggle('touch-app', mobile)
   const root = document.querySelector<HTMLElement>('.monaco-editor')!
@@ -77,7 +77,7 @@ const mount = (mobile = true, executable = true) => {
   ] as unknown as DOMRectList
   bindTouchEditor(editor as unknown as Editor, executable
     ? { gutterClass: 'run', runLine, runCurrent }
-    : undefined)
+    : undefined, readOnly)
   return {
     editor,
     render,
@@ -398,6 +398,8 @@ it('handles non-cancelable history once on input and leaves other shortcuts to M
   for (const extra of [
     { altKey: true },
     { shiftKey: true },
+    { keyCode: 229 },
+    { key: 'Process', code: 'Enter' },
     { key: 's' },
   ]) {
     expect(input.dispatchEvent(new KeyboardEvent('keydown', {
@@ -443,4 +445,75 @@ it('does not start a hold for two fingers or select in an editor hidden during t
   jest.advanceTimersByTime(500)
   expect(setSelection).not.toHaveBeenCalled()
   expect(editor.focus).not.toHaveBeenCalled()
+})
+
+it.each(['touchend', 'touchcancel'])('finishes a detached Monaco token on %s exactly once', (type) => {
+  jest.useFakeTimers()
+  const { lines } = mount()
+  const ended = jest.fn()
+  document.addEventListener('touchend', ended)
+  try {
+    touch(lines, 'touchstart', 10, 2)
+    jest.advanceTimersByTime(460)
+    lines.remove()
+    touch(lines, type, 20, 2)
+    expect(ended).toHaveBeenCalledTimes(1)
+    expect(ended.mock.calls[0][0].changedTouches[0].identifier).toBe(1)
+  }
+  finally {
+    document.removeEventListener('touchend', ended)
+  }
+})
+
+it.each([true, false])('repairs the textarea and applies only one undo for cancelable=%s', (cancelable) => {
+  const { input, trigger } = mount()
+  input.value = 'SELECT 1;'
+  input.setSelectionRange(2, 4, 'backward')
+  const options = { bubbles: true, cancelable, inputType: 'historyUndo' }
+  input.dispatchEvent(new InputEvent('beforeinput', options))
+  input.value = 'stale native value'
+  input.dispatchEvent(new InputEvent('input', options))
+  expect(trigger).toHaveBeenCalledTimes(1)
+  expect(input.value).toBe('SELECT 1;')
+  expect([input.selectionStart, input.selectionEnd, input.selectionDirection]).toEqual([2, 4, 'backward'])
+})
+
+it('allows word selection without editing history or execution in read-only editors', () => {
+  jest.useFakeTimers()
+  const { lines, input, setSelection, trigger, runCurrent } = mount(true, false, true)
+  touch(lines, 'touchstart', 10, 2)
+  jest.advanceTimersByTime(460)
+  expect(setSelection).toHaveBeenCalledTimes(1)
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'historyUndo' }))
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }))
+  expect(trigger).not.toHaveBeenCalled()
+  expect(runCurrent).not.toHaveBeenCalled()
+})
+
+it('limits duplicate suppression to the current native history operation', () => {
+  jest.useFakeTimers()
+  const { input, trigger } = mount()
+  const options = { bubbles: true, cancelable: true, inputType: 'historyRedo' }
+  input.dispatchEvent(new InputEvent('beforeinput', options))
+  input.dispatchEvent(new InputEvent('beforeinput', options))
+  jest.runOnlyPendingTimers()
+  input.dispatchEvent(new InputEvent('input', options))
+  expect(trigger).toHaveBeenCalledTimes(3)
+})
+
+it('never sends synthetic end events for a grip or the gutter', () => {
+  const { root, margin } = mount()
+  const ended = jest.fn()
+  document.addEventListener('touchend', ended)
+  try {
+    touch(margin, 'touchstart', 5, 2)
+    touch(margin, 'touchcancel', 5, 2)
+    const grip = root.querySelector('.editor-selection-grip')!
+    touch(grip, 'touchstart', 10, 2)
+    touch(grip, 'touchcancel', 10, 2)
+    expect(ended).not.toHaveBeenCalled()
+  }
+  finally {
+    document.removeEventListener('touchend', ended)
+  }
 })

@@ -104,6 +104,7 @@ export const enUS = {
     failed: 'Couldn’t complete the request. Check your details and try again.',
     slow: 'Too many attempts. Please wait and try again.',
     network: 'Check your internet connection and try again.',
+    signOutDevice: 'Sign out on this device before switching its device type.',
     modelError: 'This device model has not been approved for mobile sessions yet.',
     expired: 'Your session expired. Please log in again.',
     conflict: 'Log in with the original method first. Accounts aren’t linked automatically.',

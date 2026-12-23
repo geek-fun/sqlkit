@@ -501,7 +501,8 @@ export function getSelectedStatement(editor: monaco.editor.IStandaloneCodeEditor
   if (!selection || selection.isEmpty())
     return
   const sql = editor.getModel()?.getValueInRange(selection).trim() ?? ''
-  return { sql, source: 'selection', found: true }
+  if (sql)
+    return { sql, source: 'selection', found: true }
 }
 
 export function getStatementToExecute(editor: monaco.editor.IStandaloneCodeEditor, statements: SqlStatement[]): StatementToExecute {

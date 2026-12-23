@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { createAvatarFailureGuard, refreshAvatar } from '@/common'
 import DefaultAvatar from '@/components/DefaultAvatar.vue'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { toast } from '@/composables/useNotifications'
 import { openAccount } from '@/mobile/account'
 import { isMobile } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
@@ -74,6 +75,9 @@ async function handleRefresh() {
   try {
     await entitlementStore.refreshEntitlement(true)
   }
+  catch {
+    toast.error(t('mobileAccount.storage'))
+  }
   finally {
     refreshing.value = false
   }
@@ -83,6 +87,9 @@ async function runRecovery() {
   recovering.value = true
   try {
     await entitlementStore.attemptSessionRecovery()
+  }
+  catch {
+    toast.error(t('mobileAccount.storage'))
   }
   finally {
     recovering.value = false
@@ -103,7 +110,12 @@ watch(open, (isOpen) => {
 
 async function handleLogout() {
   open.value = false
-  await entitlementStore.clearSessionState()
+  try {
+    await entitlementStore.clearSessionState()
+  }
+  catch {
+    toast.error(t('mobileAccount.storage'))
+  }
 }
 
 // A dead signature renders blank — fall back and re-sign once per failed URL.

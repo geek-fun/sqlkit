@@ -14,7 +14,11 @@ test.beforeEach(async ({ page, tauri }) => {
   await page.addInitScript(() => {
     Object.assign(window, {
       isTauri: true,
-      __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'ios' },
+      __TAURI_OS_PLUGIN_INTERNALS__: {
+        platform: location.search === '?android'
+          ? 'android'
+          : 'ios',
+      },
     })
   })
   tauri.handle('plugin:app|version', () => '1.0.0')
@@ -24,6 +28,35 @@ test.beforeEach(async ({ page, tauri }) => {
     permission_defaults: { read: true },
   }))
   tauri.handle('analyze_sql_editability_command', () => ({ editable: false }))
+})
+
+test('Android Back dismisses a real dialog, then releases the native listener', async ({ page, tauri }) => {
+  let channel: number | undefined
+  let removed = false
+  tauri.handle('plugin:app|register_listener', ({ event, handler }) => {
+    if (event === 'back-button') {
+      channel = typeof handler === 'string'
+        ? Number(handler.split(':')[1])
+        : (handler as { id: number }).id
+    }
+  })
+  tauri.handle('plugin:app|remove_listener', () => {
+    removed = true
+  })
+  await page.goto('/connections?android')
+  await page.getByRole('button', { name: 'Add New Connection', exact: true }).tap()
+  const form = page.getByRole('dialog')
+  await expect(form).toBeVisible()
+  await expect.poll(() => channel).toBeDefined()
+  await page.evaluate((id) => {
+    const api = (window as unknown as { __TAURI_INTERNALS__: { runCallback: (id: number, data: unknown) => void } }).__TAURI_INTERNALS__
+    api.runCallback(id, {
+      index: 0,
+      message: { canGoBack: false },
+    })
+  }, channel!)
+  await expect(form).toBeHidden()
+  await expect.poll(() => removed).toBe(true)
 })
 
 const resizeTablet = (page: Page) => page.setViewportSize({ width: 1024, height: 768 })
@@ -171,6 +204,26 @@ test('pending queries stay scoped to their own scripts when replies arrive out o
   expect(calls.map(call => call.sql)).toEqual(['SELECT 412;', 'SELECT 513;'])
 })
 
+test('touch target sizes survive desktop styles and inactive queries keep the discard guard', async ({ page }) => {
+  await resizeTablet(page)
+  await openWorkspace(page)
+  await newQuery(page, 'SELECT 1;')
+  await newQuery(page, 'SELECT 2;')
+  const tabs = page.locator('.query-tabs')
+  const close = tabs.locator('.tab-item:not(.tab-item--active) .tab-close-btn').first()
+  await expect(close).toHaveCSS('opacity', '1')
+  await expect(close).toHaveCSS('width', '44px')
+  await expect(close).toHaveCSS('height', '44px')
+  await expect(tabs.locator('.new-query-button')).toHaveCSS('width', '44px')
+  await expect(page.locator('.sql-editor-container .minimap:visible')).toHaveCount(0)
+  await close.tap()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).tap()
+  await expect(tabs.locator('.tab-item')).toHaveCount(2)
+  await expect(page.locator('.sql-editor-container .view-line')).toHaveText('SELECT 2;')
+})
+
 test('cancelling close keeps the unsaved script and its connection active', async ({ page }) => {
   await openWorkspace(page)
   await newQuery(page, 'SELECT 123;')
@@ -186,6 +239,12 @@ test('opening a saved script selects its original connection without running it'
   await resizeTablet(page)
   await openWorkspace(page)
   await page.getByRole('button', { name: 'Saved Queries', exact: true }).tap()
+  const actions = page.locator('.saved-query-actions').first()
+  await expect(actions).toHaveCSS('opacity', '1')
+  await expect(actions).toHaveCSS('width', '44px')
+  await actions.tap()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
   await page.getByText('balances.sql', { exact: true }).tap()
   const tab = page.getByRole('tab', { name: ledger.name, exact: true })
   await expect(tab).toHaveAttribute('aria-selected', 'true')
@@ -279,12 +338,22 @@ const openSecurity = async (page: Page, tauri: TauriMock, respond: (change: Chan
     return null
   })
   tauri.handle('revoke_session', () => null)
+  let hydrated = false
+  tauri.handle('get_entitlement', ({ tokenPresent }) => {
+    hydrated = tokenPresent === true
+    return {
+      cached: true,
+      sessionPhase: 'signedIn',
+      fetchedAtMs: Date.now(),
+    }
+  })
   tauri.handle('refresh_entitlement', () => ({
     sessionPhase: 'signedIn',
     fetchedAtMs: Date.now(),
   }))
   await page.goto('/connections')
   await page.getByTitle(email).tap()
+  await expect.poll(() => hydrated).toBe(true)
   await page.getByRole('menuitem', { name: 'GEEKFUN account' }).tap()
   const sheet = page.locator('.account-sheet')
   await expect(sheet.getByText('Manage devices')).toBeVisible()

@@ -6561,7 +6561,6 @@ dependencies = [
  "toml 0.8.2",
  "url",
  "uuid",
- "webpki-roots",
  "wiremock",
  "zip 2.6.1",
 ]

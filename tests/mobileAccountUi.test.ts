@@ -21,7 +21,7 @@ const mockPlan = {
   view: null as string | null,
   sessionRejections: 0,
   clearCachedEntitlement: jest.fn(),
-  refreshEntitlement: jest.fn(),
+  refreshEntitlement: jest.fn().mockResolvedValue(undefined),
   clearSessionState: jest.fn(async () => { mockUser.isLoggedIn = false }),
 }
 const mockReset = jest.fn()
@@ -38,9 +38,18 @@ jest.mock('@/store/entitlementStore', () => ({
 jest.mock('@/store/deviceStore', () => ({
   useDeviceStore: () => ({ $reset: mockReset }),
 }))
+jest.mock('@/lang', () => ({
+  currentBcp47Locale: () => 'en-US',
+}))
+jest.mock('@/composables/useNotifications', () => ({
+  toast: {
+    error: jest.fn(),
+  },
+}))
 jest.mock('vue-i18n', () => ({
   useI18n: () => ({
     locale: { value: 'enUS' },
+    te: () => false,
     t: (key: string, args?: { provider?: string }) => args?.provider
       ? `${key} ${args.provider}`
       : key,
@@ -311,7 +320,9 @@ it('recovers when verification times out and closes its port', async () => {
   jest.useFakeTimers()
   submit().click()
   await nextTick()
-  expect(document.querySelector('iframe')).toBeTruthy()
+  const frame = document.querySelector('iframe')!
+  jest.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+  frame.dispatchEvent(new Event('load'))
   jest.advanceTimersByTime(60000)
   await nextTick()
   expect(document.querySelector('iframe')).toBeNull()
@@ -377,7 +388,7 @@ it.each([
   ['SESSION_REJECTED', 'expired'],
   ['429', 'slow'],
   ['4291', 'verifyError'],
-  ['5044', 'modelError'],
+  ['5044', 'signOutDevice'],
   ['5043', 'expired'],
   ['4012', 'conflict'],
   ['4014', 'needPassword'],
@@ -456,6 +467,8 @@ it('prevents mismatched passwords, duplicate changes and cross-session responses
     proof: { method: 'password', password: 'old-pass' },
   })
   expect(ipc).toHaveBeenCalledTimes(3)
+  openAccount('register')
+  expect(accountPage.value).toBe('manage')
   mockUser.refreshToken = 'different-session'
   finish({ signOut: true })
   await settle()
@@ -617,14 +630,14 @@ it('rejects a summary for another account and recovers after a manual refresh', 
   await manage({ ...profile, accountId: 'other' })
   expect(document.body.textContent).toContain('mobileAccount.failed')
   expect(document.body.textContent).not.toContain('accountSecurity.devices')
-  ipc.mockResolvedValueOnce(profile)
+  ipc.mockResolvedValueOnce({ apple: true, google: true }).mockResolvedValueOnce(profile)
   await click('plan.section.refresh')
   expect(mockPlan.refreshEntitlement).toHaveBeenCalledWith(true)
   expect(button('accountSecurity.devices').disabled).toBe(false)
 })
 it('clears a rejected session without displaying the previous profile', async () => {
   await manage()
-  ipc.mockRejectedValueOnce(new Error('SESSION_REJECTED'))
+  ipc.mockResolvedValueOnce({ apple: true, google: true }).mockRejectedValueOnce(new Error('SESSION_REJECTED'))
   await click('plan.section.refresh')
   expect(mockPlan.clearSessionState).toHaveBeenCalledTimes(1)
   expect(accountPage.value).toBe('login')
@@ -651,7 +664,7 @@ it('fails closed if the verification frame cannot receive its private message po
 it('leaves the account accessible if clearing a rejected session fails', async () => {
   await manage()
   mockPlan.clearSessionState.mockRejectedValueOnce(new Error('storage error'))
-  ipc.mockRejectedValueOnce('SESSION_REJECTED')
+  ipc.mockResolvedValueOnce({ apple: true, google: true }).mockRejectedValueOnce('SESSION_REJECTED')
   await click('plan.section.refresh')
   expect(accountPage.value).toBe('manage')
   expect(document.querySelector('[role="alert"]')?.textContent).toBe('mobileAccount.storage')
@@ -683,4 +696,84 @@ it('disables destructive changes when the only social method has been revoked', 
   await settle()
   expect(ipc).toHaveBeenCalledTimes(2)
   expect(mockPlan.clearSessionState).not.toHaveBeenCalled()
+})
+
+it.each(['network', '4013', '4022'])('leaves merge review when cancellation fails with %s', async (error) => {
+  await review()
+  ipc.mockRejectedValueOnce(error)
+  await click('mobileAccount.cancel')
+  expect(button('accountSecurity.merge').disabled).toBe(false)
+  expect(document.querySelector('[type=checkbox]')).toBeNull()
+  expect(ipc.mock.calls.filter(([, data]) => JSON.stringify(data).includes('cancel-merge'))).toHaveLength(1)
+})
+
+it('rejects malformed review data and blocks an unknown conflict reason', async () => {
+  await review({
+    ...preview,
+    keep: { ...preview.keep, subscriptions: null },
+  })
+  expect(document.querySelector('[role=alert]')?.textContent).toBe('mobileAccount.failed')
+  ipc.mockResolvedValueOnce({ ...preview, reason: 'newServerRule' })
+  await send()
+  expect(document.body.textContent).toContain('accountSecurity.blocked')
+  expect(document.body.textContent).not.toContain('newServerRule')
+  expect(document.querySelector('[type=checkbox]')).toBeNull()
+})
+
+it.each(['GEEKFUN', 'a***@example.com'])('opens the guest form with one provider lookup and no placeholder %s', async (email) => {
+  mockUser.email = email
+  openAccount()
+  await settle()
+  expect(ipc).toHaveBeenCalledTimes(1)
+  expect(field('email').value).toBe('')
+})
+
+it('ignores the previous frame after reload and closes the sheet without waiting for entitlement retries', async () => {
+  openAccount('login')
+  await settle()
+  await fill('email', identity.email)
+  await fill('password', 'sample-password')
+  await verify()
+  const oldMessage = port.onmessage
+  document.querySelector('iframe')!.dispatchEvent(new Event('load'))
+  oldMessage({
+    data: { status: 'verified', token: 'stale' },
+  })
+  expect(ipc).toHaveBeenCalledTimes(1)
+  expect(port.close).toHaveBeenCalledTimes(1)
+  mockPlan.refreshEntitlement.mockReturnValueOnce(new Promise(() => {}))
+  ipc.mockResolvedValueOnce(identity)
+  await answer()
+  expect(mockUser.setAuth).toHaveBeenCalledTimes(1)
+  expect(accountPage.value).toBeNull()
+  expect(document.querySelector('input[type=password]')).toBeNull()
+  expect(port.close).toHaveBeenCalledTimes(2)
+})
+
+it('preserves an existing profile when the refresh fails and retries provider discovery', async () => {
+  await manage()
+  ipc.mockResolvedValueOnce({ apple: false, google: true }).mockRejectedValueOnce('network')
+  await click('plan.section.refresh')
+  expect(ipc.mock.calls.filter(([, data]) => JSON.stringify(data).includes('providers'))).toHaveLength(2)
+  expect(button('accountSecurity.devices').disabled).toBe(false)
+  expect(mockPlan.refreshEntitlement).not.toHaveBeenCalled()
+  expect(document.querySelector('[role=alert]')?.textContent).toBe('mobileAccount.network')
+})
+
+it('rejects whitespace verification and fails immediately if there is no frame window', async () => {
+  openAccount('login')
+  await settle()
+  await fill('email', identity.email)
+  await fill('password', 'example-password')
+  await verify()
+  await answer({ status: 'verified', token: '   ' })
+  expect(document.querySelector('[role=alert]')?.textContent).toBe('mobileAccount.verifyError')
+  await send()
+  const frame = document.querySelector('iframe')!
+  Object.defineProperty(frame, 'contentWindow', { value: null })
+  frame.dispatchEvent(new Event('load'))
+  await settle()
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(document.querySelector('[role=alert]')?.textContent).toBe('mobileAccount.verifyError')
+  expect(ipc).toHaveBeenCalledTimes(1)
 })

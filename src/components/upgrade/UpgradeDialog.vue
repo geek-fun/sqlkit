@@ -5,9 +5,11 @@ import { openUrl } from '@tauri-apps/plugin-opener'
 import { Check, CircleSlash, KeyRound, RefreshCw, ShieldCheck, Sparkles } from 'lucide-vue-next'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { toast } from '@/composables/useNotifications'
 import { openPlan } from '@/mobile/account'
 import { UPGRADE_URL } from '../../common'
 import { useAccountStore, useEntitlementStore } from '../../store'
@@ -16,6 +18,7 @@ import { AuroraBackground, ShimmerButton } from './effects'
 import ProBadge from './ProBadge.vue'
 import { registerUpgradeDialog } from './upgradeDialogService'
 
+const { t } = useI18n()
 const entitlementStore = useEntitlementStore()
 const accountStore = useAccountStore()
 const { view } = storeToRefs(entitlementStore)
@@ -111,6 +114,9 @@ async function handleRefresh() {
     if (entitlementStore.isLocalUltimate) {
       hide()
     }
+  }
+  catch {
+    toast.error(t('mobileAccount.storage'))
   }
   finally {
     refreshing.value = false

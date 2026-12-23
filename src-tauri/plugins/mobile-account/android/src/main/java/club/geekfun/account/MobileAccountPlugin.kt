@@ -15,6 +15,7 @@ import android.os.Build
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.util.AtomicFile
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -23,8 +24,10 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
+import java.io.FileNotFoundException
 import java.security.KeyStore
 import java.security.MessageDigest
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -55,15 +58,33 @@ class MobileAccountPlugin(private val host: Activity) : Plugin(host) {
         return generator.generateKey()
     }
 
+    private fun readStoredSession(): String {
+        // AtomicFile restores an interrupted write before opening the base file.
+        val bytes = try {
+            file.readFully()
+        } catch (error: FileNotFoundException) {
+            if (file.baseFile.exists()) throw error
+            return ""
+        }
+        try {
+            if (bytes.size >= 12 + 16) {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+                return String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
+            }
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+        } catch (_: AEADBadTagException) {
+            // Authentication failed. Only the stored session is unusable.
+        }
+        file.delete()
+        return ""
+    }
+
     @Command
     fun readSession(invoke: Invoke) {
         try {
-            val value = if (file.baseFile.exists()) {
-                val bytes = file.readFully()
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
-                String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
-            } else ""
+            val value = readStoredSession()
             invoke.resolve(JSObject().apply { put("value", value) })
         } catch (_: Exception) { invoke.reject("Keystore unavailable") }
     }

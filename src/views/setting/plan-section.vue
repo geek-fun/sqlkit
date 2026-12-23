@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { InfoTip } from '@/components/ui/info-tip'
 import { openUpgradeDialog } from '@/components/upgrade'
+import { toast } from '@/composables/useNotifications'
 import { openAccount } from '@/mobile/account'
 import { isMobile } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
@@ -23,7 +24,7 @@ const refreshing = ref(false)
 
 onMounted(() => {
   if (accountStore.isLoggedIn)
-    entitlementStore.refreshEntitlement(false)
+    void entitlementStore.refreshEntitlement(false).catch(() => toast.error(t('mobileAccount.storage')))
 })
 
 const versionStateText = computed(() => {

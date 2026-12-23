@@ -123,7 +123,7 @@ extension MobileAccountPlugin: ASAuthorizationControllerDelegate, ASAuthorizatio
   @objc func apple(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(AppleArgs.self)
     DispatchQueue.main.async {
-      guard let window = self.window(), self.appleRequest == nil else { invoke.reject("Not ready"); return }
+      guard let window = self.window(), self.appleRequest == nil, self.appleRequest == nil, self.webAuth == nil else { invoke.reject("Not ready"); return }
       self.anchor = window
       self.appleRequest = invoke
       let request = ASAuthorizationAppleIDProvider().createRequest()
@@ -148,7 +148,11 @@ extension MobileAccountPlugin: ASAuthorizationControllerDelegate, ASAuthorizatio
   }
 
   func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-    appleRequest?.resolve(["cancelled": (error as? ASAuthorizationError)?.code == .canceled])
+    if (error as? ASAuthorizationError)?.code == .canceled {
+      appleRequest?.resolve(["cancelled": true])
+    } else {
+      appleRequest?.reject("Apple authorization failed")
+    }
     appleRequest = nil
     anchor = nil
   }
@@ -172,18 +176,20 @@ extension MobileAccountPlugin: ASAuthorizationControllerDelegate, ASAuthorizatio
       guard let window = self.window(), self.webAuth == nil else { invoke.reject("Not ready"); return }
       self.anchor = window
       let session = ASWebAuthenticationSession(url: authorize, callbackURLScheme: scheme) { callback, error in
-        self.webAuth = nil
-        self.anchor = nil
-        if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
-          invoke.resolve(["cancelled": true]); return
+        DispatchQueue.main.async {
+          self.webAuth = nil
+          self.anchor = nil
+          if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+            invoke.resolve(["cancelled": true]); return
+          }
+          guard let callback = callback, callback.scheme == scheme, callback.host == nil, callback.path == "/oauthredirect",
+                let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems,
+                items.first(where: { $0.name == "state" })?.value == state,
+                let code = items.first(where: { $0.name == "code" })?.value else {
+            invoke.reject("Invalid authorization"); return
+          }
+          invoke.resolve(["code":code, "verifier":verifier, "redirect":redirect])
         }
-        guard let callback = callback, callback.scheme == scheme, callback.host == nil, callback.path == "/oauthredirect",
-              let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems,
-              items.first(where: { $0.name == "state" })?.value == state,
-              let code = items.first(where: { $0.name == "code" })?.value else {
-          invoke.reject("Invalid authorization"); return
-        }
-        invoke.resolve(["code":code, "verifier":verifier, "redirect":redirect])
       }
       self.webAuth = session
       session.presentationContextProvider = self

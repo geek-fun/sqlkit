@@ -127,7 +127,7 @@ const toggleAutoSave = () => appStore.setAutoSave(!appStore.queryConfig.autoSave
 
         <!-- Editor Tab -->
         <TabsContent value="editor" class="mt-0">
-          <EditorSettings />
+          <EditorSettings :touch="isMobile" />
         </TabsContent>
 
         <!-- Query Tab -->

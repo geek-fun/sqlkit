@@ -8,8 +8,10 @@ export type MobileProviders = { apple: boolean, google: boolean }
 export type AuthResult = MobileIdentity | { confirmation: string, model: string, deviceClass: 'phone' | 'tablet' } | { registration: string }
 
 export const accountPage = shallowRef<AccountPage | null>(null)
+export const accountBusy = shallowRef(false)
 export const openAccount = (page: AccountPage = 'manage') => {
-  accountPage.value = page
+  if (!accountBusy.value)
+    accountPage.value = page
 }
 
 export const accountRequest = <T>(action: string, fields: Record<string, unknown> = {}) =>

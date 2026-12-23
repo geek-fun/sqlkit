@@ -217,9 +217,23 @@ it('keeps commands and completion contexts isolated between editors and cancels 
   expect(first.callbacks.onExecuteQuery).not.toHaveBeenCalled()
 })
 
+it('routes toolbar selections to the same statement logic without executing a whole script on whitespace', () => {
+  const { api, model, editor, callbacks } = mountEditor()
+  expect(api.executeSelection()).toBe(false)
+  editor.getSelection.mockReturnValue({
+    isEmpty: () => false,
+  })
+  model.getValueInRange.mockReturnValue('  ')
+  expect(api.executeSelection()).toBe(true)
+  expect(callbacks.onExecuteQuery).toHaveBeenLastCalledWith({ sql: 'SELECT 2', found: true, source: 'statement' })
+  model.getValueInRange.mockReturnValue('SELECT 8')
+  expect(api.executeSelection()).toBe(true)
+  expect(callbacks.onExecuteQuery).toHaveBeenLastCalledWith({ sql: 'SELECT 8', found: true, source: 'selection' })
+})
+
 it('does not attach touch execution handlers to a read-only viewer', () => {
   const { editor, api } = mountEditor({ readOnly: true, showLineNumbers: false, wordWrap: false })
-  expect(bindTouchEditor).not.toHaveBeenCalled()
+  expect(bindTouchEditor).toHaveBeenCalledWith(expect.anything(), undefined, true)
   expect(monaco.editor.create).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ readOnly: true, lineNumbers: 'off', wordWrap: 'off' }))
   api.updateLanguage('pgsql')
   expect(monaco.editor.setModelLanguage).toHaveBeenCalledWith(editor.getModel(), 'pgsql')

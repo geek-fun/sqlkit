@@ -1,4 +1,6 @@
-use super::{current, expired, get, post, proof, renew, save, text, Provider, Vault};
+use super::{
+    access, current, expired, get, post, proof, read, renew, save, text, Provider, Vault, LOCK,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Instant;
@@ -182,8 +184,7 @@ async fn prepare(vault: &Vault, handle: &str, change: Change) -> Result<Value, S
     Ok(payload)
 }
 
-async fn send(vault: &Vault, handle: &str, body: &Value) -> Result<Value, String> {
-    let access = &current(vault, handle)?.tokens.access_token;
+async fn send(access: &str, body: &Value) -> Result<Value, String> {
     if body.is_null() {
         get(PATH, Some(access)).await
     } else {
@@ -191,18 +192,29 @@ async fn send(vault: &Vault, handle: &str, body: &Value) -> Result<Value, String
     }
 }
 
-pub async fn run(vault: &mut Vault, handle: &str, change: Change) -> Result<Value, String> {
+pub async fn run(vault: &Vault, handle: &str, change: Change) -> Result<Value, String> {
     current(vault, handle)?;
     let body = prepare(vault, handle, change).await?;
-    let mut response = match send(vault, handle, &body).await {
+    let token = access(handle).await?;
+    let mut response = match send(&token, &body).await {
         Err(e) if e == expired() => {
-            renew(vault, handle).await?;
-            send(vault, handle, &body).await?
+            let next = {
+                let _guard = LOCK.lock().await;
+                let mut fresh = read().await?;
+                if current(&fresh, handle)?.tokens.access_token == token {
+                    renew(&mut fresh, handle).await?;
+                }
+                current(&fresh, handle)?.tokens.access_token.clone()
+            };
+            send(&next, &body).await?
         }
         result => result?,
     };
+    let _guard = LOCK.lock().await;
+    let mut vault = read().await?;
+    let owner = current(&vault, handle)?;
     if body.is_null() {
-        if text(&response, "accountId")? != current(vault, handle)?.tokens.account {
+        if text(&response, "accountId")? != owner.tokens.account {
             return Err(expired());
         }
         return Ok(response);
@@ -211,7 +223,7 @@ pub async fn run(vault: &mut Vault, handle: &str, change: Change) -> Result<Valu
         clear(handle).await;
         if sign_out {
             vault.session = None;
-            save(vault).await?;
+            save(&vault).await?;
         }
         return Ok(json!({"signOut":sign_out}));
     }

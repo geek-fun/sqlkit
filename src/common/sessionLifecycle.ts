@@ -35,6 +35,7 @@ type SessionLifecycle = {
   ) => Promise<{ access_token: string, refresh_token: string }>
   listenAuth: (handler: (payload: AuthPayload) => void) => Promise<Unlisten>
   listenRotation: (handler: (rotation: Rotation) => void) => Promise<Unlisten>
+  restoreSession?: () => Promise<AuthPayload | null>
   consumeAuth: () => Promise<AuthPayload | null>
 }
 
@@ -91,6 +92,21 @@ export const createSessionLifecycle = (ports: SessionLifecycle) => {
     )
     if (disposed)
       return
+    if (ports.restoreSession) {
+      const restored = await ports.restoreSession()
+      if (!current(initialRevision))
+        return
+      if (!restored) {
+        await ports.clearCache()
+        return
+      }
+      ports.authenticate(restored)
+      const revision = ports.read().revision
+      await ports.hydrate()
+      if (current(revision))
+        await ports.refresh()
+      return
+    }
     const pending = await ports.consumeAuth().catch(() => null)
     if (disposed)
       return

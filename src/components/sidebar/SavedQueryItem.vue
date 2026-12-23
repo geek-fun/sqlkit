@@ -77,7 +77,9 @@ const handleTap = (event: MouseEvent) => {
           <Button
             variant="ghost"
             size="icon"
-            class="opacity-0 shrink-0 h-5 w-5 transition-opacity duration-150 focus-visible:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
+            :aria-label="query.file_name"
+            :class="isMobile ? 'saved-query-actions' : 'opacity-0'"
+            class="shrink-0 h-5 w-5 transition-opacity duration-150 focus-visible:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
           >
             <span class="i-carbon-overflow-menu-horizontal h-3 w-3" />
           </Button>

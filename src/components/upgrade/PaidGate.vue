@@ -2,7 +2,9 @@
 import type { PaidFeature } from '../../common'
 import { Bot, Plug, RefreshCw, Server, Sparkles, WandSparkles } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/composables/useNotifications'
 import { isMobile } from '@/mobile/platform'
 import { useAccountStore, useEntitlementStore } from '../../store'
 import { openLoginUrl, openRegisterUrl } from '../../utils/authService'
@@ -15,6 +17,7 @@ const props = withDefaults(
   { compact: false, autoPrompt: true },
 )
 
+const { t } = useI18n()
 const entitlementStore = useEntitlementStore()
 const accountStore = useAccountStore()
 const refreshing = ref(false)
@@ -106,9 +109,9 @@ const providerGroups = computed(() => {
 let promptTimer: ReturnType<typeof setTimeout> | undefined
 
 onMounted(() => {
-  // SQLKit entitlements resolve without an account (device-bound) — keep the
-  // original unconditional refresh instead of dockit's login-gated one.
-  entitlementStore.refreshEntitlement(false)
+  // A native session may still be restoring its offline entitlement.
+  if (!isMobile || accountStore.isLoggedIn)
+    void entitlementStore.refreshEntitlement(false).catch(() => toast.error(t('mobileAccount.storage')))
   // Entrance sequence: poster settles (0.7s) → CTA enters (~1.2s) → CTA
   // pulses for attention (1.9s) → modal opens (2.8s). The poster's scenario
   // animation stays visible behind the modal, so the flow is never skipped.
@@ -129,6 +132,9 @@ async function handleRefresh() {
   refreshing.value = true
   try {
     await entitlementStore.refreshEntitlement(true)
+  }
+  catch {
+    toast.error(t('mobileAccount.storage'))
   }
   finally {
     refreshing.value = false

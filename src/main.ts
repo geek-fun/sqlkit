@@ -3,14 +3,27 @@ import { platform } from '@tauri-apps/plugin-os'
 import 'virtual:uno.css'
 import './assets/index.css'
 
-const target = import.meta.env.TAURI_PLATFORM
-const isMobile = target === 'ios' || target === 'android'
-  || (isTauri() && ['ios', 'android'].includes(platform()))
+const detectPlatform = (): string => {
+  const target = import.meta.env.TAURI_ENV_PLATFORM
+  if (target === 'androideabi')
+    return 'android'
+  if (target === 'ios' || target === 'android')
+    return target
+  try {
+    return isTauri()
+      ? platform()
+      : ''
+  }
+  catch {
+    return ''
+  }
+}
 
 const start = async () => {
-  if (isMobile) {
+  const target = detectPlatform()
+  if (target === 'ios' || target === 'android') {
     const { prepareTouch } = await import('./mobile')
-    prepareTouch()
+    prepareTouch(target === 'android')
   }
   await import('./desktop')
 }

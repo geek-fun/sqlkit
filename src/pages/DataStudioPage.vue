@@ -435,6 +435,7 @@ function syncAllProviderModels() {
               class="text-muted-foreground shrink-0 h-8 w-8 hover:text-foreground"
               :aria-label="sidebarLabel"
               :aria-expanded="sidebarOpen"
+              :data-mobile-back="isMobile && studioWidth < 768 && sidebarOpen ? 'history' : undefined"
               aria-controls="data-studio-conversations"
               @click="dataStudioStore.toggleSidebar()"
             >

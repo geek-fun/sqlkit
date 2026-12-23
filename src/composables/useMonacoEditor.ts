@@ -5,6 +5,7 @@ import * as monaco from 'monaco-editor/editor/editor.api'
 
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import { onBeforeUnmount, watch } from 'vue'
+import { isMobile } from '@/mobile/platform'
 import { bindTouchEditor } from '@/mobile/touchEditor'
 import { ThemeType, useAppStore } from '@/store/appStore'
 import { applyEditorTheme } from './editorTheme'
@@ -121,6 +122,16 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
     }
   }
 
+  const runCurrent = () => {
+    if (!editor || !registeredCallbacks)
+      return
+    const result = getStatementToExecute(editor, statementsForExecution())
+    if (result.found)
+      registeredCallbacks.onExecuteQuery(result)
+    else
+      registeredCallbacks.onStatementNotFound()
+  }
+
   const initEditor = (callbacks: EditorCallbacks) => {
     registeredCallbacks = callbacks
     if (!containerRef.value)
@@ -134,7 +145,7 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
       theme: applyEditorTheme(monaco, appStore.uiThemeType === ThemeType.DARK),
       automaticLayout: true,
       readOnly: options.readOnly || false,
-      minimap: { enabled: options.minimap !== false },
+      minimap: { enabled: !isMobile && options.minimap !== false },
       fontSize: options.fontSize || 14,
       tabSize: options.tabSize || 2,
       lineNumbers: options.showLineNumbers === false
@@ -189,17 +200,10 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
       }
     })
 
-    const runCurrent = () => {
-      if (!editor)
-        return
-      const result = getStatementToExecute(editor, statementsForExecution())
-      if (result.found)
-        callbacks.onExecuteQuery(result)
-      else
-        callbacks.onStatementNotFound()
-    }
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, runCurrent)
-    if (!options.readOnly)
+    if (options.readOnly)
+      bindTouchEditor(editor, undefined, true)
+    else
       bindTouchEditor(editor, { gutterClass: SQL_EXECUTE_GUTTER_CLASS, runLine: executeAtLine, runCurrent })
 
     // Explain the statement at the cursor, mirroring Cmd+Enter semantics. The
@@ -250,7 +254,7 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
       ...(newOpts.fontSize !== undefined && { fontSize: newOpts.fontSize }),
       ...(newOpts.tabSize !== undefined && { tabSize: newOpts.tabSize }),
       ...(newOpts.minimap !== undefined && {
-        minimap: { enabled: newOpts.minimap },
+        minimap: { enabled: !isMobile && newOpts.minimap },
       }),
       ...(newOpts.wordWrap !== undefined && {
         wordWrap: newOpts.wordWrap ? 'on' : 'off',
@@ -302,6 +306,13 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
     setCompletionContext,
     dispose,
     executeAtLine,
+    executeSelection: () => {
+      const selection = editor?.getSelection()
+      if (!selection || selection.isEmpty())
+        return false
+      runCurrent()
+      return true
+    },
     getStatementTextAtLine: (lineNumber: number): string | null => {
       const stmt = getStatementAtLine(statementsForExecution(), lineNumber)
       return stmt?.statement ?? null

@@ -1,6 +1,8 @@
 //! Mobile tokens and installation proof stay in native storage. The webview
 //! receives only a per-login handle, which is never accepted by the server.
+mod pending;
 mod security;
+use pending::park;
 
 use crate::{
     common::console,
@@ -13,6 +15,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 const APP: &str = "sqlkit";
+static AUTH_FLOW: Mutex<()> = Mutex::const_new(());
 static LOCK: Mutex<()> = Mutex::const_new(());
 
 #[derive(Serialize, Deserialize)]
@@ -47,6 +50,11 @@ fn app() -> Result<&'static tauri::AppHandle, String> {
     crate::APP_HANDLE
         .get()
         .ok_or_else(|| "account_storage".into())
+}
+
+async fn snapshot() -> Result<Vault, String> {
+    let _guard = LOCK.lock().await;
+    read().await
 }
 
 async fn read() -> Result<Vault, String> {
@@ -109,6 +117,9 @@ async fn post(path: &str, body: Value, access: Option<&str>) -> Result<Value, St
     };
     let response = request.send().await.map_err(|_| "network")?;
     let status = response.status();
+    if status.is_server_error() {
+        return Err("network".into());
+    }
     if status.as_u16() == 429 {
         return Err("429".into());
     }
@@ -175,6 +186,8 @@ pub async fn revoke(handle: &str) -> Result<(), String> {
     security::clear(handle).await;
     vault.session = None;
     save(&vault).await?;
+    pending::clear().await;
+    drop(_guard);
     // Local sign-out must survive a network outage.
     if let Ok(mut proof) = device(&vault, false).await {
         proof["refresh_token"] = json!(lease);
@@ -349,37 +362,6 @@ async fn proof(
     }
 }
 
-struct Pending {
-    id: String,
-    secret: String,
-    issued: std::time::Instant,
-    kind: &'static str,
-    email: String,
-}
-static PENDING: Mutex<Option<Pending>> = Mutex::const_new(None);
-
-async fn park(kind: &'static str, secret: String, email: String) -> String {
-    let id = Uuid::new_v4().to_string();
-    *PENDING.lock().await = Some(Pending {
-        id: id.clone(),
-        secret,
-        issued: std::time::Instant::now(),
-        kind,
-        email,
-    });
-    id
-}
-async fn take(id: &str) -> Result<Pending, String> {
-    let mut pending = PENDING.lock().await;
-    if !pending.as_ref().is_some_and(|item| {
-        item.id == id
-            && item.issued.elapsed().as_secs() < if item.kind == "replace" { 300 } else { 180 }
-    }) {
-        return Err("5043".into());
-    }
-    pending.take().ok_or_else(|| "5043".into())
-}
-
 async fn finish(vault: &mut Vault, email: String, result: Value) -> Result<Value, String> {
     if let Some(challenge) = result["confirmation"].as_str() {
         let id = park("replace", challenge.into(), email).await;
@@ -413,8 +395,20 @@ async fn finish(vault: &mut Vault, email: String, result: Value) -> Result<Value
         tokens,
     };
     let response = session.public();
+    // A sign-out during the native sheet must win over its late callback.
+    let _guard = LOCK.lock().await;
+    let latest = read().await?;
+    if latest.installation != vault.installation
+        || latest.session.as_ref().map(|s| &s.handle) != vault.session.as_ref().map(|s| &s.handle)
+    {
+        return Err(expired());
+    }
     vault.session = Some(session);
     save(vault).await?;
+    if let Some(previous) = latest.session {
+        security::clear(&previous.handle).await;
+    }
+    pending::clear().await;
     Ok(response)
 }
 
@@ -477,17 +471,6 @@ pub async fn mobile_account(request: Request) -> Result<Value, String> {
         Request::Legal { document } => {
             return native(app()?, "legal", json!({"document":document})).await
         }
-        Request::Cancel => {
-            *PENDING.lock().await = None;
-            return Ok(Value::Null);
-        }
-        request => request,
-    };
-    let _guard = LOCK.lock().await;
-    let mut vault = read().await?;
-    let (email, result) = match request {
-        Request::Providers | Request::Legal { .. } | Request::Cancel => unreachable!(),
-        Request::Restore => return Ok(vault.session.as_ref().map_or(Value::Null, Session::public)),
         Request::Code { email, register } => {
             return post(
                 "/api/accounts/mailer",
@@ -501,6 +484,29 @@ pub async fn mobile_account(request: Request) -> Result<Value, String> {
         Request::Reset { email } => {
             return post("/api/auth/forgot-password", json!({"email":email}), None).await
         }
+        Request::Restore => {
+            return Ok(snapshot()
+                .await?
+                .session
+                .as_ref()
+                .map_or(Value::Null, Session::public))
+        }
+        request => request,
+    };
+    // Serialize interactive changes separately so reads and sign-out stay available.
+    let _flow = AUTH_FLOW.try_lock().map_err(|_| "busy")?;
+    if matches!(request, Request::Cancel) {
+        pending::clear().await;
+        return Ok(Value::Null);
+    }
+    let mut vault = snapshot().await?;
+    let (email, result) = match request {
+        Request::Providers
+        | Request::Legal { .. }
+        | Request::Cancel
+        | Request::Restore
+        | Request::Code { .. }
+        | Request::Reset { .. } => unreachable!(),
         Request::Login {
             email,
             password,
@@ -554,29 +560,26 @@ pub async fn mobile_account(request: Request) -> Result<Value, String> {
             if !consent {
                 return Err("consent".into());
             }
-            let pending = take(&registration).await?;
+            let pending = pending::lookup(&registration, &["apple", "google"]).await?;
             let mobile = device(&vault, true).await?;
-            let data=match pending.kind{
-                "apple"=>post("/api/v1/apple/register",json!({"registration":pending.secret,"mobile":mobile,"consent":true}),None).await?,
-                "google"=>post("/api/auth/register",json!({"mode":"google","id_token":pending.secret,"mobile":mobile,"consent":true}),None).await?,
+            let result=match pending.kind{
+                "apple"=>post("/api/v1/apple/register",json!({"registration":pending.secret,"mobile":mobile,"consent":true}),None).await,
+                "google"=>post("/api/auth/register",json!({"mode":"google","id_token":pending.secret,"mobile":mobile,"consent":true}),None).await,
                 _=>return Err("5043".into())
             };
-            (String::new(), data)
+            pending::complete(&registration, result.as_ref().err().map(String::as_str)).await;
+            (String::new(), result?)
         }
         Request::Confirm { confirmation } => {
-            let pending = take(&confirmation).await?;
-            if pending.kind != "replace" {
-                return Err("5043".into());
-            }
+            let pending = pending::lookup(&confirmation, &["replace"]).await?;
             let mut body = device(&vault, false).await?;
             body["confirmation"] = json!(pending.secret);
-            (
-                pending.email,
-                post("/api/v1/mobile/confirm", body, None).await?,
-            )
+            let result = post("/api/v1/mobile/confirm", body, None).await;
+            pending::complete(&confirmation, result.as_ref().err().map(String::as_str)).await;
+            (pending.email, result?)
         }
         Request::Security { handle, change } => {
-            return security::run(&mut vault, &handle, change).await
+            return security::run(&vault, &handle, change).await
         }
     };
     finish(&mut vault, email, result).await

@@ -3,7 +3,7 @@ import type { Merge } from './accountSecurity'
 import { useI18n } from 'vue-i18n'
 
 defineProps<{ preview: Merge }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
 </script>
 
 <template>
@@ -20,7 +20,7 @@ const { t } = useI18n()
       </span>
     </div>
     <p v-if="preview.reason" role="alert">
-      {{ t(`accountSecurity.${preview.reason}`) }} {{ t('accountSecurity.blocked') }}
+      <span v-if="te(`accountSecurity.${preview.reason}`)">{{ t(`accountSecurity.${preview.reason}`) }}</span> {{ t('accountSecurity.blocked') }}
     </p>
     <p v-else>
       {{ t('accountSecurity.loss') }}

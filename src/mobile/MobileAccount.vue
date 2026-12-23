@@ -5,10 +5,11 @@ import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { toast } from '@/composables/useNotifications'
 import { useAccountStore } from '@/store/accountStore'
 import { useDeviceStore } from '@/store/deviceStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
-import { accountRequest, accountPage as page } from './account'
+import { accountRequest, accountBusy as busy, accountPage as page } from './account'
 import AccountSecurity from './AccountSecurity.vue'
 import VerifyAccount from './VerifyAccount.vue'
 
@@ -21,7 +22,8 @@ const password = ref('')
 const code = ref('')
 const consent = ref(false)
 const byCode = ref(false)
-const busy = ref(false)
+let mounted = true
+let providerRequest = 0
 const verifying = ref(false)
 const message = ref('')
 const error = ref('')
@@ -46,6 +48,18 @@ const clear = () => {
   byCode.value = false
 }
 
+const refreshProviders = async () => {
+  const request = ++providerRequest
+  try {
+    const result = await accountRequest<MobileProviders>('providers')
+    if (mounted && request === providerRequest && result)
+      providers.value = result
+  }
+  catch {
+    // Provider discovery can be retried from account settings.
+  }
+}
+
 watch(page, (next, old) => {
   clear()
   if (next !== 'replace')
@@ -54,15 +68,16 @@ watch(page, (next, old) => {
     registration.value = ''
   if (!next)
     email.value = ''
-  if (next === 'manage' && !account.isLoggedIn)
+  if (next === 'manage' && !account.isLoggedIn) {
     page.value = 'login'
+    return
+  }
   if (next && (!old || (next === 'login' && old === 'manage'))) {
     providers.value = { apple: false, google: false }
-    email.value = account.email
-    void accountRequest<MobileProviders>('providers').then((result) => {
-      if (result)
-        providers.value = result
-    }).catch(() => {})
+    email.value = account.email.includes('@') && !account.email.includes('*')
+      ? account.email
+      : ''
+    void refreshProviders()
   }
 }, { flush: 'sync' })
 
@@ -83,7 +98,9 @@ const showError = (e: unknown) => {
       ? 'slow'
       : 'verifyError')
   }
-  if (reason === '5041' || reason === '5044')
+  if (reason === '5044')
+    return label('signOutDevice')
+  if (reason === '5041')
     return label('modelError')
   if (reason === '5043')
     return label('expired')
@@ -112,7 +129,8 @@ const run = async (task: () => Promise<void>) => {
       error.value = showError(e)
   }
   finally {
-    busy.value = false
+    if (mounted)
+      busy.value = false
   }
 }
 
@@ -123,6 +141,8 @@ const sendCode = () => run(async () => {
     email: email.value.trim(),
     register: signUp.value,
   })
+  if (!mounted)
+    return
   cooldown.value = 60
   message.value = label('sent')
   window.clearInterval(interval)
@@ -145,14 +165,16 @@ const accept = async (result: AuthResult) => {
   }
   if (!result.handle || !result.accountId)
     throw new Error()
+  password.value = ''
+  code.value = ''
   plan.view = null
   plan.sessionRejections = 0
   device.$reset()
   account.setAuth(result.handle, result.email, result.email, result.accountId)
   account.setRefreshToken(result.handle)
   await plan.clearCachedEntitlement()
-  await plan.refreshEntitlement(true)
   page.value = null
+  void plan.refreshEntitlement(true).catch(() => toast.error(label('storage')))
 }
 
 const verifyEmail = (verification: string) => {
@@ -224,7 +246,12 @@ const toggleMethod = () => {
   error.value = ''
   message.value = ''
 }
-onBeforeUnmount(() => window.clearInterval(interval))
+onBeforeUnmount(() => {
+  mounted = false
+  busy.value = false
+  window.clearInterval(interval)
+  clear()
+})
 </script>
 
 <template>
@@ -233,7 +260,7 @@ onBeforeUnmount(() => window.clearInterval(interval))
       <DialogTitle v-if="page !== 'manage'" class="text-base font-semibold pr-7">
         {{ label(guest ? 'manage' : page) }}
       </DialogTitle>
-      <AccountSecurity v-if="page === 'manage'" v-model:busy="busy" :providers="providers" @dismiss="page = null" @signed-out="signedOut" />
+      <AccountSecurity v-if="page === 'manage'" v-model:busy="busy" :providers="providers" @refresh-providers="refreshProviders" @dismiss="page = null" @signed-out="signedOut" />
       <form v-else class="gap-3 grid" @submit.prevent="submit">
         <div v-if="guest" class="p-1 rounded-lg bg-muted grid grid-cols-2">
           <button
@@ -252,7 +279,7 @@ onBeforeUnmount(() => window.clearInterval(interval))
           <label class="flex-1 gap-1.5 grid min-w-0">{{ label('code') }}
             <Input v-model="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required :disabled="locked" />
           </label>
-          <Button type="button" variant="outline" :disabled="locked || !!cooldown || !/^\S+@\S+\.\S+$/.test(email)" @click="sendCode">
+          <Button type="button" variant="outline" :disabled="locked || !!cooldown || !/^\S+@\S+\.\S+$/.test(email.trim())" @click="sendCode">
             {{ cooldown ? `${cooldown} s` : label('send') }}
           </Button>
         </div>
