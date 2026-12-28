@@ -109,6 +109,70 @@ function providerOf(fake: ReturnType<typeof makeFakeMonaco>, id: string): Provid
 }
 
 describe('completion provider', () => {
+  it.each([
+    [
+      'app.',
+      ['public', 'reports'],
+    ],
+    [
+      'app.public.',
+      ['users'],
+    ],
+    [
+      'reports.',
+      ['events', 'users'],
+    ],
+  ] as const)('distinguishes PostgreSQL schemas from unqualified tables for %s', (qualifier, labels) => {
+    const fake = makeFakeMonaco()
+    const provider = createProvider(fake as never, deps)
+    provider.register()
+    const sql = `SELECT * FROM ${qualifier}`
+    const model = makeModel(sql)
+    provider.setContext(model as never, { dialectId: 'pgsql', connectionId: 'c1', database: 'app' })
+    const result = providerOf(fake, 'pgsql').provideCompletionItems(model, { lineNumber: 1, column: sql.length + 1 })
+    expect(result.suggestions.map(s => s.label)).toEqual(labels)
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it.each(['mysql', 'sql'] as const)('uses only the qualified database for %s tables and columns', async (dialectId) => {
+    const fake = makeFakeMonaco()
+    const metadataService = new SchemaMetadataService({
+      getMetadata: () => ({
+        databases: ['app', 'other_db'].map(name => ({ name, is_system: false })),
+        schemas: {},
+        tables: {
+          app: [
+            { name: 'orders' },
+          ],
+          other_db: [
+            { name: 'users' },
+          ],
+        },
+      }),
+    })
+    const provider = createProvider(fake as never, { ...deps, metadataService })
+    provider.register()
+    const complete = async (sql: string) => {
+      const model = makeModel(sql.replace('|', ''))
+      provider.setContext(model as never, { dialectId, connectionId: 'c1', database: 'app' })
+      const result = await providerOf(fake, dialectId).provideCompletionItems(model, { lineNumber: 1, column: sql.indexOf('|') + 1 })
+      return result.suggestions.map(s => s.label)
+    }
+    expect(await complete('SELECT * FROM other_db.|')).toEqual(['users'])
+    expect(await complete('SELECT * FROM |')).not.toContain('users')
+    expect(invoke).not.toHaveBeenCalled()
+    jest.mocked(invoke).mockResolvedValue([
+      { name: 'email', data_type: 'text' },
+    ])
+    expect(await complete('SELECT u.| FROM other_db.users u')).toEqual(['email'])
+    expect(invoke).toHaveBeenCalledWith('list_columns', {
+      connectionId: 'c1',
+      database: 'other_db',
+      schema: undefined,
+      tableName: 'users',
+    })
+  })
+
   it('(a) registers a provider for all 6 SQL dialect ids', () => {
     const fake = makeFakeMonaco()
     const provider = createProvider(fake as never, deps)

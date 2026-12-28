@@ -20,6 +20,7 @@ const accountStore = useAccountStore()
 const entitlementStore = useEntitlementStore()
 const refreshing = ref(false)
 const recovering = ref(false)
+const signingOut = ref(false)
 const open = ref(false)
 
 const planBadge = computed(() => {
@@ -104,7 +105,7 @@ function recoveryNeeded() {
 }
 
 watch(open, (isOpen) => {
-  if (isOpen && recoveryNeeded()) {
+  if (isOpen && !signingOut.value && recoveryNeeded()) {
     void runRecovery()
   }
 })
@@ -120,12 +121,18 @@ function openAccountPage(target: 'subscription' | 'account') {
 }
 
 async function handleLogout() {
+  if (signingOut.value || recovering.value)
+    return
+  signingOut.value = true
   open.value = false
   try {
     await entitlementStore.clearSessionState()
   }
   catch {
     toast.error(t('mobileAccount.storage'))
+  }
+  finally {
+    signingOut.value = false
   }
 }
 
@@ -224,6 +231,7 @@ watch(() => accountStore.avatar, (url) => {
         </DropdownMenuItem>
         <DropdownMenuItem
           v-if="!recovering && !entitlementStore.sessionExpired && entitlementStore.hasEntitlementError"
+          :disabled="signingOut"
           @click="runRecovery"
         >
           <RefreshCw class="mr-2" />
@@ -231,7 +239,7 @@ watch(() => accountStore.avatar, (url) => {
         </DropdownMenuItem>
         <DropdownMenuItem
           v-else-if="!entitlementStore.sessionExpired"
-          :disabled="refreshing || recovering"
+          :disabled="refreshing || recovering || signingOut"
           @click="handleRefresh"
         >
           <RefreshCw class="mr-2" :class="{ 'motion-safe:animate-spin': refreshing }" />
@@ -244,7 +252,8 @@ watch(() => accountStore.avatar, (url) => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           class="text-destructive-text focus:text-destructive-text"
-          :disabled="recovering"
+          :disabled="recovering || signingOut"
+          :aria-busy="signingOut"
           @click="handleLogout"
         >
           <LogOut class="mr-2" />

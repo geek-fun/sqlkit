@@ -147,7 +147,7 @@ const showResultPanel = computed({
   get: () => {
     const tab = activeTab.value
     return tab
-      ? resultPanels.value[tab.id] ?? Boolean(tab.results || tab.error || tab.isExecuting || tab.explainPlan)
+      ? resultPanels.value[tab.id] ?? Boolean(tab.results || tab.error || tab.isExecuting || tab.explainPlan || tab.isExplaining || tab.explainError)
       : false
   },
   set: (open: boolean) => {
@@ -494,7 +494,11 @@ const completionContext = computed(() => {
   if (connId) {
     const meta = databaseStore.metadata[connId]
     if (meta) {
-      void meta.databases
+      const databases = meta.databases
+      if (activeMonacoDialect.value === 'mysql' || activeMonacoDialect.value === 'sql') {
+        for (const { name } of databases)
+          void meta.tables[name]
+      }
       if (db) {
         const schemas = meta.schemas[db] ?? []
         void schemas
@@ -1705,18 +1709,21 @@ function closeResultPanel() {
               <!-- Result Panel -->
               <Transition name="result-panel">
                 <QueryResultPanel
-                  v-if="activeViewKind === 'editor' && showResultPanel"
-                  :key="activeTab?.id"
-                  :results="activeTab?.results"
-                  :error="activeTab?.error"
-                  :is-executing="activeTab?.isExecuting"
-                  :execution-time="activeTab?.executionTime"
-                  :sql="activeTab?.lastExecutedSql ?? activeTab?.content"
-                  :connection-id="activeTab?.connectionId || undefined"
+                  v-if="activeViewKind === 'editor' && activeTab && showResultPanel"
+                  :key="activeTab.id"
+                  v-model:output-view="activeTab.outputView"
+                  v-model:panel-height="activeTab.panelHeight"
+                  :results="activeTab.results"
+                  :error="activeTab.error"
+                  :is-executing="activeTab.isExecuting"
+                  :execution-time="activeTab.executionTime"
+                  :sql="activeTab.lastExecutedSql ?? activeTab.content"
+                  :connection-id="activeTab.connectionId || undefined"
                   :database="activeDatabase"
-                  :explain-plan="activeTab?.explainPlan ?? null"
-                  :is-explaining="activeTab?.isExplaining ?? false"
-                  :explain-error="activeTab?.explainError ?? null"
+                  :schema="activeSchema"
+                  :explain-plan="activeTab.explainPlan ?? null"
+                  :is-explaining="activeTab.isExplaining ?? false"
+                  :explain-error="activeTab.explainError ?? null"
                   @close="closeResultPanel"
                   @refresh="handleNewTab"
                 />

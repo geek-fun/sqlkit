@@ -121,13 +121,13 @@ class MobileAccountPlugin(private val host: Activity) : Plugin(host) {
     }
     @Command
     fun legal(invoke: Invoke) {
-        val url = Uri.parse(invoke.parseArgs(LegalArgs::class.java).url)
-        if (url.scheme != "https" || url.host != "console.geekfun.club") {
+        val address = invoke.parseArgs(LegalArgs::class.java).url
+        if (!Regex("""https://console[.]geekfun[.]club/legal/sqlkit/(en|zh)/(privacy|terms)""").matches(address)) {
             invoke.reject("Invalid document")
             return
         }
         try {
-            host.startActivity(Intent(Intent.ACTION_VIEW, url))
+            host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
             invoke.resolve(JSObject().apply { put("opened", true) })
         } catch (_: Exception) { invoke.reject("Unable to open link") }
     }

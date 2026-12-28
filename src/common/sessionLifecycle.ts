@@ -76,6 +76,40 @@ export const createSessionLifecycle = (ports: SessionLifecycle) => {
     else unlisteners = [...unlisteners, unlisten]
   }
 
+  let pendingRestore: number | undefined
+
+  const restore = async (revision: number) => {
+    if (!ports.restoreSession || !current(revision))
+      return
+    pendingRestore = undefined
+    let restored: AuthPayload | null
+    try {
+      restored = await ports.restoreSession()
+    }
+    catch (error) {
+      if (!current(revision))
+        return
+      pendingRestore = revision
+      throw error
+    }
+    if (!current(revision))
+      return
+    if (!restored) {
+      await ports.clearCache()
+      return
+    }
+    ports.authenticate(restored)
+    const authenticated = ports.read().revision
+    await ports.hydrate()
+    if (current(authenticated))
+      await ports.refresh()
+  }
+
+  const retryRestore = async () => {
+    if (pendingRestore !== undefined)
+      await restore(pendingRestore)
+  }
+
   const start = async () => {
     const initialRevision = ports.read().revision
     await register(
@@ -93,21 +127,8 @@ export const createSessionLifecycle = (ports: SessionLifecycle) => {
     )
     if (disposed)
       return
-    if (ports.restoreSession) {
-      const restored = await ports.restoreSession()
-      if (!current(initialRevision))
-        return
-      if (!restored) {
-        await ports.clearCache()
-        return
-      }
-      ports.authenticate(restored)
-      const revision = ports.read().revision
-      await ports.hydrate()
-      if (current(revision))
-        await ports.refresh()
-      return
-    }
+    if (ports.restoreSession)
+      return restore(initialRevision)
     const pending = await ports.consumeAuth().catch(() => null)
     if (disposed)
       return
@@ -156,5 +177,5 @@ export const createSessionLifecycle = (ports: SessionLifecycle) => {
     unlisteners = []
   }
 
-  return { start, dispose }
+  return { start, retryRestore, dispose }
 }

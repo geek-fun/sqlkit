@@ -317,6 +317,38 @@ describe('session startup and handoff', () => {
 })
 
 describe('native session restore', () => {
+  it('retries an offline startup once on reconnect without trusting the cache or registering listeners twice', async () => {
+    const { ports, lifecycle } = fixture('', '')
+    ports.restoreSession = jest.fn().mockRejectedValueOnce('network').mockResolvedValue({ token: 'online' })
+    await expect(lifecycle.start()).rejects.toBe('network')
+    expect(ports.authenticate).not.toHaveBeenCalled()
+    expect(ports.hydrate).not.toHaveBeenCalled()
+    expect(ports.clearCache).not.toHaveBeenCalled()
+    await Promise.all([
+      lifecycle.retryRestore(),
+      lifecycle.retryRestore(),
+    ])
+    await lifecycle.retryRestore()
+    expect(ports.restoreSession).toHaveBeenCalledTimes(2)
+    expect(ports.authenticate).toHaveBeenCalledWith({ token: 'online' })
+    expect(ports.hydrate).toHaveBeenCalledTimes(1)
+    expect(ports.refresh).toHaveBeenCalledTimes(1)
+    expect(ports.listenRotation).toHaveBeenCalledTimes(1)
+    expect(ports.listenAuth).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['login', 'dispose'] as const)('cancels a pending restore after %s', async (action) => {
+    const { ports, lifecycle } = fixture('', '')
+    ports.restoreSession = jest.fn().mockRejectedValueOnce('network')
+    await expect(lifecycle.start()).rejects.toBe('network')
+    if (action === 'login')
+      ports.authenticate({ token: 'new' })
+    else
+      lifecycle.dispose()
+    await lifecycle.retryRestore()
+    expect(ports.restoreSession).toHaveBeenCalledTimes(1)
+  })
+
   it('hydrates offline access before refreshing without running desktop handoff effects', async () => {
     const { ports, lifecycle } = fixture('', '')
     ports.restoreSession = async () => ({ token: 'handle', userId: 'user' })

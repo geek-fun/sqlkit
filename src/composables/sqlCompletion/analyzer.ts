@@ -28,11 +28,15 @@ const scanStatement = (text: string, offset: number) => {
   let inString = false
   const masked = text.split('')
 
-  for (let i = 0; i <= text.length; i++) {
-    if (i === offset) {
+  const captureCursor = (index: number) => {
+    if (index === offset) {
       inComment = inLine || inBlock
       inString = quote === '\''
     }
+  }
+
+  for (let i = 0; i <= text.length; i++) {
+    captureCursor(i)
     const ch = text[i]
     const next = text[i + 1]
     if (inLine) {
@@ -43,6 +47,7 @@ const scanStatement = (text: string, offset: number) => {
     else if (inBlock) {
       masked[i] = ' '
       if (ch === '*' && next === '/') {
+        captureCursor(i + 1)
         masked[++i] = ' '
         inBlock = false
       }
@@ -52,6 +57,7 @@ const scanStatement = (text: string, offset: number) => {
         masked[i] = ' '
       if (ch === quote) {
         if (next === quote) {
+          captureCursor(i + 1)
           if (quote === '\'')
             masked[i + 1] = ' '
           i++
@@ -64,6 +70,7 @@ const scanStatement = (text: string, offset: number) => {
     else if ((ch === '-' && next === '-') || (ch === '/' && next === '*')) {
       inLine = ch === '-'
       inBlock = !inLine
+      captureCursor(i + 1)
       masked[i] = ' '
       masked[++i] = ' '
     }

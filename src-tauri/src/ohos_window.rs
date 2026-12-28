@@ -89,15 +89,17 @@ pub enum LinkTarget {
     Subscription,
     Pricing,
     Repository,
+    Website,
 }
 
-// Keep the IPC surface limited to the same four destinations as the desktop UI.
+// Keep the IPC surface limited to the same destinations as the desktop UI.
 #[tauri::command]
 pub async fn open_ohos_link(target: LinkTarget) -> Result<(), String> {
     let url = match target {
         LinkTarget::Account => "https://console.geekfun.club",
         LinkTarget::Subscription => "https://console.geekfun.club/subscribe",
         LinkTarget::Pricing => "https://www.geekfun.club/pricing",
+        LinkTarget::Website => "https://www.geekfun.club",
         LinkTarget::Repository => "https://github.com/geek-fun/sqlkit",
     };
     open_external_link(url.to_owned()).await

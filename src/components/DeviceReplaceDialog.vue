@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Spinner } from '@/components/ui/spinner'
+import { toast } from '@/composables/useNotifications'
 import { useDeviceStore } from '@/store/deviceStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 
@@ -79,7 +80,7 @@ async function handleReplace() {
   const completingLogin = Boolean(deviceStore.pendingLogin)
   const ok = await deviceStore.replaceDevice(selectedDeviceId.value)
   if (ok && completingLogin)
-    await useEntitlementStore().refreshEntitlement(true)
+    await useEntitlementStore().refreshEntitlement(true).catch(() => toast.error(t('mobileAccount.storage')))
   if (!ok && deviceStore.showReplaceDialog) {
     replaceError.value = t('device.replaceFailed')
     if (selectableDevices.value.length > 0) {

@@ -118,3 +118,15 @@ describe('analyzeCompletionContext', () => {
     expect(analyzeCompletionContext(text, text.indexOf('hidden')).inString).toBe(true)
   })
 })
+
+it.each([
+  ['SELECT \'it\'|\'s\'', true, false],
+  ['SELECT /* note *|/', false, true],
+  ['SELECT /|* note */', false, true],
+  ['SELECT -|- note', false, true],
+  ['SELECT /* note */|', false, false],
+  ['SELECT "a"|"b"', false, false],
+  ['SELECT `a`|`b`', false, false],
+] as const)('captures the cursor inside a paired token in %s', (sql, inString, inComment) => {
+  expect(analyzeCompletionContext(sql.replace('|', ''), sql.indexOf('|'))).toMatchObject({ inComment, inString })
+})

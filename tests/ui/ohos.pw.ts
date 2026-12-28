@@ -282,14 +282,80 @@ test('opens only named destinations through the PC browser bridge', async ({ pag
     await page.getByRole('menuitem', { name }).click()
   }
   await rail.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.locator('a[href="https://github.com/geek-fun/sqlkit"]').press('Enter')
+  await page.locator('a[href="https://www.geekfun.club"]').click()
   await page.locator('.plan-actions').getByRole('button', { name: 'Upgrade' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Upgrade', exact: true }).press('Enter')
   await expect.poll(() => links).toEqual([
     { target: 'repository' },
     { target: 'subscription' },
     { target: 'account' },
+    { target: 'repository' },
+    { target: 'website' },
     { target: 'pricing' },
   ])
+})
+
+test('retries a cold start on reconnect and prevents duplicate menu sign-outs', async ({ page, tauri }) => {
+  setupConnections(tauri)
+  const email = 'pc@example.com'
+  let release!: () => void
+  const locked = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let clears = 0
+  let rotations = 0
+  let hydrations = 0
+  tauri.handle('set_ohos_window_theme', () => null)
+  tauri.handle('ohos_session', async ({ request }) => {
+    const { action } = request as { action: string }
+    if (action === 'read') {
+      return {
+        userId: 'pc',
+        username: email,
+        email,
+        refreshToken: 'lease',
+      }
+    }
+    if (action === 'clear') {
+      clears++
+      await locked
+    }
+    return null
+  })
+  tauri.handle('rotate_session_now', () => {
+    if (++rotations === 1)
+      throw new Error('network')
+    return { access_token: 'access', refresh_token: 'next' }
+  })
+  tauri.handle('get_entitlement', () => {
+    hydrations++
+    return null
+  })
+  tauri.handle('refresh_entitlement', () => ({ localUltimate: false, ultimateActive: false }))
+  tauri.handle('revoke_session', () => null)
+  await page.goto('/connections')
+  await expect(page.getByText('Check your internet connection and try again.', { exact: true })).toBeVisible()
+  expect(rotations).toBe(1)
+  expect(hydrations).toBe(0)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  const menu = page.locator('.app-rail').getByTitle(email)
+  await menu.click()
+  expect(hydrations).toBe(1)
+  const logout = page.getByRole('menuitem', { name: 'Log out' })
+  await logout.click()
+  try {
+    await expect.poll(() => clears).toBe(1)
+    await menu.click()
+    await expect(logout).toHaveAttribute('aria-disabled', 'true')
+    await expect(logout).toHaveAttribute('aria-busy', 'true')
+  }
+  finally {
+    release()
+  }
+  await expect(menu).toHaveCount(0)
+  expect(clears).toBe(1)
+  expect(rotations).toBe(2)
 })
 
 test('signs in with a PC lease and defers a full ledger until replacement', async ({ page, tauri }) => {

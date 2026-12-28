@@ -88,6 +88,8 @@ export function createProvider(monacoLike: typeof monaco, deps: ProviderDeps) {
       const schemas = new Set(metadata.getSchemas(connId, db))
       if (schema)
         schemas.add(schema)
+      if (schemas.size)
+        schemasByDb[db] = [...schemas]
       schemas.forEach(s => addTables(`${db}.${s}`, metadata.getTables(connId, db, s)))
       const unqualified = metadata.getTables(connId, db)
       const fallback = input.dialectId === 'pgsql' && schemas.has('public')
@@ -99,6 +101,14 @@ export function createProvider(monacoLike: typeof monaco, deps: ProviderDeps) {
           ...fallback,
         ]),
       ])
+    }
+
+    // Other databases contribute only to qualified names, never to the active search path.
+    if (input.dialectId === 'mysql' || !input.dialectId || input.dialectId === 'sql') {
+      for (const { name } of databases) {
+        if (name !== db && !schemasByDb[name])
+          addTables(name, metadata.getTables(connId, name))
+      }
     }
 
     return {

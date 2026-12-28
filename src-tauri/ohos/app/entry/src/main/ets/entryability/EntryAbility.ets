@@ -60,6 +60,15 @@ export default class EntryAbility extends NativeAbility {
     }
     await super.onWindowStageCreate(stage)
     try {
+      const libraryName = `lib${this.moduleName}.so`
+      const library: ESObject = await import(libraryName)
+      this.bridge = (library.default ?? library) as WindowBridge
+      this.bridge.setSessionCallback(sessionAsset)
+      this.bridge.setExternalLinkCallback(this.openExternalLink)
+    } catch {
+      hilog.warn(0, 'SqlKit', 'Window bridge unavailable')
+    }
+    try {
       await stage.loadContent('pages/Index')
     } catch (error) {
       throw new Error(`Failed to load the SqlKit workspace: ${String(error)}`)
@@ -70,11 +79,7 @@ export default class EntryAbility extends NativeAbility {
   private async configureWindow(stage: window.WindowStage): Promise<void> {
     try {
       const win = stage.getMainWindowSync()
-      const libraryName = `lib${this.moduleName}.so`
-      const library: ESObject = await import(libraryName)
-      this.bridge = (library.default ?? library) as WindowBridge
-      this.bridge.setSessionCallback(sessionAsset)
-      this.bridge.setExternalLinkCallback(this.openExternalLink)
+      if (!this.bridge) return
       this.mainWindow = win
       win.on('windowTitleButtonRectChange', this.updateButtons)
       this.bridge.setTitleThemeCallback(this.updateTheme)

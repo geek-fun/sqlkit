@@ -343,7 +343,14 @@ pub fn compose_payload(
         fingerprint: hmac_hex(&primary),
         components,
         // Console-replaceable label; hostnames are already short but stay safe.
-        name: name.chars().take(100).collect(),
+        name: if platform == "ohos" && name == platform {
+            format!(
+                "HarmonyOS PC · {}",
+                &hmac_hex(&format!("label|{install_id}"))[..6]
+            )
+        } else {
+            name.chars().take(100).collect()
+        },
         platform: platform.to_string(),
         is_virtual: identity.is_virtual,
         ui_locale: None,
@@ -472,6 +479,19 @@ mod tests {
         assert_eq!(payload.fingerprint, hmac_hex("fallback|install-only"));
         assert_eq!(payload.components.len(), 1);
         assert_eq!(payload.name, "Linux box");
+    }
+
+    #[test]
+    fn harmony_pc_labels_distinguish_installations_without_exposing_ids() {
+        let bare = RawIdentity {
+            primary: None,
+            secondary: vec![],
+            is_virtual: false,
+        };
+        let label = |id| compose_payload(&bare, id, "ohos", "ohos").name;
+        assert_eq!(label("installation-a"), label("installation-a"));
+        assert_ne!(label("installation-a"), label("installation-b"));
+        assert!(!label("installation-a").contains("installation-a"));
     }
 
     #[test]

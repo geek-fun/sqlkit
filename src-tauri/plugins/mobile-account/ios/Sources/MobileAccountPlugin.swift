@@ -90,7 +90,9 @@ private struct LegalArgs: Decodable {
 extension MobileAccountPlugin: ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding, ASWebAuthenticationPresentationContextProviding {
   @objc func legal(_ invoke: Invoke) throws {
     let address = try invoke.parseArgs(LegalArgs.self).url
-    guard let url = URL(string: address), url.scheme == "https", url.host == "console.geekfun.club" else {
+    let documents = ["en/privacy", "en/terms", "zh/privacy", "zh/terms"]
+    guard documents.contains(where: { address == "https://console.geekfun.club/legal/sqlkit/" + $0 }),
+          let url = URL(string: address) else {
       invoke.reject("Invalid document"); return
     }
     DispatchQueue.main.async {

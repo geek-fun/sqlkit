@@ -105,6 +105,21 @@ const mountPanel = (results: QueryResult | null = scriptResult, connectionId = '
 })
 
 describe('script query results', () => {
+  it('restores the plan on remount and respects a tab that switched back to results', async () => {
+    const explainPlan = {} as never
+    const panel = shallowMount(QueryResultPanel, {
+      props: { explainPlan, panelHeight: 343 },
+    })
+    expect(panel.findComponent({ name: 'DataGrid' }).exists()).toBe(false)
+    expect(panel.find('.query-result-panel').attributes('style')).toContain('343px')
+    await panel.setProps({ results: last, outputView: 'results' })
+    expect(panel.findComponent({ name: 'DataGrid' }).exists()).toBe(true)
+    await panel.setProps({ outputView: 'explain' })
+    expect(panel.findComponent({ name: 'DataGrid' }).exists()).toBe(false)
+    await panel.setProps({ explainPlan: null })
+    expect(panel.findComponent({ name: 'DataGrid' }).exists()).toBe(true)
+  })
+
   it('switches between every result, including empty results with column metadata', async () => {
     const wrapper = mountPanel()
     await flushPromises()
@@ -197,6 +212,7 @@ describe('script query results', () => {
   it('discards a late filter response after another result arrives', async () => {
     const { invoke } = jest.requireMock('@tauri-apps/api/core')
     const wrapper = mountPanel(last)
+    await wrapper.setProps({ schema: 'reports' })
     await flushPromises()
     let resolveFilter!: (value: unknown) => void
     invoke.mockImplementationOnce(() => new Promise((resolve) => {
@@ -207,6 +223,7 @@ describe('script query results', () => {
     ])
     expect(invoke).toHaveBeenCalledWith('execute_sorted_query', expect.objectContaining({
       options: expect.objectContaining({
+        schemaContext: 'reports',
         filters: [
           {
             column: 'balance',
