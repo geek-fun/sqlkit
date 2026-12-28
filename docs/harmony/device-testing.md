@@ -116,6 +116,9 @@ SDK versions and the result of each check. Omit credentials and private logs.
   mobile slots. With three computers already active, cancel replacement,
   then repeat and confirm a specific computer. Only that computer should
   lose access. After sign-out, restart and confirm the session stays closed.
+- Restart offline with a saved PC session. Check that the cached plan alone
+  cannot enable SSH. Reconnect and confirm access returns without another
+  sign-in. Repeat with a revoked lease and confirm access stays closed.
 - Connect to a disposable PostgreSQL server through SSH. Compare the host
   key before accepting, then test reconnection and tunnel recovery. With
   SELECT-only access, open an ER diagram and check both primary keys and

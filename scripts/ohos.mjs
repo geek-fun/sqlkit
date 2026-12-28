@@ -143,14 +143,18 @@ else {
     throw new Error(`Missing ${clang}. Set OHOS_NDK_HOME to the OpenHarmony SDK directory.`)
   const build = mode === 'build' || mode === 'hap'
   if (build) {
-    run(process.execPath, [
-      process.env.npm_execpath,
+    const args = [
       'run',
       'build',
       '--',
       '--outDir',
       'src-tauri/ohos/dist',
-    ], root)
+    ]
+    const npm = process.env.npm_execpath
+    if (npm)
+      run(process.execPath, [npm, ...args], root)
+    else
+      run('npm', args, root)
   }
   const options = build
     ? ['--release', '--features', 'tauri/custom-protocol']

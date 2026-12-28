@@ -43,11 +43,13 @@ export const useEntitlementStore = defineStore('entitlement', {
     view: EntitlementView | null
     // Last definite session loss; App.vue toasts from it.
     sessionLostNotice: number
+    sessionRemovalFailed: boolean
     // Consecutive deliberate rejections before the session is torn down.
     sessionRejections: number
   } => ({
     view: null,
     sessionLostNotice: 0,
+    sessionRemovalFailed: false,
     sessionRejections: 0,
   }),
   getters: {
@@ -119,9 +121,24 @@ export const useEntitlementStore = defineStore('entitlement', {
     async handleSessionLoss(): Promise<void> {
       const accountStore = useAccountStore()
       const hadIdentity = accountStore.isLoggedIn
-      await this.clearSessionState('expired')
-      if (hadIdentity && !accountStore.isLoggedIn)
-        this.sessionLostNotice = Date.now()
+      let removalFailed = false
+      try {
+        await this.clearSessionState('expired')
+      }
+      catch (error) {
+        const reason = error instanceof Error
+          ? error.message
+          : error
+        if (!isOhos || reason !== 'account_storage')
+          throw error
+        removalFailed = true
+      }
+      finally {
+        if (hadIdentity && !accountStore.isLoggedIn) {
+          this.sessionRemovalFailed = removalFailed
+          this.sessionLostNotice = Date.now()
+        }
+      }
     },
     async resolveSessionRejection(): Promise<void> {
       this.sessionRejections += 1

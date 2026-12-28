@@ -11,7 +11,7 @@ export const showOhosLimitation = async (feature: 'filePicker') => {
   toast.info(lang.global.t(`ohos.${feature}`))
 }
 
-export const openOhosLink = async (target: 'account' | 'subscription' | 'pricing' | 'repository') => {
+export const openOhosLink = async (target: 'account' | 'subscription' | 'pricing' | 'repository' | 'website') => {
   try {
     await invoke('open_ohos_link', { target })
   }
@@ -24,6 +24,7 @@ export const openOhosLink = async (target: 'account' | 'subscription' | 'pricing
       subscription: t('plan.tab'),
       pricing: t('plan.upgrade.title'),
       repository: 'GitHub',
+      website: t('pages.settings.about.website'),
     }
     toast.error(t('legal.openFailed', { document: labels[target] }))
   }

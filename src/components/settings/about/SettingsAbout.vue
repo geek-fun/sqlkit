@@ -8,11 +8,19 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { InfoTip } from '@/components/ui/info-tip'
 import { useAppUpdater } from '@/composables/useAppUpdater'
-import { hasDesktopShell } from '@/mobile/platform'
+import { openOhosLink } from '@/mobile/ohos'
+import { hasDesktopShell, isOhos } from '@/mobile/platform'
 import { version as buildVersion } from '../../../../package.json'
 
 const { t } = useI18n()
 const version = ref(buildVersion)
+const openAboutLink = (event: MouseEvent, target: 'repository' | 'website') => {
+  if (!isOhos)
+    return
+  event.preventDefault()
+  void openOhosLink(target)
+}
+
 const {
   checkForUpdates,
   downloadAndInstall,
@@ -103,6 +111,7 @@ onMounted(() => {
       <a
         href="https://github.com/geek-fun/sqlkit" target="_blank" rel="noopener noreferrer"
         class="text-sm p-2 rounded-md flex flex-wrap gap-2 transition-colors items-center justify-between -mx-2 hover:bg-muted/50"
+        @click="openAboutLink($event, 'repository')"
       >
         <span class="font-medium">{{ t('pages.settings.about.repository') }}</span>
         <span class="text-muted-foreground flex gap-2 items-center">
@@ -112,6 +121,7 @@ onMounted(() => {
       <a
         href="https://www.geekfun.club" target="_blank" rel="noopener noreferrer"
         class="text-sm p-2 rounded-md flex flex-wrap gap-2 transition-colors items-center justify-between -mx-2 hover:bg-muted/50"
+        @click="openAboutLink($event, 'website')"
       >
         <span class="font-medium">{{ t('pages.settings.about.website') }}</span>
         <span class="text-muted-foreground flex gap-2 items-center">

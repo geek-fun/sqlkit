@@ -143,14 +143,16 @@ test('filters SSH profiles and saved connections independently', async ({ page, 
   const workspace = page.getByRole('main')
   const profileSearch = workspace.getByRole('searchbox', { name: 'Search SSH profiles...' })
   const connectionSearch = workspace.getByRole('searchbox', { name: 'Search connections...' })
-  const staging = workspace.getByRole('button', { name: /Staging Profile/ })
-  const production = workspace.getByRole('button', { name: /Production Profile/ })
+  const staging = workspace.getByRole('button', { name: /^Staging Profile/ })
+  const production = workspace.getByRole('button', { name: /^Production Profile/ })
   const warehouseCard = workspace.getByRole('heading', { name: warehouse.name })
   const ledgerCard = workspace.getByRole('heading', { name: ledger.name })
 
   const sections = workspace.getByRole('heading', { name: /^(SSH Profiles|Saved Connections)$/ })
   await expect(sections).toHaveText(['SSH Profiles', 'Saved Connections'])
   await expect(staging).toBeVisible()
+  await expect(staging.getByRole('button', { name: 'Edit Staging Profile', exact: true })).toBeVisible()
+  await expect(staging.getByRole('button', { name: 'Delete Staging Profile', exact: true })).toBeVisible()
   await expect(production).toBeVisible()
   await expect(warehouseCard).toBeVisible()
   await expect(ledgerCard).toBeVisible()
@@ -754,6 +756,36 @@ test('keeps a cancelled connection from taking over the next connection attempt'
   }
   await expect(page.getByRole('tab', { name: ledger.name })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tab', { name: warehouse.name })).toHaveCount(0)
+})
+
+test('restores an Explain-only tab and its height after switching queries', async ({ page, tauri }) => {
+  tauri.handle('analyze_sql_editability_command', () => ({ editable: false }))
+  tauri.handle('explain_query', () => ({
+    database_type: 'postgresql',
+    format: 'text',
+    raw: 'Result (cost=0.00..0.01 rows=1 width=4)',
+    analyze: true,
+  }))
+  await page.goto('/connections')
+  await page.getByRole('heading', { name: warehouse.name }).dblclick()
+  const tabs = page.locator('.query-tabs')
+  const add = tabs.getByRole('button', { name: 'New query', exact: true })
+  await add.click()
+  const editor = page.locator('.sql-editor-container')
+  await editor.click()
+  await page.keyboard.insertText('SELECT 1;')
+  await page.locator('.query-editor-toolbar').getByRole('button', { name: /Explain/ }).click()
+  const results = page.locator('.query-result-panel')
+  const explain = results.getByRole('button', { name: 'Explain', exact: true })
+  await expect(explain).toHaveAttribute('aria-pressed', 'true')
+  const resize = results.getByRole('separator', { name: 'Resize query results' })
+  await resize.press('ArrowUp')
+  await expect(resize).toHaveAttribute('aria-valuenow', '316')
+  await add.click()
+  await expect(results).toHaveCount(0)
+  await tabs.getByText('Query 1', { exact: true }).click()
+  await expect(explain).toHaveAttribute('aria-pressed', 'true')
+  await expect(resize).toHaveAttribute('aria-valuenow', '316')
 })
 
 test('prevents a second Execute while a query is pending and makes resizing accessible', async ({ page, tauri }) => {

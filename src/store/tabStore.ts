@@ -60,6 +60,8 @@ export type QueryTab = {
   listingTab?: ListingTabMeta
   /** If set, this tab is orphaned from the specified connection and cannot execute queries */
   orphanFromConnectionId?: string
+  outputView?: 'results' | 'explain'
+  panelHeight?: number
   /** Parsed explain plan result */
   explainPlan?: ExplainResult
   /** Explain plan error message */
@@ -365,6 +367,7 @@ export const useTabStore = defineStore('tabs', {
         return
       }
 
+      tab.outputView = 'results'
       tab.isExecuting = true
       tab.error = undefined
       tab.results = undefined
@@ -460,6 +463,7 @@ export const useTabStore = defineStore('tabs', {
       if (!connId)
         return
 
+      tab.outputView = 'explain'
       tab.isExplaining = true
       tab.explainError = undefined
       tab.explainPlan = undefined
@@ -570,6 +574,8 @@ export const useTabStore = defineStore('tabs', {
         tabs: data.tabs?.map(tab => ({
           ...tab,
           isExecuting: false,
+          outputView: undefined,
+          panelHeight: undefined,
           explainPlan: undefined,
           explainError: undefined,
           isExplaining: false,

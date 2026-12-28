@@ -483,6 +483,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
                         size="icon"
                         type="button"
                         class="h-7 w-7"
+                        :aria-label="`${t('components.serverCard.actions.edit')} ${profile.name}`"
                         @click.stop="openProfileEdit(profile)"
                       >
                         <Pencil class="h-3.5 w-3.5" />
@@ -501,6 +502,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
                         size="icon"
                         type="button"
                         class="text-destructive-text h-7 w-7 hover:text-destructive-text"
+                        :aria-label="`${t('components.serverCard.actions.delete')} ${profile.name}`"
                         @click.stop="openProfileDelete(profile)"
                       >
                         <Trash2 class="h-3.5 w-3.5" />

@@ -95,7 +95,10 @@ The verification frame accepts only the configured verification page. The
 app sends credentials through the native account command. No desktop
 browser callback or third-party identity provider is required. Asset Store
 holds the refresh token and account summary while the device is unlocked.
-Restarting rotates the lease and refreshes the subscription. Sign-out clears
+A cold start requires an online lease exchange before restoring paid access.
+The cached plan has no account binding and cannot confirm a session. If the
+exchange fails offline, the app keeps the lease and retries on reconnect or
+when the window regains focus. A rejected lease is removed. Sign-out clears
 the saved session. Test account access with an existing subscription before
 claiming paid features in a listing.
 

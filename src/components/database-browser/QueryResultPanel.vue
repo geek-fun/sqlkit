@@ -33,7 +33,6 @@ type Props = {
   error?: ApiError | string | null
   isExecuting?: boolean
   executionTime?: number
-  height?: string
   resizable?: boolean
   sql?: string
   connectionId?: string
@@ -49,7 +48,6 @@ const props = withDefaults(defineProps<Props>(), {
   error: null,
   isExecuting: false,
   executionTime: 0,
-  height: '300px',
   resizable: true,
   sql: undefined,
   connectionId: undefined,
@@ -66,7 +64,16 @@ const emit = defineEmits<{
   (e: 'refresh'): void
 }>()
 
-const activeOutputView = ref<'results' | 'explain'>('results')
+const outputView = defineModel<'results' | 'explain'>('outputView')
+const hasExplain = computed(() => Boolean(props.explainPlan || props.isExplaining || props.explainError))
+const activeOutputView = computed({
+  get: () => hasExplain.value && !props.isExecuting
+    ? outputView.value ?? 'explain'
+    : 'results',
+  set: (view: 'results' | 'explain') => {
+    outputView.value = view
+  },
+})
 const selectedResult = ref('0')
 const resultSets = computed(() => props.results?.resultSets ?? [])
 const isScriptResult = computed(() => resultSets.value.length > 0)
@@ -142,7 +149,7 @@ const exportActions = [
 ] as const
 
 const { height: windowHeight } = useWindowSize()
-const panelHeight = ref(300)
+const panelHeight = defineModel<number>('panelHeight', { default: 300 })
 const maxPanelHeight = computed(() => Math.max(100, Math.min(800, windowHeight.value - 200)))
 const visiblePanelHeight = computed(() => Math.min(panelHeight.value, maxPanelHeight.value))
 

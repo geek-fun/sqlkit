@@ -102,12 +102,17 @@ describe('sign-out on HarmonyOS PC', () => {
   })
 
   it('drops expired credentials even if the device is locked', async () => {
+    const plan = useEntitlementStore()
     call.mockImplementation(async (name) => {
+      if (name === 'refresh_entitlement')
+        return { sessionPhase: 'expired' }
       if (name === 'ohos_session')
         throw new Error('account_storage')
     })
-    const plan = useEntitlementStore()
-    await expect(plan.handleSessionLoss()).rejects.toThrow('account_storage')
+    await expect(plan.refreshEntitlement(true)).resolves.toBe('lost')
+    expect(plan.sessionLostNotice).toBeGreaterThan(0)
+    expect(plan.sessionRemovalFailed).toBe(true)
+    expect(plan.view).toBeNull()
     expect(useAccountStore().isLoggedIn).toBe(false)
     expect(call).toHaveBeenCalledWith('clear_entitlement')
   })

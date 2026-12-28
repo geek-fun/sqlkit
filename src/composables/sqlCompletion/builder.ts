@@ -68,6 +68,10 @@ function typeSuggestions(word: string, dialect: DialectProfile): Suggestion[] {
     .map(t => ({ label: t, kind: 'type' as const, insertText: t }))
 }
 
+const isDatabaseQualifier = (dialect: DialectProfile, snapshot: SchemaSnapshot, db: string, name?: string) =>
+  dialect.id === 'mysql' || (dialect.id === 'sql' && name !== undefined
+    && !snapshot.schemasByDb[db]?.length && snapshot.databases.some(database => database.name === name))
+
 export const columnTargets = (
   ctx: CompletionContext,
   snapshot: SchemaSnapshot,
@@ -82,15 +86,15 @@ export const columnTargets = (
         ? [ctx.activeTable]
         : [])
     : ctx.tableRefs
-  const mysql = dialect.id === 'mysql'
   const defaultSchema = dialect.id === 'pgsql' && snapshot.schemasByDb[db]?.includes('public')
     ? 'public'
     : undefined
   return refs.map((ref) => {
-    const database = mysql
+    const qualifiedDb = isDatabaseQualifier(dialect, snapshot, db, ref.schema)
+    const database = qualifiedDb
       ? ref.schema ?? db
       : db
-    const schema = mysql
+    const schema = qualifiedDb
       ? undefined
       : ref.schema ?? opts.currentSchema ?? defaultSchema
     const table = snapshot.derivedTables[ref.table] ?? ref.table
@@ -154,26 +158,25 @@ const buildObjectSuggestions = (
     return columnSuggestions(ctx, snapshot, dialect, opts).sort(compareSuggestions)
 
   const segments = ctx.qualifier.split('.').map(s => s.trim().replace(/^["`]|["`]$/g, '')).filter(Boolean)
-  const db = opts.currentDb ?? snapshot.databases[0]?.name
+  const db = opts.currentDb ?? snapshot.databases[0]?.name ?? ''
   const first = segments[0]
   if (!first || segments.length > 2)
     return []
-  const scope = segments.length === 2
-    ? segments.join('.')
-    : dialect.id === 'mysql' || first === db
-      ? first
-      : `${db}.${first}`
-  const tables = snapshot.tablesByKey[scope]
-  if (tables) {
-    return tables.filter(t => matchesPrefix(t, ctx.word))
-      .map(t => ({ label: t, kind: 'table' as const, insertText: t }))
+  const isDatabase = isDatabaseQualifier(dialect, snapshot, db, first)
+  const schemas = snapshot.schemasByDb[first]
+  if (segments.length === 1 && !isDatabase && schemas?.length) {
+    return schemas.filter(s => matchesPrefix(s, ctx.word))
+      .map(s => ({ label: s, kind: 'schema' as const, insertText: s }))
       .sort(compareSuggestions)
   }
-  const schemas = segments.length === 1
-    ? snapshot.schemasByDb[first] ?? []
-    : []
-  return schemas.filter(s => matchesPrefix(s, ctx.word))
-    .map(s => ({ label: s, kind: 'schema' as const, insertText: s }))
+  const scope = segments.length === 2
+    ? segments.join('.')
+    : isDatabase
+      ? first
+      : `${db}.${first}`
+  const tables = snapshot.tablesByKey[scope] ?? []
+  return tables.filter(t => matchesPrefix(t, ctx.word))
+    .map(t => ({ label: t, kind: 'table' as const, insertText: t }))
     .sort(compareSuggestions)
 }
 

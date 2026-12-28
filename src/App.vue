@@ -124,6 +124,11 @@ const sessionLifecycle = createSessionLifecycle({
   consumeAuth: () => invoke('consume_pending_auth'),
 })
 
+const retryPcSession = () => {
+  // Startup already reported the failure. Retry without repeating the toast on every focus.
+  void sessionLifecycle.retryRestore().catch(() => {})
+}
+
 let archivePurgeTimer: ReturnType<typeof setInterval> | undefined
 const purgeArchives = () => useDataStudioStore().purgeExpiredArchivedSessions().catch(() => {})
 
@@ -136,6 +141,10 @@ onMounted(async () => {
   // Tray → "Stopped (subscription required)" opens the upgrade dialog.
   listen('mcp-bridge://subscription', () => openUpgradeDialog('mcp_bridge')).catch(() => {})
 
+  if (isOhos) {
+    window.addEventListener('online', retryPcSession)
+    window.addEventListener('focus', retryPcSession)
+  }
   await pushUiLocale()
   try {
     await sessionLifecycle.start()
@@ -154,6 +163,8 @@ onMounted(async () => {
 onUnmounted(() => {
   clearInterval(archivePurgeTimer)
   disposeAgentRuntime()
+  window.removeEventListener('online', retryPcSession)
+  window.removeEventListener('focus', retryPcSession)
   sessionLifecycle.dispose()
   cancelAvatarRenewal()
 })
@@ -165,6 +176,8 @@ watch(
     if (!noticeAt)
       return
     toast.warning(lang.global.t('plan.section.sessionLostSignedOut'))
+    if (entitlementStore.sessionRemovalFailed)
+      toast.error(lang.global.t('mobileAccount.storage'))
   },
 )
 </script>
