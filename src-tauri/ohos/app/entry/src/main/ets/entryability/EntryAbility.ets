@@ -7,7 +7,7 @@ import { sessionAsset } from './SessionAsset'
 
 interface WindowBridge {
   setSessionCallback(callback: ((operation: string) => Promise<string>) | null): void
-  setLegalLinkCallback(callback: ((url: string) => Promise<boolean>) | null): void
+  setExternalLinkCallback(callback: ((url: string) => Promise<boolean>) | null): void
   setTitleButtonArea(width: number, height: number): void
   setTitleThemeCallback(callback: ((dark: boolean) => void) | null): void
 }
@@ -18,12 +18,12 @@ export default class EntryAbility extends NativeAbility {
   public mode: 'xcomponent' | 'webview' = 'webview'
   private mainWindow?: window.Window
   private bridge?: WindowBridge
-  private readonly openLegalLink = async (url: string): Promise<boolean> => {
+  private readonly openExternalLink = async (url: string): Promise<boolean> => {
     try {
       await this.context.openLink(url)
       return true
     } catch {
-      hilog.warn(0, 'SqlKit', 'Unable to open legal document')
+      hilog.warn(0, 'SqlKit', 'Unable to open browser')
       return false
     }
   }
@@ -74,7 +74,7 @@ export default class EntryAbility extends NativeAbility {
       const library: ESObject = await import(libraryName)
       this.bridge = (library.default ?? library) as WindowBridge
       this.bridge.setSessionCallback(sessionAsset)
-      this.bridge.setLegalLinkCallback(this.openLegalLink)
+      this.bridge.setExternalLinkCallback(this.openExternalLink)
       this.mainWindow = win
       win.on('windowTitleButtonRectChange', this.updateButtons)
       this.bridge.setTitleThemeCallback(this.updateTheme)
@@ -100,7 +100,7 @@ export default class EntryAbility extends NativeAbility {
 
   onWindowStageDestroy(): void {
     this.bridge?.setSessionCallback(null)
-    this.bridge?.setLegalLinkCallback(null)
+    this.bridge?.setExternalLinkCallback(null)
     this.stopTrackingButtons()
   }
 }

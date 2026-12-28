@@ -15,6 +15,8 @@ JOIN pg_catalog.pg_attribute local_col
 JOIN pg_catalog.pg_attribute dest_col
   ON dest_col.attrelid = dest.oid AND dest_col.attnum = fk.confkey[pos.n]
 WHERE fk.contype = 'f' AND src_ns.nspname = $1 AND ($2::text IS NULL OR src.relname = $2)
+  AND has_schema_privilege(src_ns.oid, 'USAGE')
+  AND has_schema_privilege(dest_ns.oid, 'USAGE')
   -- Hide the whole key if even one of its column pairs is inaccessible.
   AND NOT EXISTS (
     SELECT 1 FROM generate_subscripts(fk.conkey, 1) AS part(i)

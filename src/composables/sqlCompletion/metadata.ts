@@ -41,6 +41,8 @@ export type StoreMetadata = {
 
 export type MetadataGetter = (connectionId: string) => StoreMetadata | null
 
+type ColumnTarget = { database: string, schema?: string, table: string }
+
 const DEFAULT_MAX_TABLES = 100
 const DEFAULT_CONCURRENCY = 5
 
@@ -82,6 +84,7 @@ function toColumnSuggestion(col: ColumnInfo): ColumnSuggestion {
 }
 
 export class SchemaMetadataService {
+  private batches = new Set<Set<string>>()
   private pending = new Map<string, Promise<ColumnSuggestion[]>>()
   private columns = new Map<string, ColumnSuggestion[]>()
   private derivedTables = new Map<string, string>()
@@ -158,11 +161,24 @@ export class SchemaMetadataService {
     await this.loadColumns(connectionId, tableNames.map(table => ({ database, schema, table })))
   }
 
-  async loadColumns(connectionId: string, tables: { database: string, schema?: string, table: string }[]) {
-    const targets = tables.slice(0, this.maxTables)
-    for (let i = 0; i < targets.length; i += this.concurrency) {
-      const chunk = targets.slice(i, i + this.concurrency)
-      await Promise.all(chunk.map(({ database, schema, table }) => this.fetchAndCache(connectionId, database, schema, table)))
+  async loadColumns(connectionId: string, tables: ColumnTarget[]) {
+    // Invalidation removes queued targets as well as in-flight requests.
+    const targets = tables.slice(0, this.maxTables).map(({ database, schema, table }) => ({
+      key: columnKey(connectionId, database, schema, table),
+      database,
+      schema,
+      table,
+    }))
+    const batch = new Set(targets.map(({ key }) => key))
+    this.batches.add(batch)
+    try {
+      for (let i = 0; i < targets.length && batch.size; i += this.concurrency) {
+        const chunk = targets.slice(i, i + this.concurrency).filter(({ key }) => batch.has(key))
+        await Promise.all(chunk.map(({ database, schema, table }) => this.fetchAndCache(connectionId, database, schema, table)))
+      }
+    }
+    finally {
+      this.batches.delete(batch)
     }
   }
 
@@ -212,7 +228,7 @@ export class SchemaMetadataService {
     const prefix = database === undefined
       ? `${connectionId}|`
       : columnKey(connectionId ?? '', database, schema, '')
-    for (const cache of [this.columns, this.pending]) {
+    for (const cache of [this.columns, this.pending, ...this.batches]) {
       for (const key of cache.keys()) {
         if (connectionId === undefined || key.startsWith(prefix))
           cache.delete(key)

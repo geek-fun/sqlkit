@@ -4,8 +4,16 @@ import { util } from '@kit.ArkTS'
 
 const alias = new util.TextEncoder().encodeInto('sqlkit.pc.session.v1')
 
+// A bridge timeout does not cancel an Asset Store write. Keep later clears behind it.
+let pending: Promise<void> = Promise.resolve()
+export function sessionAsset(operation: string): Promise<string> {
+  const task = pending.then(() => accessAsset(operation))
+  pending = task.then(() => {}, () => {})
+  return task
+}
+
 // Only the device lease and account summary survive a restart.
-export async function sessionAsset(operation: string): Promise<string> {
+async function accessAsset(operation: string): Promise<string> {
   const attributes: asset.AssetMap = new Map()
   attributes.set(asset.Tag.ALIAS, alias)
   try {

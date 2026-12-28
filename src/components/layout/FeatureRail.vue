@@ -6,7 +6,8 @@ import { RouterLink, useRoute } from 'vue-router'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import ProBadge from '@/components/upgrade/ProBadge.vue'
 import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
-import { dragRegion } from '@/mobile/platform'
+import { openOhosLink } from '@/mobile/ohos'
+import { dragRegion, isOhos } from '@/mobile/platform'
 
 const props = defineProps<{
   hideDivider?: boolean
@@ -17,7 +18,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{ externalError: [] }>()
 const route = useRoute()
-const openRepository = () => openUrl('https://github.com/geek-fun/sqlkit').catch(() => emit('externalError'))
+const openRepository = () => isOhos
+  ? openOhosLink('repository')
+  : openUrl('https://github.com/geek-fun/sqlkit').catch(() => emit('externalError'))
 
 const menuItems = [
   {

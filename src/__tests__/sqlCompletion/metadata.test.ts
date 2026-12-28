@@ -176,6 +176,31 @@ describe('schemaMetadataService — level B (column cache)', () => {
     expect(svc.getColumns('c1', 'app', 'public', 'users')).toEqual([])
   })
 
+  it('discards queued columns for a refreshed schema while loading other schemas', async () => {
+    const service = makeService({ concurrency: 1 })
+    mockInvoke.mockResolvedValue([])
+    const loading = service.loadColumns('c1', [
+      { database: 'app', schema: 'public', table: 'first' },
+      { database: 'app', schema: 'public', table: 'removed' },
+      { database: 'app', schema: 'other', table: 'kept' },
+    ])
+    service.clearColumnCache('c1', 'app', 'public')
+    await loading
+    expect(mockInvoke.mock.calls.map(([, args]) => (args as { tableName: string }).tableName))
+      .toEqual(['first', 'kept'])
+    expect(service.getCachedColumns('c1')).toEqual({ 'c1|app|other|kept': [] })
+  })
+
+  it('stops a queued column batch when a connection closes', async () => {
+    const service = makeService({ concurrency: 1 })
+    mockInvoke.mockResolvedValue([])
+    const loading = service.prefetchColumns('c1', 'app', undefined, ['first', 'second'])
+    service.clearColumnCache('c1')
+    await loading
+    expect(mockInvoke).toHaveBeenCalledTimes(1)
+    expect(service.getCachedColumns('c1')).toEqual({})
+  })
+
   it('deduplicates cold requests and ignores stale responses after schema refresh', async () => {
     const service = new SchemaMetadataService()
     const fetch = () => service.fetchTableColumns('c1', 'app', 'public', 'users')

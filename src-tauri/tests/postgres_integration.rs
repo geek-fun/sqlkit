@@ -553,6 +553,10 @@ async fn test_read_only_er_keys_preserve_column_order_and_visibility() {
             CONSTRAINT parent_ref FOREIGN KEY(x,y) REFERENCES {schema}."Parent"(a,b));
         CREATE TABLE {schema}.restricted (x int, y int,
             FOREIGN KEY(x,y) REFERENCES {schema}."Parent"(a,b));
+        CREATE SCHEMA {schema}_hidden;
+        CREATE TABLE {schema}_hidden.parent (id int PRIMARY KEY);
+        CREATE TABLE {schema}.cross_schema (id int REFERENCES {schema}_hidden.parent);
+        GRANT SELECT ON {schema}_hidden.parent, {schema}.cross_schema TO {schema};
         GRANT USAGE ON SCHEMA {schema} TO {schema};
         GRANT SELECT ON {schema}."Parent", {schema}.first_child, {schema}.second_child TO {schema};
         GRANT SELECT (x) ON {schema}.restricted TO {schema};
@@ -577,6 +581,26 @@ async fn test_read_only_er_keys_preserve_column_order_and_visibility() {
         .unwrap();
     assert_eq!(single.len(), 1);
     assert_eq!(single[0].source_table, "second_child");
+    let cross_schema = || adapter.list_foreign_keys(None, Some(&schema), "cross_schema");
+    assert!(cross_schema().await.unwrap().is_empty());
+    adapter
+        .execute_query(&format!(
+            "RESET ROLE; GRANT USAGE ON SCHEMA {schema}_hidden TO {schema}; SET LOCAL ROLE {schema};"
+        ))
+        .await
+        .unwrap();
+    assert_eq!(cross_schema().await.unwrap().len(), 1);
+    adapter
+        .execute_query(&format!(
+            "RESET ROLE; REVOKE USAGE ON SCHEMA {schema} FROM {schema}; SET LOCAL ROLE {schema};"
+        ))
+        .await
+        .unwrap();
+    assert!(adapter
+        .get_foreign_keys(None, Some(&schema))
+        .await
+        .unwrap()
+        .is_empty());
     adapter.execute_query("ROLLBACK").await.unwrap();
     adapter.disconnect().await.unwrap();
 }

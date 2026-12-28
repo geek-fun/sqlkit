@@ -45,9 +45,10 @@ watch(themeType, (newTheme) => {
 }, { immediate: true })
 
 if (isOhos) {
-  watch(() => accountStore.refreshToken, () => {
-    void persistPcSession(accountStore).catch(() => toast.error(lang.global.t('mobileAccount.storage')))
-  })
+  watch(() => accountStore.refreshToken, (lease) => {
+    if (lease)
+      void persistPcSession(accountStore).catch(() => toast.error(lang.global.t('mobileAccount.storage')))
+  }, { flush: 'sync' })
   watch(() => appStore.uiThemeType, (theme) => {
     void invoke('set_ohos_window_theme', { dark: theme === ThemeType.DARK })
       .catch(error => console.warn('Could not update window button appearance', error))

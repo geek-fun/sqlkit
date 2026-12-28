@@ -1,7 +1,8 @@
 import type { EntitlementView, SessionPhase } from '../common'
 import { invoke } from '@tauri-apps/api/core'
 import { defineStore } from 'pinia'
-import { isMobile } from '@/mobile/platform'
+import { clearPcSession } from '@/mobile/ohosSession'
+import { isMobile, isOhos } from '@/mobile/platform'
 import {
   isEntitlementError,
   isSessionRejected,
@@ -82,25 +83,43 @@ export const useEntitlementStore = defineStore('entitlement', {
     },
   },
   actions: {
-    async clearSessionState(): Promise<void> {
+    async clearSessionState(reason: 'logout' | 'expired' = 'logout'): Promise<void> {
       const accountStore = useAccountStore()
+      if (isOhos && reason === 'logout') {
+        const revision = accountStore.sessionRevision
+        // A rotation can enqueue another save during removal. Never erase a newer login.
+        let clearing: string
+        do {
+          clearing = accountStore.refreshToken
+          await clearPcSession()
+          if (accountStore.sessionRevision !== revision)
+            return
+        } while (clearing !== accountStore.refreshToken)
+      }
       const lease = accountStore.refreshToken || null
       if (isMobile && lease) {
         await invoke('revoke_session', { refreshToken: lease })
         if (accountStore.refreshToken !== lease)
           return
       }
+      // Rejected credentials must lose access even if the device is locked.
+      const removal = isOhos && reason === 'expired'
+        ? clearPcSession()
+        : undefined
       accountStore.clearAuth()
       this.sessionRejections = 0
       useDeviceStore().$reset()
       if (!isMobile)
         void invoke('revoke_session', { refreshToken: lease }).catch(() => {})
-      await this.clearCachedEntitlement()
+      await Promise.all([
+        this.clearCachedEntitlement(),
+        removal,
+      ])
     },
     async handleSessionLoss(): Promise<void> {
       const accountStore = useAccountStore()
       const hadIdentity = accountStore.isLoggedIn
-      await this.clearSessionState()
+      await this.clearSessionState('expired')
       if (hadIdentity && !accountStore.isLoggedIn)
         this.sessionLostNotice = Date.now()
     },

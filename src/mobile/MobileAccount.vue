@@ -12,6 +12,7 @@ import { useDeviceStore } from '@/store/deviceStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { accountRequest, accountBusy as busy, accountPage as page } from './account'
 import AccountSecurity from './AccountSecurity.vue'
+import { clearPcSession } from './ohosSession'
 import { isOhos } from './platform'
 import VerifyAccount from './VerifyAccount.vue'
 
@@ -178,11 +179,13 @@ const accept = async (result: AuthResult) => {
     throw new Error()
   password.value = ''
   code.value = ''
+  if (isOhos && !('refreshToken' in result && result.refreshToken) && !('limitInfo' in result))
+    throw new Error()
+  if (isOhos && 'limitInfo' in result)
+    await clearPcSession()
   plan.view = null
   plan.sessionRejections = 0
   device.$reset()
-  if (isOhos && !('refreshToken' in result && result.refreshToken) && !('limitInfo' in result))
-    throw new Error()
   await plan.clearCachedEntitlement()
   page.value = null
   if ('limitInfo' in result) {
