@@ -555,5 +555,26 @@ describe('appStore', () => {
         ],
       }))
     })
+
+    it('asks TrustedRouter for its text models only', async () => {
+      const store = useAppStore()
+      await store.addProvider({ ...sampleProvider, kind: 'trustedrouter', baseUrl: 'https://api.trustedrouter.com/v1' })
+      const { id } = store.llmSettings.providers[0]
+      jest.mocked(invoke).mockResolvedValueOnce(['trustedrouter/auto', 'deepseek/deepseek-v4-flash'])
+      await store.syncProviderModels(id)
+      expect(invoke).toHaveBeenCalledWith('list_llm_models', expect.objectContaining({
+        modelsUrl: 'https://api.trustedrouter.com/v1/models?output_modalities=text&view=compact',
+      }))
+      expect(store.llmSettings.providers[0].models).toEqual(['trustedrouter/auto', 'deepseek/deepseek-v4-flash'])
+    })
+
+    it('keeps the default model list address for other providers', async () => {
+      const store = useAppStore()
+      await store.addProvider({ ...sampleProvider, kind: 'openrouter' })
+      const { id } = store.llmSettings.providers[0]
+      jest.mocked(invoke).mockResolvedValueOnce(['model'])
+      await store.syncProviderModels(id)
+      expect(invoke).toHaveBeenCalledWith('list_llm_models', expect.objectContaining({ modelsUrl: null }))
+    })
   })
 })

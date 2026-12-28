@@ -6,6 +6,7 @@ import type { ChatContextConfig, ChatMessage, ChatMessageStatus, ChatPermissions
 import { ulid } from 'ulidx'
 import { computed, ref } from 'vue'
 import { assembleSystemPrompt, buildAgentModeInstructions, buildAgentPermissionInstructions, deriveSessionTitle, shouldAutoDeriveTitle } from '@/common'
+import { providerCustomHeaders } from '@/common/llmProviders'
 import { agentApi } from '@/datasources/agentApi'
 import { useConnectionStore } from '@/store/connectionStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -55,6 +56,7 @@ function providerSettings(provider: LlmProvider, model: ModelRef, chat: ChatRunt
     model: model.label,
     apiKey: provider.apiKey ?? '',
     baseUrl: provider.baseUrl,
+    customHeaders: providerCustomHeaders(provider),
     httpProxy: provider.proxy || undefined,
     proxyMode: provider.proxyMode ?? 'none',
     contextWindowOverride: provider.contextWindowOverride,
