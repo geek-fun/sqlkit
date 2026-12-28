@@ -1,5 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
-import { persistPcSession, restorePcSession } from '@/mobile/ohosSession'
+import { createPinia, setActivePinia } from 'pinia'
+import { clearPcSession, persistPcSession, restorePcSession } from '@/mobile/ohosSession'
+import { useAccountStore } from '@/store/accountStore'
+import { useEntitlementStore } from '@/store/entitlementStore'
+
+jest.mock('@/mobile/platform', () => ({ isOhos: true, isMobile: false }))
 
 jest.mock('@tauri-apps/api/core', () => ({
   invoke: jest.fn(),
@@ -47,7 +52,7 @@ it('does not restore partial credentials or race a delayed write against sign-ou
     reject = fail
   }))
   const saving = persistPcSession(session)
-  const clearing = persistPcSession({ ...session, refreshToken: '' })
+  const clearing = clearPcSession()
   await Promise.resolve()
   await Promise.resolve()
   expect(call).toHaveBeenCalledTimes(2)
@@ -75,5 +80,60 @@ it('keeps a newer sign-in when a previous lease is rejected late', async () => {
       action: 'save',
       record: { ...session, refreshToken: 'new-lease' },
     },
+  })
+})
+
+describe('sign-out on HarmonyOS PC', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    useAccountStore().setAuth('access', session.username, session.email, session.userId)
+    useAccountStore().setRefreshToken(session.refreshToken)
+    call.mockResolvedValue(undefined)
+  })
+
+  it('keeps the session available for retry when removal fails', async () => {
+    call.mockImplementation(async (name) => {
+      if (name === 'ohos_session')
+        throw new Error('account_storage')
+    })
+    await expect(useEntitlementStore().clearSessionState()).rejects.toThrow('account_storage')
+    expect(useAccountStore().refreshToken).toBe(session.refreshToken)
+    expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops expired credentials even if the device is locked', async () => {
+    call.mockImplementation(async (name) => {
+      if (name === 'ohos_session')
+        throw new Error('account_storage')
+    })
+    const plan = useEntitlementStore()
+    await expect(plan.handleSessionLoss()).rejects.toThrow('account_storage')
+    expect(useAccountStore().isLoggedIn).toBe(false)
+    expect(call).toHaveBeenCalledWith('clear_entitlement')
+  })
+
+  it('does not clear a newer login after a delayed sign-out', async () => {
+    const account = useAccountStore()
+    const clearing = useEntitlementStore().clearSessionState()
+    account.setAuth('new', 'New', 'new@example.com', 'new')
+    account.setRefreshToken('new-lease')
+    await clearing
+    expect(account.refreshToken).toBe('new-lease')
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(call).toHaveBeenCalledWith('ohos_session', {
+      request: { action: 'clear' },
+    })
+  })
+
+  it('clears a concurrent rotation before revoking the latest lease', async () => {
+    const account = useAccountStore()
+    const clearing = useEntitlementStore().clearSessionState()
+    account.applySessionRefresh(session.refreshToken, 'rotated', 'next')
+    await persistPcSession(account)
+    await clearing
+    expect(call.mock.calls.slice(0, 3).map(([, args]) => (args as { request: { action: string } }).request.action))
+      .toEqual(['clear', 'save', 'clear'])
+    expect(call).toHaveBeenCalledWith('revoke_session', { refreshToken: 'next' })
+    expect(account.isLoggedIn).toBe(false)
   })
 })

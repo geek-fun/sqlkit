@@ -8,7 +8,8 @@ import DefaultAvatar from '@/components/DefaultAvatar.vue'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { toast } from '@/composables/useNotifications'
 import { openAccount } from '@/mobile/account'
-import { isMobile } from '@/mobile/platform'
+import { openOhosLink } from '@/mobile/ohos'
+import { isMobile, isOhos } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { GEEKFUN_BASE_URL as CONSOLE_BASE_URL, isSafeAvatarUrl, openLoginUrl, openRegisterUrl } from '@/utils/authService'
@@ -107,6 +108,16 @@ watch(open, (isOpen) => {
     void runRecovery()
   }
 })
+
+function openAccountPage(target: 'subscription' | 'account') {
+  if (isMobile)
+    return openAccount('manage')
+  if (isOhos)
+    return openOhosLink(target)
+  return openUrl(target === 'subscription'
+    ? `${CONSOLE_BASE_URL}/subscribe`
+    : CONSOLE_BASE_URL)
+}
 
 async function handleLogout() {
   open.value = false
@@ -208,7 +219,7 @@ watch(() => accountStore.avatar, (url) => {
         >
           {{ t('plan.section.loginLink') }}
         </DropdownMenuItem>
-        <DropdownMenuItem v-else-if="!isMobile" :disabled="recovering" @click="openUrl(`${CONSOLE_BASE_URL}/subscribe`)">
+        <DropdownMenuItem v-else-if="!isMobile" :disabled="recovering" @click="openAccountPage('subscription')">
           {{ t('plan.tab') }}
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -226,7 +237,7 @@ watch(() => accountStore.avatar, (url) => {
           <RefreshCw class="mr-2" :class="{ 'motion-safe:animate-spin': refreshing }" />
           {{ t('plan.section.refresh') }}
         </DropdownMenuItem>
-        <DropdownMenuItem :disabled="recovering" @click="isMobile ? openAccount('manage') : openUrl(CONSOLE_BASE_URL)">
+        <DropdownMenuItem :disabled="recovering" @click="openAccountPage('account')">
           <Settings class="mr-2" />
           {{ t(isMobile ? 'mobileAccount.manage' : 'plan.section.manage') }}
         </DropdownMenuItem>

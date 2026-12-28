@@ -66,24 +66,45 @@ pub fn set_title_button_area(width: u32, height: u32) {
     }
 }
 
-type LegalCallback = ThreadsafeFunction<
+type LinkCallback = ThreadsafeFunction<
     String,
     napi_ohos::bindgen_prelude::Promise<bool>,
     String,
     napi_ohos::Status,
     false,
 >;
-static LEGAL_LINK: Mutex<Option<std::sync::Arc<LegalCallback>>> = Mutex::new(None);
+static EXTERNAL_LINK: Mutex<Option<std::sync::Arc<LinkCallback>>> = Mutex::new(None);
 
 #[napi_derive_ohos::napi]
-pub fn set_legal_link_callback(callback: Option<LegalCallback>) {
-    if let Ok(mut link) = LEGAL_LINK.lock() {
+pub fn set_external_link_callback(callback: Option<LinkCallback>) {
+    if let Ok(mut link) = EXTERNAL_LINK.lock() {
         *link = callback.map(std::sync::Arc::new);
     }
 }
 
-pub async fn open_legal_link(url: String) -> Result<(), String> {
-    let callback = LEGAL_LINK
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkTarget {
+    Account,
+    Subscription,
+    Pricing,
+    Repository,
+}
+
+// Keep the IPC surface limited to the same four destinations as the desktop UI.
+#[tauri::command]
+pub async fn open_ohos_link(target: LinkTarget) -> Result<(), String> {
+    let url = match target {
+        LinkTarget::Account => "https://console.geekfun.club",
+        LinkTarget::Subscription => "https://console.geekfun.club/subscribe",
+        LinkTarget::Pricing => "https://www.geekfun.club/pricing",
+        LinkTarget::Repository => "https://github.com/geek-fun/sqlkit",
+    };
+    open_external_link(url.to_owned()).await
+}
+
+pub async fn open_external_link(url: String) -> Result<(), String> {
+    let callback = EXTERNAL_LINK
         .lock()
         .ok()
         .and_then(|link| link.clone())
@@ -94,7 +115,7 @@ pub async fn open_legal_link(url: String) -> Result<(), String> {
     };
     match tokio::time::timeout(std::time::Duration::from_secs(10), open).await {
         Ok(Ok(true)) => Ok(()),
-        _ => Err("Unable to open legal document".into()),
+        _ => Err("Unable to open browser".into()),
     }
 }
 

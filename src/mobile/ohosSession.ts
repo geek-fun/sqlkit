@@ -6,21 +6,23 @@ type PcSession = { userId: string, email: string, username: string, refreshToken
 let writes = Promise.resolve()
 
 // Keep rotations and sign-out in order, even if an earlier write failed.
-export const persistPcSession = ({ userId, email, username, refreshToken }: PcSession) => {
-  const request = refreshToken
-    ? {
-        action: 'save',
-        record: {
-          userId,
-          email,
-          username,
-          refreshToken,
-        },
-      }
-    : { action: 'clear' }
+const enqueue = (request: { action: 'save', record: PcSession } | { action: 'clear' }) => {
   writes = writes.catch(() => {}).then(() => invoke<void>('ohos_session', { request }))
   return writes
 }
+
+export const persistPcSession = ({ userId, email, username, refreshToken }: PcSession) =>
+  enqueue({
+    action: 'save',
+    record: {
+      userId,
+      email,
+      username,
+      refreshToken,
+    },
+  })
+
+export const clearPcSession = () => enqueue({ action: 'clear' })
 
 export const restorePcSession = async () => {
   const pendingWrites = writes
@@ -42,7 +44,7 @@ export const restorePcSession = async () => {
       throw error
     // A new sign-in may have replaced the rejected lease during rotation.
     if (pendingWrites === writes)
-      await persistPcSession({ ...record, refreshToken: '' })
+      await clearPcSession()
     return null
   }
 }

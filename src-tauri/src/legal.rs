@@ -31,7 +31,7 @@ pub async fn open_legal_document(
     #[cfg(target_env = "ohos")]
     {
         let _ = app;
-        crate::ohos_window::open_legal_link(url).await
+        crate::ohos_window::open_external_link(url).await
     }
     #[cfg(mobile_account)]
     {

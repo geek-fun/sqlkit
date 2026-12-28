@@ -94,12 +94,15 @@ const runAccountAction = async (operation: () => Promise<void>, label: string, s
     accountFeedback.value = { state: 'success', label: success }
   }
   catch (error) {
+    const detail = error instanceof Error
+      ? error.message
+      : String(error)
     accountFeedback.value = {
       state: 'error',
       label: t('pages.settings.feedback.failed'),
-      detail: error instanceof Error
-        ? error.message
-        : String(error),
+      detail: isOhos && detail === 'account_storage'
+        ? t('mobileAccount.storage')
+        : detail,
     }
   }
   finally {

@@ -497,6 +497,8 @@ pub fn run() {
             ohos_account::ohos_account,
             #[cfg(target_env = "ohos")]
             ohos_window::ohos_session,
+            #[cfg(target_env = "ohos")]
+            ohos_window::open_ohos_link,
             #[cfg(desktop)]
             crate::mcp_bridge::get_mcp_status,
             #[cfg(desktop)]

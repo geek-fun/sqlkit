@@ -249,11 +249,64 @@ for (const compact of [false, true]) {
   })
 }
 
+test('opens only named destinations through the PC browser bridge', async ({ page, tauri }) => {
+  setupConnections(tauri)
+  const links: unknown[] = []
+  const email = 'pc@example.com'
+  tauri.handle('ohos_session', ({ request }) => (request as { action: string }).action === 'read'
+    ? {
+        userId: 'pc',
+        username: email,
+        email,
+        refreshToken: 'lease',
+      }
+    : null)
+  tauri.handle('rotate_session_now', () => ({ access_token: 'access', refresh_token: 'next' }))
+  tauri.handle('get_entitlement', () => null)
+  tauri.handle('refresh_entitlement', () => ({ localUltimate: false, ultimateActive: false }))
+  tauri.handle('set_ohos_window_theme', () => null)
+  tauri.handle('plugin:app|version', () => '1.0.0')
+  tauri.handle('detect_system_proxy', () => null)
+  tauri.handle('get_ai_permissions', () => ({ connection_permissions: {}, permission_defaults: {} }))
+  tauri.handle('open_ohos_link', (args) => {
+    links.push(args)
+    if (args.target === 'repository')
+      throw new Error('Browser unavailable')
+  })
+  await page.goto('/connections')
+  const rail = page.locator('.app-rail')
+  await rail.getByRole('button', { name: 'GitHub' }).click()
+  await expect(page.getByText(/Couldn.t open GitHub/)).toBeVisible()
+  for (const name of ['Account & Plan', 'Manage subscription']) {
+    await rail.getByTitle(email).click()
+    await page.getByRole('menuitem', { name }).click()
+  }
+  await rail.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.locator('.plan-actions').getByRole('button', { name: 'Upgrade' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Upgrade', exact: true }).press('Enter')
+  await expect.poll(() => links).toEqual([
+    { target: 'repository' },
+    { target: 'subscription' },
+    { target: 'account' },
+    { target: 'pricing' },
+  ])
+})
+
 test('signs in with a PC lease and defers a full ledger until replacement', async ({ page, tauri }) => {
   setupConnections(tauri)
   const writes: unknown[] = []
-  tauri.handle('ohos_session', ({ request }) => {
+  let failClear!: () => void
+  const locked = new Promise<void>((resolve) => {
+    failClear = resolve
+  })
+  let firstClear = true
+  tauri.handle('ohos_session', async ({ request }) => {
     writes.push(request)
+    if ((request as { action: string }).action === 'clear' && firstClear) {
+      firstClear = false
+      await locked
+      throw new Error('account_storage')
+    }
     return null
   })
   tauri.handle('set_ohos_window_theme', () => null)
@@ -359,7 +412,16 @@ test('signs in with a PC lease and defers a full ledger until replacement', asyn
   ])
   expect(refreshes[0]).toMatchObject({ token: 'access', refreshToken: 'pc-lease' })
   expect(await page.evaluate(() => localStorage.getItem('account'))).toBeNull()
-  await plan.getByRole('button', { name: 'Log out' }).click()
+  const logout = plan.getByRole('button', { name: 'Log out' })
+  await logout.click()
+  await expect.poll(() => writes.at(-1)).toEqual({ action: 'clear' })
+  await expect(logout).toBeDisabled()
+  await expect(page.getByText('Signed out', { exact: true })).toBeHidden()
+  failClear()
+  await expect(page.getByTestId('settings-feedback').getByRole('alert')).toContainText('Unlock your device and try again.')
+  await expect(logout).toBeEnabled()
+  expect(revocations).toEqual([])
+  await logout.press('Enter')
   await expect.poll(() => revocations).toEqual([
     { refreshToken: 'pc-lease' },
   ])
@@ -374,6 +436,7 @@ test('signs in with a PC lease and defers a full ledger until replacement', asyn
         refreshToken: 'pc-lease',
       },
     },
+    { action: 'clear' },
     { action: 'clear' },
   ])
   await login()
