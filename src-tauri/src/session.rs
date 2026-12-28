@@ -13,11 +13,11 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-#[cfg(desktop)]
+#[cfg(not(mobile_account))]
 use std::collections::VecDeque;
 use tauri::{AppHandle, Emitter, State};
 
-#[cfg(desktop)]
+#[cfg(not(mobile_account))]
 use crate::common::console;
 use crate::device_identity;
 
@@ -25,17 +25,17 @@ pub const SESSION_REJECTED_ERROR_TYPE: &str = "SESSION_REJECTED";
 
 #[derive(Default)]
 pub struct SessionState {
-    #[cfg(desktop)]
+    #[cfg(not(mobile_account))]
     rotations: tokio::sync::Mutex<VecDeque<CachedRotation>>,
 }
 
-#[cfg(desktop)]
+#[cfg(not(mobile_account))]
 struct CachedRotation {
     previous: String,
     session: RefreshedSession,
 }
 
-#[cfg(desktop)]
+#[cfg(not(mobile_account))]
 const ROTATION_CACHE_LIMIT: usize = 64;
 
 pub fn session_rejected_error(message: &str) -> String {
@@ -74,12 +74,12 @@ pub async fn rotate_session(
         return Err("no stored refresh token".to_string());
     }
 
-    #[cfg(mobile)]
+    #[cfg(mobile_account)]
     {
         let _ = (state, device_payload);
         crate::mobile_account::rotate(refresh_token).await
     }
-    #[cfg(desktop)]
+    #[cfg(not(mobile_account))]
     {
         let mut rotations = state.rotations.lock().await;
         if let Some(cached) = rotations
@@ -159,7 +159,7 @@ pub async fn rotate_session_now(
     Ok(refreshed)
 }
 
-#[cfg(any(desktop, test))]
+#[cfg(any(not(mobile_account), test))]
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AvatarRefresh {
@@ -169,7 +169,7 @@ pub struct AvatarRefresh {
 }
 
 /// The console wraps payloads as `{code, data}` with 2000 meaning success.
-#[cfg(any(desktop, test))]
+#[cfg(any(not(mobile_account), test))]
 fn parse_avatar_envelope(raw: serde_json::Value) -> Result<AvatarRefresh, String> {
     let code = raw.get("code").and_then(|v| v.as_u64()).unwrap_or(0);
     if code != 2000 {
@@ -192,7 +192,7 @@ fn parse_avatar_envelope(raw: serde_json::Value) -> Result<AvatarRefresh, String
 
 /// Fresh signed URL for the account avatar — the frontend renews it on the
 /// session schedule, so this stays cheap and stateless (no caching here).
-#[cfg(desktop)]
+#[cfg(not(mobile_account))]
 #[tauri::command]
 pub async fn refresh_avatar(token: String, user_id: String) -> Result<AvatarRefresh, String> {
     let token = token.trim();
@@ -229,11 +229,11 @@ pub async fn revoke_session(refresh_token: Option<String>) -> Result<(), String>
     if lease.is_empty() {
         return Ok(());
     }
-    #[cfg(mobile)]
+    #[cfg(mobile_account)]
     {
         crate::mobile_account::revoke(lease).await
     }
-    #[cfg(desktop)]
+    #[cfg(not(mobile_account))]
     {
         let response = console::client()
             .post(format!("{}/api/v1/auth/logout", console::api_base_url()))

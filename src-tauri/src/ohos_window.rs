@@ -1,0 +1,166 @@
+use napi_ohos::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
+use std::sync::Mutex;
+use tauri::Manager;
+
+static TITLE_BUTTONS: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+
+type ThemeCallback = ThreadsafeFunction<bool, (), bool, napi_ohos::Status, false>;
+
+#[derive(Default)]
+struct TitleTheme {
+    dark: Option<bool>,
+    callback: Option<ThemeCallback>,
+}
+
+impl TitleTheme {
+    fn apply(&self) {
+        if let (Some(callback), Some(dark)) = (&self.callback, self.dark) {
+            callback.call(dark, ThreadsafeFunctionCallMode::NonBlocking);
+        }
+    }
+}
+
+// Vue hydration and the ArkUI window stage can finish in either order.
+static TITLE_THEME: std::sync::LazyLock<Mutex<TitleTheme>> =
+    std::sync::LazyLock::new(Mutex::default);
+
+#[napi_derive_ohos::napi]
+pub fn set_title_theme_callback(callback: Option<ThemeCallback>) {
+    if let Ok(mut state) = TITLE_THEME.lock() {
+        state.callback = callback;
+        state.apply();
+    }
+}
+
+#[tauri::command]
+pub fn set_ohos_window_theme(dark: bool) {
+    if let Ok(mut state) = TITLE_THEME.lock() {
+        state.dark = Some(dark);
+        state.apply();
+    }
+}
+
+pub fn title_bar_script() -> Option<String> {
+    let (width, height) = (*TITLE_BUTTONS.lock().ok()?)?;
+    Some(format!(
+        "document.documentElement.style.setProperty('--ohos-controls-width', '{width}px');\
+         document.documentElement.style.setProperty('--ohos-controls-height', '{height}px');"
+    ))
+}
+
+#[napi_derive_ohos::napi]
+pub fn set_title_button_area(width: u32, height: u32) {
+    if let Ok(mut area) = TITLE_BUTTONS.lock() {
+        if *area == Some((width, height)) {
+            return;
+        }
+        *area = Some((width, height));
+    }
+    if let Some(window) = crate::APP_HANDLE
+        .get()
+        .and_then(|app| app.get_webview_window("main"))
+    {
+        if let Some(script) = title_bar_script() {
+            let _ = window.eval(script);
+        }
+    }
+}
+
+type LegalCallback = ThreadsafeFunction<
+    String,
+    napi_ohos::bindgen_prelude::Promise<bool>,
+    String,
+    napi_ohos::Status,
+    false,
+>;
+static LEGAL_LINK: Mutex<Option<std::sync::Arc<LegalCallback>>> = Mutex::new(None);
+
+#[napi_derive_ohos::napi]
+pub fn set_legal_link_callback(callback: Option<LegalCallback>) {
+    if let Ok(mut link) = LEGAL_LINK.lock() {
+        *link = callback.map(std::sync::Arc::new);
+    }
+}
+
+pub async fn open_legal_link(url: String) -> Result<(), String> {
+    let callback = LEGAL_LINK
+        .lock()
+        .ok()
+        .and_then(|link| link.clone())
+        .ok_or("Window unavailable")?;
+    let open = async {
+        let result = callback.call_async(url).await.map_err(|e| e.to_string())?;
+        result.await.map_err(|e| e.to_string())
+    };
+    match tokio::time::timeout(std::time::Duration::from_secs(10), open).await {
+        Ok(Ok(true)) => Ok(()),
+        _ => Err("Unable to open legal document".into()),
+    }
+}
+
+type SessionCallback = ThreadsafeFunction<
+    String,
+    napi_ohos::bindgen_prelude::Promise<String>,
+    String,
+    napi_ohos::Status,
+    false,
+>;
+static SESSION_ASSET: Mutex<Option<std::sync::Arc<SessionCallback>>> = Mutex::new(None);
+
+#[napi_derive_ohos::napi]
+pub fn set_session_callback(callback: Option<SessionCallback>) {
+    if let Ok(mut slot) = SESSION_ASSET.lock() {
+        *slot = callback.map(std::sync::Arc::new);
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedSession {
+    refresh_token: String,
+    user_id: String,
+    username: String,
+    email: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+pub enum SessionAction {
+    Read,
+    Clear,
+    Save { record: SavedSession },
+}
+
+#[tauri::command]
+pub async fn ohos_session(request: SessionAction) -> Result<Option<SavedSession>, String> {
+    let operation = match request {
+        SessionAction::Read => "read".to_owned(),
+        SessionAction::Clear => "clear".to_owned(),
+        SessionAction::Save { record } => {
+            serde_json::to_string(&record).map_err(|_| "account_storage")?
+        }
+    };
+    let task = async {
+        // The ability registers the bridge during window creation.
+        loop {
+            let bridge = SESSION_ASSET.lock().ok().and_then(|slot| slot.clone());
+            if let Some(callback) = bridge {
+                let result = callback
+                    .call_async(operation)
+                    .await
+                    .map_err(|_| "account_storage")?;
+                let value = result.await.map_err(|_| "account_storage")?;
+                if value.is_empty() {
+                    return Ok(None);
+                }
+                return serde_json::from_str(&value)
+                    .map(Some)
+                    .map_err(|_| "account_storage".to_string());
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), task)
+        .await
+        .map_err(|_| "account_storage")?
+}

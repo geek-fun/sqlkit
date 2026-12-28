@@ -287,6 +287,96 @@ impl PostgresAdapter {
         Self { config, pool: None }
     }
 
+    async fn foreign_keys(
+        &self,
+        schema: &str,
+        table: Option<&str>,
+    ) -> DbResult<Vec<ForeignKeyInfo>> {
+        let pool = self
+            .pool
+            .as_ref()
+            .ok_or_else(|| DbError::Connection("Not connected".to_string()))?;
+
+        let client = pool
+            .pool
+            .get()
+            .await
+            .map_err(|e| DbError::Connection(format!("Failed to get connection: {}", e)))?;
+
+        // PostgreSQL's information_schema.table_constraints hides keys from
+        // SELECT-only users. Keep the portable query for other PG-wire engines.
+        let query = if matches!(self.config.db_type, DatabaseType::PostgreSQL) {
+            include_str!("postgres_foreign_keys.sql")
+        } else {
+            r#"
+            SELECT
+                tc.constraint_name,
+                tc.table_name AS source_table,
+                kcu.column_name,
+                ccu.table_schema AS referenced_schema,
+                ccu.table_name AS referenced_table,
+                ccu.column_name AS referenced_column,
+                rc.update_rule,
+                rc.delete_rule
+            FROM information_schema.table_constraints tc
+            JOIN information_schema.key_column_usage kcu
+                ON tc.constraint_name = kcu.constraint_name
+                AND tc.table_schema = kcu.table_schema
+                AND tc.table_name = kcu.table_name
+            JOIN information_schema.referential_constraints rc
+                ON tc.constraint_name = rc.constraint_name
+                AND tc.table_schema = rc.constraint_schema
+            JOIN information_schema.key_column_usage ccu
+                ON ccu.constraint_catalog = rc.unique_constraint_catalog
+                AND ccu.constraint_schema = rc.unique_constraint_schema
+                AND ccu.constraint_name = rc.unique_constraint_name
+                AND ccu.ordinal_position = kcu.position_in_unique_constraint
+            WHERE tc.constraint_type = 'FOREIGN KEY'
+            AND tc.table_schema = $1
+            AND ($2::text IS NULL OR tc.table_name = $2)
+            ORDER BY tc.table_name, tc.constraint_name, kcu.ordinal_position
+        "#
+        };
+
+        let rows = client
+            .query(query, &[&schema, &table])
+            .await
+            .map_err(|e| DbError::QueryExecution(format!("Failed to query foreign keys: {}", e)))?;
+
+        // Different tables may use the same constraint name.
+        let mut fk_map = std::collections::BTreeMap::new();
+        for row in &rows {
+            let constraint_name: String = row.get(0);
+            let source_table: String = row.get(1);
+            let column_name: String = row.get(2);
+            let referenced_schema: Option<String> = row.get(3);
+            let referenced_table: String = row.get(4);
+            let referenced_column: String = row.get(5);
+            let on_update: Option<String> = row.get(6);
+            let on_delete: Option<String> = row.get(7);
+
+            fk_map
+                .entry((source_table.clone(), constraint_name.clone()))
+                .and_modify(|fk: &mut ForeignKeyInfo| {
+                    fk.columns.push(column_name.clone());
+                    fk.referenced_columns.push(referenced_column.clone());
+                })
+                .or_insert(ForeignKeyInfo {
+                    constraint_name,
+                    source_table,
+                    columns: vec![column_name],
+                    referenced_schema,
+                    referenced_table,
+                    referenced_columns: vec![referenced_column],
+                    on_update,
+                    on_delete,
+                });
+        }
+
+        let foreign_keys: Vec<ForeignKeyInfo> = fk_map.into_values().collect();
+        Ok(foreign_keys)
+    }
+
     /// Create a temporary adapter connected to `db` for cross-database reads.
     ///
     /// PostgreSQL connections are per-database, so metadata for a database other
@@ -1492,7 +1582,25 @@ impl DatabaseAdapter for PostgresAdapter {
 
         let schema_filter = schema.unwrap_or("public");
 
-        let query = r#"
+        let primary_keys = if matches!(self.config.db_type, DatabaseType::PostgreSQL) {
+            r#"SELECT ns.nspname AS table_schema, rel.relname AS table_name, col.attname AS column_name
+               FROM pg_catalog.pg_constraint pk
+               JOIN pg_catalog.pg_class rel ON rel.oid = pk.conrelid
+               JOIN pg_catalog.pg_namespace ns ON ns.oid = rel.relnamespace
+               JOIN pg_catalog.pg_attribute col ON col.attrelid = rel.oid AND col.attnum = ANY(pk.conkey)
+               WHERE pk.contype = 'p' AND ns.nspname = $1 AND rel.relname = $2"#
+        } else {
+            r#"
+                SELECT ku.table_schema, ku.table_name, ku.column_name
+                FROM information_schema.table_constraints tc
+                JOIN information_schema.key_column_usage ku
+                    ON tc.constraint_name = ku.constraint_name
+                    AND tc.table_schema = ku.table_schema
+                WHERE tc.constraint_type = 'PRIMARY KEY'
+            "#
+        };
+        let query = format!(
+            r#"
             SELECT 
                 c.column_name,
                 c.data_type,
@@ -1503,7 +1611,7 @@ impl DatabaseAdapter for PostgresAdapter {
                 c.numeric_precision,
                 c.numeric_scale,
                 pg_catalog.col_description(
-                    (c.table_schema || '.' || c.table_name)::regclass::oid,
+                    (quote_ident(c.table_schema) || '.' || quote_ident(c.table_name))::regclass::oid,
                     c.ordinal_position
                 ) as description,
                 CASE WHEN pk.column_name IS NOT NULL THEN true ELSE false END as is_primary_key,
@@ -1515,18 +1623,14 @@ impl DatabaseAdapter for PostgresAdapter {
                 c.is_identity, c.is_generated, c.generation_expression
             FROM information_schema.columns c
             LEFT JOIN (
-                SELECT ku.table_schema, ku.table_name, ku.column_name
-                FROM information_schema.table_constraints tc
-                JOIN information_schema.key_column_usage ku
-                    ON tc.constraint_name = ku.constraint_name
-                    AND tc.table_schema = ku.table_schema
-                WHERE tc.constraint_type = 'PRIMARY KEY'
-            ) pk ON c.table_schema = pk.table_schema 
-                AND c.table_name = pk.table_name 
+                {primary_keys}
+            ) pk ON c.table_schema = pk.table_schema
+                AND c.table_name = pk.table_name
                 AND c.column_name = pk.column_name
             WHERE c.table_schema = $1 AND c.table_name = $2
             ORDER BY c.ordinal_position
-        "#;
+        "#
+        );
 
         let pool = self
             .pool
@@ -1540,7 +1644,7 @@ impl DatabaseAdapter for PostgresAdapter {
             .map_err(|e| DbError::Connection(format!("Failed to get connection: {}", e)))?;
 
         let rows = client
-            .query(query, &[&schema_filter, &table])
+            .query(query.as_str(), &[&schema_filter, &table])
             .await
             .map_err(|e| DbError::QueryExecution(e.to_string()))?;
 
@@ -1725,85 +1829,7 @@ impl DatabaseAdapter for PostgresAdapter {
             }
         }
 
-        let pool = self
-            .pool
-            .as_ref()
-            .ok_or_else(|| DbError::Connection("Not connected".to_string()))?;
-
-        let client = pool
-            .pool
-            .get()
-            .await
-            .map_err(|e| DbError::Connection(format!("Failed to get connection: {}", e)))?;
-
-        let schema_filter = schema.unwrap_or("public");
-
-        let query = r#"
-            SELECT
-                tc.constraint_name,
-                tc.table_name AS source_table,
-                kcu.column_name,
-                ccu.table_schema AS referenced_schema,
-                ccu.table_name AS referenced_table,
-                ccu.column_name AS referenced_column,
-                rc.update_rule,
-                rc.delete_rule
-            FROM information_schema.table_constraints tc
-            JOIN information_schema.key_column_usage kcu
-                ON tc.constraint_name = kcu.constraint_name
-                AND tc.table_schema = kcu.table_schema
-                AND tc.table_name = kcu.table_name
-            JOIN information_schema.referential_constraints rc
-                ON tc.constraint_name = rc.constraint_name
-                AND tc.table_schema = rc.constraint_schema
-            JOIN information_schema.key_column_usage ccu
-                ON ccu.constraint_catalog = rc.unique_constraint_catalog
-                AND ccu.constraint_schema = rc.unique_constraint_schema
-                AND ccu.constraint_name = rc.unique_constraint_name
-                AND ccu.ordinal_position = kcu.position_in_unique_constraint
-            WHERE tc.constraint_type = 'FOREIGN KEY'
-            AND tc.table_schema = $1
-            ORDER BY tc.constraint_name, kcu.ordinal_position
-        "#;
-
-        let rows = client
-            .query(query, &[&schema_filter])
-            .await
-            .map_err(|e| DbError::QueryExecution(format!("Failed to query foreign keys: {}", e)))?;
-
-        // Group by constraint name
-        let mut fk_map: std::collections::HashMap<String, ForeignKeyInfo> =
-            std::collections::HashMap::new();
-        for row in &rows {
-            let constraint_name: String = row.get(0);
-            let source_table: String = row.get(1);
-            let column_name: String = row.get(2);
-            let referenced_schema: Option<String> = row.get(3);
-            let referenced_table: String = row.get(4);
-            let referenced_column: String = row.get(5);
-            let on_update: Option<String> = row.get(6);
-            let on_delete: Option<String> = row.get(7);
-
-            fk_map
-                .entry(constraint_name.clone())
-                .and_modify(|fk| {
-                    fk.columns.push(column_name.clone());
-                    fk.referenced_columns.push(referenced_column.clone());
-                })
-                .or_insert(ForeignKeyInfo {
-                    constraint_name,
-                    source_table,
-                    columns: vec![column_name],
-                    referenced_schema,
-                    referenced_table,
-                    referenced_columns: vec![referenced_column],
-                    on_update,
-                    on_delete,
-                });
-        }
-
-        let foreign_keys: Vec<ForeignKeyInfo> = fk_map.into_values().collect();
-        Ok(foreign_keys)
+        self.foreign_keys(schema.unwrap_or("public"), None).await
     }
 
     async fn list_views(
@@ -2401,84 +2427,8 @@ impl DatabaseAdapter for PostgresAdapter {
             }
         }
 
-        let schema_filter = schema.unwrap_or("public");
-
-        let query = r#"
-            SELECT
-                tc.constraint_name,
-                kcu.column_name,
-                ccu.table_schema AS referenced_schema,
-                ccu.table_name AS referenced_table,
-                ccu.column_name AS referenced_column,
-                rc.update_rule,
-                rc.delete_rule
-            FROM information_schema.table_constraints tc
-            JOIN information_schema.key_column_usage kcu
-                ON tc.constraint_name = kcu.constraint_name
-                AND tc.table_schema = kcu.table_schema
-                AND tc.table_name = kcu.table_name
-            JOIN information_schema.referential_constraints rc
-                ON tc.constraint_name = rc.constraint_name
-                AND tc.table_schema = rc.constraint_schema
-            JOIN information_schema.key_column_usage ccu
-                ON ccu.constraint_catalog = rc.unique_constraint_catalog
-                AND ccu.constraint_schema = rc.unique_constraint_schema
-                AND ccu.constraint_name = rc.unique_constraint_name
-                AND ccu.ordinal_position = kcu.position_in_unique_constraint
-            WHERE tc.constraint_type = 'FOREIGN KEY'
-            AND tc.table_schema = $1
-            AND tc.table_name = $2
-            ORDER BY tc.constraint_name, kcu.ordinal_position
-        "#;
-
-        let pool = self
-            .pool
-            .as_ref()
-            .ok_or_else(|| DbError::Connection("Not connected".to_string()))?;
-
-        let client = pool
-            .pool
-            .get()
+        self.foreign_keys(schema.unwrap_or("public"), Some(table))
             .await
-            .map_err(|e| DbError::Connection(format!("Failed to get connection: {}", e)))?;
-
-        let rows = client
-            .query(query, &[&schema_filter, &table])
-            .await
-            .map_err(|e| DbError::QueryExecution(e.to_string()))?;
-
-        // Group by constraint name
-        let mut fk_map: std::collections::HashMap<String, ForeignKeyInfo> =
-            std::collections::HashMap::new();
-        for row in &rows {
-            let constraint_name: String = row.get(0);
-            let column_name: String = row.get(1);
-            let referenced_schema: Option<String> = row.get(2);
-            let referenced_table: String = row.get(3);
-            let referenced_column: String = row.get(4);
-            let on_update: Option<String> = row.get(5);
-            let on_delete: Option<String> = row.get(6);
-
-            fk_map
-                .entry(constraint_name.clone())
-                .and_modify(|fk| {
-                    fk.columns.push(column_name.clone());
-                    fk.referenced_columns.push(referenced_column.clone());
-                })
-                .or_insert(ForeignKeyInfo {
-                    constraint_name,
-                    source_table: table.to_string(),
-                    columns: vec![column_name],
-                    referenced_schema,
-                    referenced_table,
-                    referenced_columns: vec![referenced_column],
-                    on_update,
-                    on_delete,
-                });
-        }
-
-        let foreign_keys: Vec<ForeignKeyInfo> = fk_map.into_values().collect();
-        Ok(foreign_keys)
     }
 
     async fn get_object_ddl(

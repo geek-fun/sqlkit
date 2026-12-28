@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { open } from '@tauri-apps/plugin-dialog'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { open } from '@/platform/fileDialog'
 
 defineProps<{
   errors?: Record<string, string>

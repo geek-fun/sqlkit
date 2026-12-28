@@ -698,7 +698,7 @@ impl DatabaseAdapter for MySQLAdapter {
                 .query_iter(query)
                 .await
                 .map_err(mysql_error_to_db_error)?;
-            let mut result = QueryResult::affected(0);
+            let mut result_sets = Vec::new();
             let mut affected = 0;
             loop {
                 let columns = stream.columns().unwrap_or_default();
@@ -715,7 +715,7 @@ impl DatabaseAdapter for MySQLAdapter {
                     while let Some(row) = stream.next().await.map_err(mysql_error_to_db_error)? {
                         current.add_row(Self::row_to_query_row(row)?);
                     }
-                    result = current;
+                    result_sets.push(current);
                     if stream.columns().is_none() {
                         break;
                     }
@@ -730,9 +730,15 @@ impl DatabaseAdapter for MySQLAdapter {
                 .drop_result()
                 .await
                 .map_err(mysql_error_to_db_error)?;
-            if result.columns.is_empty() {
-                result.rows_affected = Some(affected);
-            }
+            let result = if result_sets.len() > 1 {
+                let mut result = result_sets.last().unwrap().clone();
+                result.result_sets = result_sets;
+                result
+            } else {
+                result_sets
+                    .pop()
+                    .unwrap_or_else(|| QueryResult::affected(affected))
+            };
             Ok::<_, DbError>(result)
         };
         let result = if let Some(duration) = timeout {

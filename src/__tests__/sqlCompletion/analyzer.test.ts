@@ -107,4 +107,14 @@ describe('analyzeCompletionContext', () => {
     expect(ctx.isAfterDot).toBe(true)
     expect(ctx.activeTable).toBeNull()
   })
+
+  it('ignores fake references and semicolons in literals at a statement boundary', () => {
+    const text = 'SELECT \'it\'\'s; FROM hidden\' FROM users u WHERE u.; SELECT 1'
+    const ctx = analyzeCompletionContext(text, text.indexOf('.;') + 1)
+    expect(ctx.tableRefs).toEqual([
+      { table: 'users', alias: 'u' },
+    ])
+    expect(ctx.activeTable?.table).toBe('users')
+    expect(analyzeCompletionContext(text, text.indexOf('hidden')).inString).toBe(true)
+  })
 })

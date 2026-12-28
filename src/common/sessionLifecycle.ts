@@ -2,6 +2,7 @@ import { shouldRotateToken } from './sessionExpiry'
 
 type AuthPayload = {
   token: string
+  refreshToken?: string
   username?: string | null
   email?: string | null
   userId?: string | null

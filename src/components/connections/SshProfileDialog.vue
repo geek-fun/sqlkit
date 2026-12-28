@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { SshProfile } from '@/store/sshProfileStore'
-import { open } from '@tauri-apps/plugin-dialog'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
@@ -9,6 +8,7 @@ import { InfoTip } from '@/components/ui/info-tip'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { open } from '@/platform/fileDialog'
 import { emptySshProfile, profileToTransportLayer, runSshTest, useSshProfileStore } from '@/store/sshProfileStore'
 import SshHostTrust from './SshHostTrust.vue'
 

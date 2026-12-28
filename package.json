@@ -63,6 +63,7 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "tauri": "tauri",
+    "ohos": "node scripts/ohos.mjs",
     "lint:check": "eslint ./",
     "lint:fix": "eslint --fix ./",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand --coverage --coverageReporters json-summary text html lcov",

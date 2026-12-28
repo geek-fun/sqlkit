@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ProBadge } from '@/components/upgrade'
-import { isMobile } from '@/mobile/platform'
+import { isMobile, isOhos } from '@/mobile/platform'
 import { ConnectionStatus, formatConnectionUrl, formatServerVersion, getConnectionStrategy, useEntitlementStore } from '@/store'
 import ConnectionIdentity from './ConnectionIdentity.vue'
 
@@ -101,6 +101,8 @@ const handleTap = (event: MouseEvent) => {
         <TooltipTrigger as-child>
           <div
             class="rounded-full h-2 w-2 right-4 top-4 absolute"
+            role="img"
+            :aria-label="statusText"
             :class="statusColor"
           />
         </TooltipTrigger>
@@ -110,8 +112,10 @@ const handleTap = (event: MouseEvent) => {
       </Tooltip>
     </TooltipProvider>
 
-    <div class="p-4 space-y-3">
-      <ConnectionIdentity :connection="connection" :connection-url="connectionUrl" />
+    <div :class="isOhos ? 'p-3 space-y-2' : 'p-4 space-y-3'">
+      <div :class="isOhos ? 'flex gap-2 pr-5 min-w-0 items-center' : 'space-y-3'">
+        <ConnectionIdentity :connection="connection" :connection-url="connectionUrl" />
+      </div>
       <!-- Tags -->
       <div class="flex flex-wrap gap-1.5">
         <Badge variant="outline" class="text-xs">

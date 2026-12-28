@@ -74,13 +74,21 @@ pub struct FilterRule {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum FilterOperator {
+    #[serde(alias = "EQ")]
     Eq,
+    #[serde(alias = "NEQ")]
     Neq,
+    #[serde(alias = "LIKE")]
     Like,
+    #[serde(alias = "GT")]
     Gt,
+    #[serde(alias = "LT")]
     Lt,
+    #[serde(alias = "GTE")]
     Gte,
+    #[serde(alias = "LTE")]
     Lte,
+    #[serde(alias = "BETWEEN")]
     Between,
 }
 
@@ -622,6 +630,20 @@ mod tests {
             "should handle trailing semicolons: {:?}",
             result.reason
         );
+    }
+
+    #[test]
+    fn grid_filter_operators_deserialize_from_the_query_panel() {
+        for name in ["Eq", "Neq", "Like", "Gt", "Lt", "Gte", "Lte", "Between"] {
+            let filter: FilterRule = serde_json::from_value(serde_json::json!({
+                "column": "total",
+                "operator": name.to_uppercase(),
+                "value": "10",
+                "value2": "20"
+            }))
+            .unwrap();
+            assert_eq!(serde_json::to_value(filter.operator).unwrap(), name);
+        }
     }
 
     #[test]

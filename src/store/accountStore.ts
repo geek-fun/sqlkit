@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { isMobile } from '@/mobile/platform'
+import { isMobile, isOhos } from '@/mobile/platform'
 
 type AccountState = {
   sessionRevision: number
@@ -30,7 +30,7 @@ export const useAccountStore = defineStore('account', {
     avatar: '',
     avatarExpiresAt: 0,
   }),
-  persist: isMobile
+  persist: isMobile || isOhos
     ? false
     : {
         pick: [

@@ -35,7 +35,7 @@ const detectFromNavigator = (): AppLocale => {
   const tag = (navigator.language || '').toLowerCase()
   if (/^zh-(?:tw|hk|mo|hant)(?:-|$)/.test(tag))
     return LanguageType.ZH_TW
-  if (tag === 'zh' || tag === 'zh-cn' || tag === 'zh-sg')
+  if (tag === 'zh' || tag.startsWith('zh-'))
     return LanguageType.ZH_CN
   if (tag.startsWith('pt'))
     return LanguageType.PT_BR

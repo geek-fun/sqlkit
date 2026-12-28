@@ -71,6 +71,11 @@ export const jaJP = {
     'recheckMerge': 'プレビューが無効になりました。両方のアカウントを再度認証し、変更内容を確認してください。',
     'distinct': '異なる2つのアカウントを認証してください。',
   },
+  legal: {
+    terms: '利用規約',
+    privacy: 'プライバシーポリシー',
+    openFailed: '「{document}」を開けませんでした。既定のブラウザを確認して、もう一度お試しください。',
+  },
   mobileAccount: {
     login: 'ログイン',
     register: 'アカウント作成',
@@ -94,8 +99,6 @@ export const jaJP = {
     sent: 'メールの6桁のコードを確認してください。',
     resetSent: '再設定が可能な場合、リンクをメールでお送りします。',
     agree: '利用規約に同意し、プライバシーポリシーを確認しました。',
-    terms: '利用規約',
-    privacy: 'プライバシーポリシー',
     apple: 'Appleでサインイン',
     google: 'Google でログイン',
     confirmDelete: 'GEEKFUN アカウントを完全に削除します。',
@@ -307,6 +310,9 @@ export const jaJP = {
     gridView: 'グリッド表示',
     listView: 'リスト表示',
     sshProfile: 'SSH プロファイル',
+  },
+  ohos: {
+    filePicker: 'この HarmonyOS 版ではファイルを選択できません。',
   },
   common: {
     actionsFor: '{name} の操作',

@@ -1,0 +1,399 @@
+import { expect, test } from './fixtures/app'
+import { setupConnections, warehouse } from './fixtures/connections'
+
+test.use({ userAgent: 'Mozilla/5.0 (PC; OpenHarmony 5.0) AppleWebKit/537.36 ArkWeb/1.0' })
+
+for (const compact of [false, true]) {
+  test.describe(compact ? 'Compact HarmonyOS PC' : 'HarmonyOS PC', () => {
+    test.use({
+      locale: compact ? 'zh-CN' : 'en-US',
+      colorScheme: compact ? 'dark' : 'light',
+      viewport: compact
+        ? { width: 900, height: 600 }
+        : { width: 1280, height: 800 },
+      deviceScaleFactor: compact ? 1.5 : 1,
+    })
+
+    test('shares the native title row and keeps SQL actions clear of window buttons', async ({ page, tauri }) => {
+      setupConnections(tauri)
+      tauri.handle('ohos_session', () => null)
+      tauri.handle('set_ohos_window_theme', () => null)
+      await page.goto('/connections')
+      await expect(page.locator('html')).toHaveClass(/ohos-app/)
+      await page.evaluate(() => document.documentElement.style.setProperty('--ohos-controls-width', '132px'))
+      await page.getByRole('heading', { name: warehouse.name }).dblclick()
+      await expect(page.locator('.query-tabs')).toHaveCount(0)
+      await page.getByText(compact ? '新建查询' : 'New Query', { exact: true }).click()
+      const row = page.locator('.query-command-row')
+      const target = row.locator('.query-target')
+      await expect(target).toHaveAttribute('title', 'Local Warehouse / inventory')
+      await expect(page.locator('.app-main-bar')).toHaveCount(1)
+      await expect(page.locator('.app-main-bar h1')).toHaveCount(0)
+      await expect.poll(() => row.evaluate(element => element.getBoundingClientRect().height)).toBeLessThanOrEqual(36)
+      const controlsFit = (selector: string) => page.locator(selector).evaluate(element =>
+        Array.from(element.querySelectorAll('button')).every(button => button.getBoundingClientRect().right <= window.innerWidth - 132))
+      expect(await controlsFit('.app-main-bar')).toBe(true)
+      const actionsFit = () => row.evaluate((element) => {
+        const rect = element.getBoundingClientRect()
+        const controls = Array.from(element.querySelectorAll('.query-editor-toolbar button, .new-query-button'))
+        return controls.length >= 5 && controls.every((button) => {
+          const box = button.getBoundingClientRect()
+          return box.left >= rect.left - 1 && box.right <= rect.right + 1 && box.width >= 27
+        })
+      })
+      expect(await actionsFit()).toBe(true)
+      await page.getByRole('button', {
+        name: compact ? '任务' : 'Tasks',
+        exact: true,
+      }).click()
+      await expect(page.locator('.app-utility-pane--open')).toHaveCSS('width', compact ? '324px' : '420px')
+      await expect.poll(() => controlsFit('.app-utility-pane-header')).toBe(true)
+      await expect.poll(actionsFit).toBe(true)
+      await expect(target).toBeVisible()
+    })
+
+    test('keeps table switches with the tab and leaves filters usable beside Tasks', async ({ page, tauri }, testInfo) => {
+      setupConnections(tauri)
+      tauri.handle('ohos_session', () => null)
+      tauri.handle('set_ohos_window_theme', () => null)
+      await page.goto('/connections')
+      await page.getByRole('heading', { name: warehouse.name }).dblclick()
+      await page.getByRole('button', { name: 'orders', exact: true }).dblclick()
+      const row = page.locator('.query-command-row')
+      const views = row.locator('.table-view-tabs')
+      const grid = page.locator('.data-table-view')
+      const data = views.getByRole('button', {
+        name: compact ? '数据' : 'Data',
+        exact: true,
+      })
+      const schema = views.getByRole('button', {
+        name: compact ? '结构' : 'Schema',
+        exact: true,
+      })
+      await expect(page.getByText('ITEM-1000')).toBeVisible()
+      await expect(views.getByRole('button')).toHaveCount(5)
+      await expect.poll(() => row.evaluate(el => el.clientHeight)).toBeLessThanOrEqual(36)
+      await expect(grid.locator('.table-toolbar')).toHaveCount(1)
+      await schema.press('Enter')
+      await expect(schema).toHaveAttribute('aria-pressed', 'true')
+      await expect(grid.locator('.table-toolbar')).toHaveCount(0)
+      await expect(grid.locator('.metadata-grid th').first()).toBeInViewport()
+      await page.screenshot({
+        animations: 'disabled',
+        path: testInfo.outputPath('schema.png'),
+      })
+      await data.click()
+      await expect(page.getByText('ITEM-1000')).toBeVisible()
+      const fields = grid.locator('.table-field input')
+      await expect(fields).toHaveCount(2)
+      await fields.last().fill('id > 2')
+      await page.getByRole('button', {
+        name: compact ? '任务' : 'Tasks',
+        exact: true,
+      }).click()
+      await expect(page.locator('.app-utility-pane--open')).toHaveCSS('width', compact ? '324px' : '420px')
+      const toolbar = grid.locator('.table-data-actions')
+      const controlsFit = () => toolbar.evaluate((el) => {
+        const bounds = el.getBoundingClientRect()
+        return Array.from(el.querySelectorAll('input,button')).every((control) => {
+          const box = control.getBoundingClientRect()
+          return box.left >= bounds.left && box.right <= bounds.right && (control.tagName !== 'INPUT' || box.width >= 110)
+        })
+      })
+      await expect.poll(controlsFit).toBe(true)
+      await expect(views.getByRole('button').last()).toBeInViewport({ ratio: 1 })
+      await page.screenshot({
+        animations: 'disabled',
+        path: testInfo.outputPath('table-tasks.png'),
+      })
+      const columns = toolbar.getByRole('button', {
+        name: compact ? '列' : 'Columns',
+        exact: true,
+      })
+      await columns.click()
+      const menu = page.getByRole('dialog', {
+        name: compact ? '列' : 'Columns',
+      })
+      await expect(menu).toBeVisible()
+      await expect.poll(async () => {
+        const box = await menu.boundingBox()
+        const bounds = await grid.boundingBox()
+        return box && bounds && box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width
+      }).toBe(true)
+      await columns.press('Space')
+      await expect(menu).toBeHidden()
+      const pagination = grid.locator('.app-pagination')
+      await expect.poll(() => pagination.locator('button.page-edge').evaluateAll((buttons) => {
+        return buttons.length === 2 && buttons[0].offsetTop === buttons[1].offsetTop
+      })).toBe(true)
+      await columns.click()
+      await schema.click()
+      await data.press('Space')
+      await expect(columns).toHaveAttribute('aria-expanded', 'false')
+      await columns.press('Space')
+      await menu.getByRole('button').first().press('Escape')
+      await expect(menu).toBeHidden()
+      await expect(columns).toBeFocused()
+      await expect(fields.last()).toHaveValue('id > 2')
+      await grid.locator('tbody input[type=checkbox]').first().check()
+      await expect.poll(controlsFit).toBe(true)
+    })
+
+    test('retains the desktop workspace without desktop-only IPC', async ({ page, tauri }, testInfo) => {
+      let darkButtons: boolean | undefined
+      tauri.handle('ohos_session', () => null)
+      tauri.handle('set_ohos_window_theme', ({ dark }) => {
+        darkButtons = Boolean(dark)
+      })
+      setupConnections(tauri)
+      const unsupported = new Set<string>()
+      for (const command of ['plugin:updater|check', 'plugin:window|is_fullscreen', 'plugin:window|is_maximized'])
+        tauri.handle(command, () => { unsupported.add(command) })
+      tauri.handle('plugin:app|version', () => '1.0.0')
+      tauri.handle('detect_system_proxy', () => null)
+      tauri.handle('get_ai_permissions', () => ({
+        connection_permissions: {},
+        permission_defaults: { read: true },
+      }))
+
+      await page.goto('/connections')
+      await expect(page.locator('html')).toHaveClass(/ohos-app/)
+      await expect(page.locator('html')).not.toHaveClass(/touch-app/)
+      const add = page.getByRole('button', {
+        name: compact ? '添加新连接' : 'Add New Connection',
+        exact: true,
+      })
+      await expect(page.locator('.connection-stat-icon')).toHaveCount(0)
+      const sections = page.locator('.connection-sections > section')
+      await expect(sections.first()).toHaveAccessibleName(compact ? 'SSH 配置档案' : 'SSH Profiles')
+      await expect(sections.last()).toHaveAccessibleName(compact ? '已保存的连接' : 'Saved Connections')
+      await expect(sections.last().getByRole('heading', { name: warehouse.name })).toBeInViewport()
+      await expect(add).toHaveCount(1)
+      await page.screenshot({
+        animations: 'disabled',
+        path: testInfo.outputPath('connections.png'),
+      })
+      await add.press('Enter')
+      const form = page.getByRole('dialog', {
+        name: compact ? '新建连接' : 'New Connection',
+      })
+      await form.getByRole('combobox').filter({ hasText: 'PostgreSQL' }).click()
+      const list = page.getByRole('listbox')
+      await expect(list).toContainText('MySQL')
+      await expect(list).toContainText('Trino')
+      await expect(list).not.toContainText(/Oracle|DuckDB|Cassandra|ScyllaDB/i)
+      await list.getByRole('option', { name: 'SQLite', exact: true }).click()
+      const open = form.getByRole('button', {
+        name: compact ? '打开...' : 'Open...',
+        exact: true,
+      })
+      await open.press('Enter')
+      await expect(page.getByText(compact ? '当前鸿蒙版本暂不支持文件选择。' : 'File selection is not available in this HarmonyOS build.')).toBeVisible()
+      await expect(open).toBeEnabled()
+      await form.locator('.dialog-close-button').click()
+      await expect(form).toBeHidden()
+      await page.locator('.app-rail').getByRole('button', {
+        name: compact ? '设置' : 'Settings',
+        exact: true,
+      }).click()
+      await expect(page.getByRole('tab', {
+        name: compact ? '常规' : 'General',
+      })).toBeVisible()
+      const tasks = page.getByRole('button', {
+        name: compact ? '任务' : 'Tasks',
+        exact: true,
+      })
+      await tasks.click()
+      await expect(page.locator('.app-utility-pane--open')).toHaveCSS('width', compact ? '324px' : '420px')
+      const languages = page.locator('.language-options label > span[id]')
+      await expect(languages).toHaveCount(8)
+      await expect.poll(() => languages.evaluateAll(labels => labels.every(label => label.scrollWidth <= label.clientWidth))).toBe(true)
+      await page.screenshot({
+        animations: 'disabled',
+        path: testInfo.outputPath('settings-tasks.png'),
+      })
+      await tasks.click()
+      await expect.poll(() => darkButtons).toBe(compact)
+      await page.getByRole('button', {
+        name: compact ? '亮色' : 'Dark',
+        exact: true,
+      }).click()
+      await expect.poll(() => darkButtons).toBe(!compact)
+      await page.getByRole('button', {
+        name: compact ? '跟随系统' : 'System',
+        exact: true,
+      }).press('Enter')
+      await expect.poll(() => darkButtons).toBe(compact)
+      await expect(page.getByRole('tab', { name: /JRE|MCP/ })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /Check Now|立即检查/ })).toHaveCount(0)
+      await expect(page.locator('[data-tauri-drag-region], .app-main-bar--native-controls')).toHaveCount(0)
+      const account = page.locator('.plan-actions')
+      await expect(account.getByRole('button', {
+        name: compact ? /登录/ : /Log in/,
+      })).toHaveCount(1)
+      await account.getByRole('button', {
+        name: compact ? '登录' : 'Log in',
+        exact: true,
+      }).click()
+      const sheet = page.locator('.account-sheet')
+      await expect(sheet.locator('input[name=email]')).toBeVisible()
+      await expect(sheet.getByText(/Google|Apple/)).toHaveCount(0)
+      await sheet.locator('button[aria-pressed=false]').click()
+      await expect(sheet.locator('input[name=code]')).toBeVisible()
+      await expect(sheet.getByRole('checkbox')).not.toBeChecked()
+      await expect(sheet.locator('button[type=submit]')).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(sheet).toBeHidden()
+      expect([...unsupported]).toEqual([])
+    })
+  })
+}
+
+test('signs in with a PC lease and defers a full ledger until replacement', async ({ page, tauri }) => {
+  setupConnections(tauri)
+  const writes: unknown[] = []
+  tauri.handle('ohos_session', ({ request }) => {
+    writes.push(request)
+    return null
+  })
+  tauri.handle('set_ohos_window_theme', () => null)
+  tauri.handle('plugin:app|version', () => '1.0.0')
+  tauri.handle('detect_system_proxy', () => null)
+  tauri.handle('get_ai_permissions', () => ({ connection_permissions: {}, permission_defaults: {} }))
+  const email = 'pc@example.com'
+  const requests: unknown[] = []
+  const refreshes: unknown[] = []
+  const replacements: unknown[] = []
+  const revocations: unknown[] = []
+  let codeAttempts = 0
+  tauri.handle('ohos_account', ({ request }) => {
+    if ((request as { action: string }).action === 'code') {
+      expect(request).toEqual({ action: 'code', email: 'other@example.com', register: true })
+      if (++codeAttempts === 1)
+        throw new Error('4290')
+      return null
+    }
+    requests.push(request)
+    const identity = { accountId: 'pc', email, handle: 'access' }
+    return requests.length === 1
+      ? { ...identity, refreshToken: 'pc-lease' }
+      : {
+          ...identity,
+          limitInfo: {
+            limit: 3,
+            used: 3,
+            devices: [
+              {
+                id: 'old',
+                platform: 'ohos',
+                name: 'Test laptop',
+                status: 'active',
+              },
+            ],
+          },
+        }
+  })
+  tauri.handle('refresh_entitlement', (args) => {
+    refreshes.push(args)
+    return {
+      localUltimate: true,
+      ultimateActive: true,
+      sessionPhase: 'signedIn',
+      fetchedAtMs: Date.now(),
+    }
+  })
+  tauri.handle('revoke_session', args => revocations.push(args))
+  let finishReplacement!: () => void
+  const activation = new Promise<void>((resolve) => {
+    finishReplacement = resolve
+  })
+  tauri.handle('activate_device', async (args) => {
+    replacements.push(args)
+    await activation
+    return {
+      refreshToken: 'replacement-lease',
+      deviceId: 'here',
+      used: 3,
+      limit: 3,
+    }
+  })
+  await page.route('https://console.geekfun.club/mobile-verification.html', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<script>onmessage=e=>e.ports[0].postMessage({status:"verified",token:"challenge"})</script>',
+  }))
+  await page.goto('/connections')
+  await page.locator('.app-rail').getByRole('button', { name: 'Settings', exact: true }).click()
+  const plan = page.locator('.plan-actions')
+  const login = async () => {
+    await plan.getByRole('button', { name: 'Log in', exact: true }).click()
+    const sheet = page.locator('.account-sheet')
+    await sheet.locator('[name=email]').fill(email)
+    await sheet.locator('[name=password]').fill('example-password')
+    await sheet.locator('[type=submit]').click()
+    await expect(sheet).toBeHidden()
+  }
+  await plan.getByRole('button', { name: 'Create account' }).click()
+  const register = page.locator('.account-sheet')
+  const recipient = register.locator('[name=email]')
+  const send = register.getByRole('button', { name: 'Send code' })
+  await recipient.fill('other@example.com')
+  await send.click()
+  await expect(register).toContainText('Too many attempts')
+  await send.click()
+  await expect(register).toContainText('Check your inbox')
+  await register.locator('[name=code]').fill('123456')
+  await recipient.fill(email)
+  await expect(register).not.toContainText('Check your inbox')
+  await expect(register.locator('[name=code]')).toHaveValue('')
+  await expect(register.getByRole('button', { name: /^\d+ s$/ })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await login()
+  await expect(plan).toContainText('Ultimate')
+  expect(requests).toEqual([
+    {
+      action: 'login',
+      email,
+      password: 'example-password',
+      verification: 'challenge',
+    },
+  ])
+  expect(refreshes[0]).toMatchObject({ token: 'access', refreshToken: 'pc-lease' })
+  expect(await page.evaluate(() => localStorage.getItem('account'))).toBeNull()
+  await plan.getByRole('button', { name: 'Log out' }).click()
+  await expect.poll(() => revocations).toEqual([
+    { refreshToken: 'pc-lease' },
+  ])
+  expect(writes).toEqual([
+    { action: 'read' },
+    {
+      action: 'save',
+      record: {
+        userId: 'pc',
+        email,
+        username: email,
+        refreshToken: 'pc-lease',
+      },
+    },
+    { action: 'clear' },
+  ])
+  await login()
+  const dialog = page.locator('.device-replace-dialog')
+  await expect(dialog).toContainText('HarmonyOS PC')
+  await dialog.getByText('Cancel').click()
+  await expect(plan).not.toContainText(email)
+  await login()
+  await expect(dialog).toBeVisible()
+  expect(refreshes).toHaveLength(1)
+  expect(replacements).toHaveLength(0)
+  await dialog.getByText('Replace & Activate').click()
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  finishReplacement()
+  await expect(plan).toContainText('Ultimate')
+  await expect(page.getByText('Signed out', { exact: true })).toBeHidden()
+  expect(replacements).toEqual([
+    { token: 'access', refreshToken: null, replaceDeviceId: 'old' },
+  ])
+  expect(refreshes[1]).toMatchObject({ token: 'access', refreshToken: 'replacement-lease' })
+})

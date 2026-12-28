@@ -16,6 +16,7 @@
 
 import type { ColumnSuggestion } from './types'
 import { invoke } from '@tauri-apps/api/core'
+import { columnKey } from './types'
 
 export type ColumnInfo = {
   name: string
@@ -72,10 +73,6 @@ const DEFAULT_GETTER: MetadataGetter = (connectionId) => {
   }
 }
 
-function columnKey(connId: string, database: string, schema: string | undefined, table: string): string {
-  return `${connId}|${database}|${schema ?? ''}|${table}`
-}
-
 function toColumnSuggestion(col: ColumnInfo): ColumnSuggestion {
   return {
     name: col.name,
@@ -85,6 +82,7 @@ function toColumnSuggestion(col: ColumnInfo): ColumnSuggestion {
 }
 
 export class SchemaMetadataService {
+  private pending = new Map<string, Promise<ColumnSuggestion[]>>()
   private columns = new Map<string, ColumnSuggestion[]>()
   private derivedTables = new Map<string, string>()
   private readonly maxTables: number
@@ -139,6 +137,10 @@ export class SchemaMetadataService {
 
   // ── Level B: column cache ──
 
+  peekColumns(key: string) {
+    return this.columns.get(key)
+  }
+
   getColumns(connectionId: string, database: string, schema: string | undefined, table: string): ColumnSuggestion[] {
     const key = columnKey(connectionId, database, schema, table)
     const cached = this.columns.get(key)
@@ -151,17 +153,16 @@ export class SchemaMetadataService {
    * Prefetch columns for the given tables, chunked at `concurrency` in-flight
    * invokes, capped at `maxTables` tables per call. Never throws: failures
    * leave the affected cache keys absent.
-   *
-   * Only the caller-provided `schema` gets cached. Completion for
-   * schema-qualified refs to other schemas (e.g. `FROM public.users` while
-   * `dbo` is the active schema) therefore misses silently — acceptable for the
-   * sync provider; `fetchTableColumns()` on a miss is the async escape.
    */
   async prefetchColumns(connectionId: string, database: string, schema: string | undefined, tableNames: string[]): Promise<void> {
-    const targets = tableNames.slice(0, this.maxTables)
+    await this.loadColumns(connectionId, tableNames.map(table => ({ database, schema, table })))
+  }
+
+  async loadColumns(connectionId: string, tables: { database: string, schema?: string, table: string }[]) {
+    const targets = tables.slice(0, this.maxTables)
     for (let i = 0; i < targets.length; i += this.concurrency) {
       const chunk = targets.slice(i, i + this.concurrency)
-      await Promise.all(chunk.map(table => this.fetchAndCache(connectionId, database, schema, table)))
+      await Promise.all(chunk.map(({ database, schema, table }) => this.fetchAndCache(connectionId, database, schema, table)))
     }
   }
 
@@ -181,33 +182,40 @@ export class SchemaMetadataService {
     if (cached)
       return cached
 
-    try {
-      const result = await invoke<ColumnInfo[]>('list_columns', {
-        connectionId,
-        database,
-        schema,
-        tableName: table,
-      })
+    const pending = this.pending.get(key)
+    if (pending)
+      return pending
+
+    const request = invoke<ColumnInfo[]>('list_columns', {
+      connectionId,
+      database,
+      schema,
+      tableName: table,
+    }).then((result) => {
+      if (this.pending.get(key) !== request)
+        return []
       const suggestions = (result ?? []).map(toColumnSuggestion)
       this.columns.set(key, suggestions)
       return suggestions
-    }
-    catch (error) {
+    }).catch((error) => {
       console.error(`[sqlCompletion] failed to load columns for ${database}.${table}:`, error)
       return []
-    }
+    }).finally(() => {
+      if (this.pending.get(key) === request)
+        this.pending.delete(key)
+    })
+    this.pending.set(key, request)
+    return request
   }
 
-  /** Remove cached columns for one connection (or all when connId omitted). */
-  clearColumnCache(connectionId?: string) {
-    if (connectionId === undefined) {
-      this.columns.clear()
-      return
-    }
-    const prefix = `${connectionId}|`
-    for (const key of this.columns.keys()) {
-      if (key.startsWith(prefix)) {
-        this.columns.delete(key)
+  clearColumnCache(connectionId?: string, database?: string, schema?: string) {
+    const prefix = database === undefined
+      ? `${connectionId}|`
+      : columnKey(connectionId ?? '', database, schema, '')
+    for (const cache of [this.columns, this.pending]) {
+      for (const key of cache.keys()) {
+        if (connectionId === undefined || key.startsWith(prefix))
+          cache.delete(key)
       }
     }
   }
@@ -228,7 +236,7 @@ export class SchemaMetadataService {
   }
 
   clearAll() {
-    this.columns.clear()
+    this.clearColumnCache()
     this.derivedTables.clear()
   }
 }

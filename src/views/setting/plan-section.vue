@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, Loader2, LogIn, LogOut, RefreshCw, UserPlus, X } from 'lucide-vue-next'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SettingsFeedback } from '@/components/settings'
 import { Badge } from '@/components/ui/badge'
@@ -10,7 +10,7 @@ import { InfoTip } from '@/components/ui/info-tip'
 import { openUpgradeDialog } from '@/components/upgrade'
 import { toast } from '@/composables/useNotifications'
 import { openAccount } from '@/mobile/account'
-import { isMobile } from '@/mobile/platform'
+import { hasDesktopShell, isMobile, isOhos } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
 import { useDeviceStore } from '@/store/deviceStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
@@ -81,6 +81,9 @@ const compareRows = [
 ]
 
 const accountFeedback = ref<{ state: 'idle' | 'pending' | 'success' | 'error', label: string, detail?: string }>({ state: 'idle', label: '' })
+watch(() => accountStore.sessionRevision, () => {
+  accountFeedback.value = { state: 'idle', label: '' }
+})
 const runAccountAction = async (operation: () => Promise<void>, label: string, success: string) => {
   if (refreshing.value)
     return
@@ -108,10 +111,10 @@ const handleRefresh = () => runAccountAction(async () => {
   if (result === 'lost' || entitlementStore.hasEntitlementError)
     throw new Error(t('plan.section.checkFailed'))
 }, t('pages.settings.feedback.refreshing'), t('pages.settings.feedback.refreshed'))
-const handleLogin = () => isMobile
+const handleLogin = () => !hasDesktopShell
   ? openLoginUrl()
   : runAccountAction(openLoginUrl, t('pages.settings.feedback.opening'), t('pages.settings.feedback.opened'))
-const handleStartFree = () => isMobile
+const handleStartFree = () => !hasDesktopShell
   ? openRegisterUrl()
   : runAccountAction(openRegisterUrl, t('pages.settings.feedback.opening'), t('pages.settings.feedback.opened'))
 const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionState(), t('pages.settings.feedback.saving'), t('pages.settings.feedback.signedOut'))
@@ -121,8 +124,12 @@ const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionS
   <Card>
     <CardContent class="px-5 py-4 space-y-4">
       <div class="plan-actions flex flex-wrap gap-3 items-center justify-between">
-        <div class="plan-status flex flex-1 gap-2 min-w-0 items-center">
-          <Badge class="shrink-0" :variant="entitlementStore.isLocalUltimate && !entitlementStore.sessionExpired ? 'default' : 'secondary'">
+        <div class="plan-status flex flex-1 gap-2 min-w-0 items-center" :class="{ 'basis-52': isOhos }">
+          <Badge
+            v-if="!isOhos || accountStore.isLoggedIn || entitlementStore.planState !== 'unknown'"
+            class="shrink-0"
+            :variant="entitlementStore.isLocalUltimate && !entitlementStore.sessionExpired ? 'default' : 'secondary'"
+          >
             <Loader2 v-if="entitlementStore.planState === 'checking'" class="mr-1 h-3 w-3 animate-spin" />
             {{ t(`plan.state.${entitlementStore.planState}`) }}
           </Badge>
@@ -154,7 +161,7 @@ const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionS
           </span>
           <span v-if="!accountStore.isLoggedIn" class="text-xs text-muted-foreground truncate">
             {{ t('plan.section.notLoggedIn') }}
-            <button class="text-primary-text underline cursor-pointer hover:opacity-80" :disabled="refreshing" @click="handleLogin">
+            <button v-if="!isOhos" class="text-primary-text underline cursor-pointer hover:opacity-80" :disabled="refreshing" @click="handleLogin">
               {{ t('plan.section.loginLink') }}
             </button>
           </span>

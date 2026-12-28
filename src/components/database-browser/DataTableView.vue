@@ -2,7 +2,6 @@
 import type { PageSize } from '@/composables/pagination'
 import type { TableViewSubPage } from '@/store'
 import { invoke } from '@tauri-apps/api/core'
-import { save as showSaveDialog } from '@tauri-apps/plugin-dialog'
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PaginationControls } from '@/components/pagination'
@@ -11,13 +10,14 @@ import { DestructiveConfirmDialog } from '@/components/ui/destructive-confirm-di
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Spinner } from '@/components/ui/spinner'
 import { isValidPageSize, MAX_FETCH_PAGE_SIZE, usePagination } from '@/composables/pagination'
 import { useDataGridSort } from '@/composables/useDataGridSort'
-import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
 import { useMinLoadingTime } from '@/composables/useMinLoadingTime'
 import { toast } from '@/composables/useNotifications'
 import { useTableSearch } from '@/composables/useTableSearch'
+import { save as showSaveDialog } from '@/platform/fileDialog'
 import { ConnectionStatus, useConnectionStore } from '@/store'
 import { isCqlDatabase } from '@/types/connection'
 import { collectSortableColumns, sortRowsByState } from '@/utils/gridSort'
@@ -29,6 +29,7 @@ import {
 import ForeignKeysTab from './ForeignKeysTab.vue'
 import IndexesTab from './IndexesTab.vue'
 import SchemaTab from './SchemaTab.vue'
+import TableViewTabs from './TableViewTabs.vue'
 import TriggersTab from './TriggersTab.vue'
 
 type TableDataResult = {
@@ -54,6 +55,7 @@ const props = defineProps<{
   schema?: string
   tableName: string
   initialSubPage?: TableViewSubPage
+  externalTabs?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -65,14 +67,8 @@ const { t } = useI18n()
 // Sub-page navigation
 type SubPage = TableViewSubPage
 const activeSubPage = ref<SubPage>(props.initialSubPage ?? 'data')
-const subPages: SubPage[] = [
-  'data',
-  'schema',
-  'indexes',
-  'foreign_keys',
-  'triggers',
-]
-
+const tableViewRef = ref<HTMLElement | null>(null)
+const showColumnMenu = ref(false)
 const tableScrollRef = ref<HTMLElement | null>(null)
 let savedScroll = { top: 0, left: 0 }
 
@@ -96,6 +92,7 @@ watch(() => props.initialSubPage, (subPage) => {
   if (subPage && subPage !== activeSubPage.value) {
     if (activeSubPage.value === 'data')
       saveTableScroll()
+    showColumnMenu.value = false
     activeSubPage.value = subPage
     if (subPage === 'data')
       void nextTick(restoreTableScroll)
@@ -105,6 +102,7 @@ watch(() => props.initialSubPage, (subPage) => {
 const selectSubPage = (page: SubPage) => {
   if (activeSubPage.value === 'data' && page !== 'data')
     saveTableScroll()
+  showColumnMenu.value = false
   activeSubPage.value = page
   emit('update:subPage', page)
   if (page === 'data')
@@ -139,7 +137,6 @@ const activeSubPageCountLabel = computed(() => {
 const filterInput = ref('')
 const appliedFilter = ref('')
 const hiddenColumns = ref<Set<string>>(new Set())
-const showColumnMenu = ref(false)
 
 // ── Search state ──
 const searchTerm = ref('')
@@ -975,27 +972,6 @@ watch(sort.sortState, () => {
 const formatValue = formatTableValue
 const isNullValue = isTableNullValue
 
-const subPageTabsRef = ref<HTMLElement | null>(null)
-const {
-  visible: subPageIndicatorVisible,
-  isMoving: subPageIndicatorMoving,
-  indicatorStyle: subPageIndicatorStyle,
-  sync: syncSubPageIndicator,
-} = useLiquidIndicator({
-  containerRef: subPageTabsRef,
-  getActiveElement: () => subPageTabsRef.value?.querySelector<HTMLElement>('button[aria-pressed="true"]') ?? null,
-  watchSources: [
-    activeSubPage,
-  ],
-  jellyIntensity: 0,
-  mapRect: rect => ({
-    left: rect.left,
-    top: rect.top + rect.height - 2,
-    width: rect.width,
-    height: 2,
-  }),
-})
-
 let keydownBound = false
 const bindKeydown = () => {
   if (!keydownBound) {
@@ -1021,7 +997,6 @@ onMounted(async () => {
 
 onActivated(() => {
   bindKeydown()
-  syncSubPageIndicator({ immediate: true })
   if (activeSubPage.value === 'data')
     restoreTableScroll()
   if (connectionError.value && connectionStore.getConnectionStatus(props.connectionId) === ConnectionStatus.CONNECTED)
@@ -1081,40 +1056,22 @@ watch(
 </script>
 
 <template>
-  <div class="data-table-view flex flex-col min-h-0" @click="showColumnMenu = false">
-    <div class="table-toolbar border-b bg-muted/20 shrink-0">
-      <div ref="subPageTabsRef" class="flex min-w-0 relative overflow-x-auto">
-        <span
-          v-show="subPageIndicatorVisible"
-          aria-hidden="true"
-          class="subpage-liquid-bar rounded-full bg-primary pointer-events-none left-0 top-0 absolute z-10"
-          :class="{ 'subpage-liquid-bar--moving': subPageIndicatorMoving }"
-          :style="subPageIndicatorStyle"
-        />
-        <button
-          v-for="page in subPages"
-          :key="page"
-          type="button"
-          class="ui-pressable text-xs font-medium px-3 py-2 border-b-2 shrink-0 cursor-pointer transition-[color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none"
-          :class="activeSubPage === page
-            ? subPageIndicatorVisible
-              ? 'border-transparent text-foreground'
-              : 'border-primary text-foreground'
-            : 'border-transparent text-muted-foreground hover:text-foreground'"
-          :aria-pressed="activeSubPage === page"
-          @click="selectSubPage(page)"
-        >
-          {{ t(`components.dataTableView.subviews.${page}`) }}
-        </button>
-      </div>
+  <div ref="tableViewRef" class="data-table-view flex flex-col min-h-0" :class="{ 'table-view--integrated': externalTabs }">
+    <div
+      v-if="!externalTabs || activeSubPage === 'data'"
+      class="table-toolbar border-b bg-muted/20 shrink-0"
+      :class="{ 'table-toolbar--actions-only': externalTabs }"
+    >
+      <TableViewTabs v-if="!externalTabs" :active="activeSubPage" @select="selectSubPage" />
       <div v-if="activeSubPage === 'data'" class="table-data-actions px-2 py-1 border-t flex gap-1 min-w-0 items-center">
         <!-- Search input — searches across all columns -->
-        <div class="flex-1 min-w-0 relative">
+        <div class="table-field flex-1 min-w-0 relative">
           <span class="i-carbon-search text-muted-foreground h-3.5 w-3.5 pointer-events-none left-2 top-1/2 absolute -translate-y-1/2" />
           <Input
             ref="searchInputRef"
             v-model="searchTerm"
             :placeholder="t('components.dataTableView.searchPlaceholder')"
+            :aria-label="t('components.dataTableView.searchPlaceholder')"
             class="text-xs pl-7 pr-7 h-7"
             @keydown="onSearchKeydown"
             @focus="onSearchFocus"
@@ -1131,6 +1088,7 @@ watch(
             v-if="searchTerm"
             class="ui-pressable text-muted-foreground rounded flex h-5 w-5 transition-colors duration-150 items-center right-1 top-1/2 justify-center absolute focus-visible:outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring -translate-y-1/2 motion-reduce:transition-none"
             :title="t('components.dataTableView.clearSearch')"
+            :aria-label="t('components.dataTableView.clearSearch')"
             @click.stop="clearSearch"
           >
             <span class="i-carbon-close h-3 w-3" />
@@ -1138,11 +1096,12 @@ watch(
         </div>
 
         <!-- Filter input -->
-        <div class="flex-1 min-w-0 relative">
+        <div class="table-field flex-1 min-w-0 relative">
           <span class="i-carbon-filter text-muted-foreground h-3.5 w-3.5 pointer-events-none left-2 top-1/2 absolute -translate-y-1/2" />
           <Input
             v-model="filterInput"
             :placeholder="t('components.dataTableView.filterPlaceholder')"
+            :aria-label="t('components.dataTableView.filterPlaceholder')"
             class="text-xs font-mono pl-7 h-7"
             @keydown.enter="applyFilter"
           />
@@ -1151,6 +1110,7 @@ watch(
             v-if="filterInput || appliedFilter"
             class="ui-pressable text-muted-foreground rounded flex h-5 w-5 transition-colors duration-150 items-center right-1 top-1/2 justify-center absolute focus-visible:outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring -translate-y-1/2 motion-reduce:transition-none"
             :title="t('components.dataTableView.clearFilter')"
+            :aria-label="t('components.dataTableView.clearFilter')"
             @click.stop="clearFilter"
           >
             <span class="i-carbon-close h-3 w-3" />
@@ -1164,47 +1124,52 @@ watch(
           class="flex-shrink-0 h-7 w-7"
           :disabled="loading"
           :title="t('components.dataTableView.refresh')"
+          :aria-label="t('components.dataTableView.refresh')"
           @click.stop="refresh"
         >
           <span class="i-carbon-renew h-3.5 w-3.5" :class="{ 'motion-safe:animate-spin': loading }" />
         </Button>
 
         <!-- Column visibility dropdown -->
-        <div class="flex-shrink-0 relative">
-          <Button
-            variant="ghost"
-            size="icon"
-            class="h-7 w-7"
-            :title="t('components.dataTableView.columns')"
-            @click.stop="showColumnMenu = !showColumnMenu"
-          >
-            <span class="i-carbon-table-split h-3.5 w-3.5" />
-          </Button>
-
-          <Transition name="column-menu">
-            <div
-              v-if="showColumnMenu && data && data.columns.length > 0"
-              class="text-popover-foreground mt-1 border rounded-md bg-popover max-h-64 min-w-36 shadow-md right-0 top-full absolute z-50 overflow-auto"
-              @click.stop
+        <Popover v-model:open="showColumnMenu">
+          <PopoverTrigger as-child>
+            <Button
+              variant="ghost"
+              size="icon"
+              class="flex-shrink-0 h-7 w-7"
+              :title="t('components.dataTableView.columns')"
+              :aria-label="t('components.dataTableView.columns')"
+              :disabled="!data?.columns.length"
             >
-              <div class="text-xs text-muted-foreground font-semibold p-1 px-2 py-1.5 border-b">
-                {{ t('components.dataTableView.columns') }}
-              </div>
-              <div class="p-1">
-                <button
-                  v-for="col in data.columns"
-                  :key="col"
-                  class="ui-pressable text-sm px-2 py-1 text-left rounded flex gap-2 w-full cursor-pointer transition-colors duration-150 items-center focus-visible:outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
-                  @click="toggleColumn(col)"
-                >
-                  <span v-if="!hiddenColumns.has(col)" class="i-carbon-checkmark text-primary-text flex-shrink-0 h-3 w-3" />
-                  <span v-else class="flex-shrink-0 w-3 inline-block" />
-                  <span class="truncate">{{ col }}</span>
-                </button>
-              </div>
+              <span class="i-carbon-table-split h-3.5 w-3.5" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="end"
+            :collision-boundary="tableViewRef"
+            :collision-padding="8"
+            :aria-label="t('components.dataTableView.columns')"
+            class="column-options p-0 min-w-36 w-max overflow-auto"
+          >
+            <div class="text-xs text-muted-foreground font-semibold px-2 py-1.5 border-b">
+              {{ t('components.dataTableView.columns') }}
             </div>
-          </Transition>
-        </div>
+            <div class="p-1">
+              <button
+                v-for="col in data?.columns"
+                :key="col"
+                type="button"
+                :aria-pressed="!hiddenColumns.has(col)"
+                class="ui-pressable text-sm px-2 py-1 text-left rounded flex gap-2 w-full cursor-pointer transition-colors duration-150 items-center focus-visible:outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
+                @click="toggleColumn(col)"
+              >
+                <span v-if="!hiddenColumns.has(col)" class="i-carbon-checkmark text-primary-text flex-shrink-0 h-3 w-3" />
+                <span v-else class="flex-shrink-0 w-3 inline-block" />
+                <span class="truncate">{{ col }}</span>
+              </button>
+            </div>
+          </PopoverContent>
+        </Popover>
 
         <!-- Delete Selected button -->
         <Button
@@ -1229,6 +1194,7 @@ watch(
           class="flex-shrink-0 h-7 w-7"
           :disabled="!data || sortedRows.length === 0 || isExporting"
           :title="t('components.dataTableView.exportCsv')"
+          :aria-label="t('components.dataTableView.exportCsv')"
           @click.stop="exportCSV"
         >
           <Spinner v-if="isExporting" size="sm" />
@@ -1468,7 +1434,7 @@ watch(
         :database="props.database"
         :schema="props.schema ?? null"
         :table-name="props.tableName"
-        class="flex-1"
+        class="table-metadata flex-1"
         @count-change="setSubPageCount('schema', $event)"
       />
       <IndexesTab
@@ -1477,7 +1443,7 @@ watch(
         :database="props.database"
         :schema="props.schema ?? null"
         :table-name="props.tableName"
-        class="flex-1"
+        class="table-metadata flex-1"
         @count-change="setSubPageCount('indexes', $event)"
       />
       <ForeignKeysTab
@@ -1486,7 +1452,7 @@ watch(
         :database="props.database"
         :schema="props.schema ?? null"
         :table-name="props.tableName"
-        class="flex-1"
+        class="table-metadata flex-1"
         @count-change="setSubPageCount('foreign_keys', $event)"
       />
       <TriggersTab
@@ -1495,7 +1461,7 @@ watch(
         :database="props.database"
         :schema="props.schema ?? null"
         :table-name="props.tableName"
-        class="flex-1"
+        class="table-metadata flex-1"
         @count-change="setSubPageCount('triggers', $event)"
       />
     </KeepAlive>
@@ -1629,8 +1595,59 @@ watch(
   container: table-view / inline-size;
 }
 
+.column-options {
+  max-width: min(16rem, var(--radix-popover-content-available-width));
+  max-height: min(16rem, var(--radix-popover-content-available-height));
+}
+
+.table-view--integrated .table-metadata {
+  padding: 0;
+  min-height: 0;
+}
+
+.table-view--integrated .table-metadata :deep(.metadata-grid) {
+  border: 0;
+  border-radius: 0;
+  min-width: max-content;
+}
+
+.table-view--integrated .table-metadata :deep(th) {
+  position: sticky;
+  top: 0;
+  background: hsl(var(--chrome));
+  white-space: nowrap;
+  z-index: 1;
+}
+
+/* The HarmonyOS table switches share the tab row above the grid. */
+.table-toolbar--actions-only .table-data-actions {
+  border-top: 0;
+  flex-wrap: wrap;
+}
+
+.table-toolbar--actions-only .table-field {
+  flex: 1 1 120px;
+}
+
+@container table-view (max-width: 450px) {
+  .table-toolbar--actions-only .table-field {
+    flex-basis: calc(50% - 2px);
+  }
+}
+
+@container table-view (max-width: 360px) {
+  .table-view--integrated :deep(.app-pagination > button:first-child) {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+
+  .table-view--integrated :deep(.pagination-context) {
+    border-right: 0;
+  }
+}
+
 @container table-view (min-width: 1080px) {
-  .table-toolbar {
+  .table-toolbar:not(.table-toolbar--actions-only) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -1699,38 +1716,5 @@ tr:hover .data-table-actions-col {
   max-width: 72px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.column-menu-enter-active {
-  transition:
-    opacity 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.column-menu-leave-active {
-  transition:
-    opacity 100ms ease-out,
-    transform 100ms ease-out;
-}
-
-.column-menu-enter-from,
-.column-menu-leave-to {
-  opacity: 0;
-  transform: translateY(-4px) scale(0.97);
-}
-
-.subpage-liquid-bar {
-  transform-origin: center center;
-}
-
-.subpage-liquid-bar--moving {
-  will-change: transform, width;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .column-menu-enter-active,
-  .column-menu-leave-active {
-    transition: none;
-  }
 }
 </style>

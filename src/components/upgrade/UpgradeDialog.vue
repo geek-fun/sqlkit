@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { toast } from '@/composables/useNotifications'
 import { openPlan } from '@/mobile/account'
+import { isOhos } from '@/mobile/platform'
 import { UPGRADE_URL } from '../../common'
 import { useAccountStore, useEntitlementStore } from '../../store'
 import { openLoginUrl, openRegisterUrl } from '../../utils/authService'
@@ -100,10 +101,14 @@ async function handleUpgrade() {
 }
 
 async function handleStartFree() {
+  if (isOhos)
+    hide()
   await openRegisterUrl()
 }
 
 async function handleLogin() {
+  if (isOhos)
+    hide()
   await openLoginUrl()
 }
 

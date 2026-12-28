@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { isOhos } from '@/mobile/platform'
 import { LanguageType, ThemeType, useAppStore } from '@/store/appStore'
 
 const { t } = useI18n()
@@ -85,7 +86,7 @@ const handleLanguageChange = (value: string) => {
           : 'border-border hover:border-muted-foreground'"
         @click="handleThemeChange(opt.value)"
       >
-        <div class="mb-2 rounded flex h-24 overflow-hidden">
+        <div class="mb-2 rounded flex overflow-hidden" :class="isOhos ? 'h-16' : 'h-24'">
           <div
             v-for="mode in opt.value === ThemeType.AUTO ? [ThemeType.DARK, ThemeType.LIGHT] : [opt.value]"
             :key="mode"
@@ -123,7 +124,8 @@ const handleLanguageChange = (value: string) => {
     <Label>{{ t('pages.settings.general.language') }}</Label>
     <RadioGroup
       :model-value="currentLanguage"
-      class="gap-3 grid grid-cols-2 sm:grid-cols-4"
+      class="grid"
+      :class="isOhos ? 'language-options gap-2' : 'gap-3 grid-cols-2 sm:grid-cols-4'"
       :aria-label="t('pages.settings.general.languageSelect')"
       @update:model-value="handleLanguageChange($event as string)"
     >
@@ -143,10 +145,17 @@ const handleLanguageChange = (value: string) => {
         />
         <span
           :id="`lang-${langOpt.value}-label`"
-          class="text-sm font-medium min-w-0 cursor-pointer truncate"
+          class="text-sm font-medium min-w-0 cursor-pointer"
+          :class="isOhos ? 'break-words' : 'truncate'"
           :title="langOpt.label()"
         >{{ langOpt.label() }}</span>
       </label>
     </RadioGroup>
   </div>
 </template>
+
+<style scoped>
+.language-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr));
+}
+</style>

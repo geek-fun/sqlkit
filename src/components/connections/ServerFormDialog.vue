@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { OracleConnectionOptions, ServerConnection } from '@/store'
 import type { DatabaseFileAssessment } from '@/utils/databaseFiles'
-import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -30,7 +29,8 @@ import { usePlatform } from '@/composables/usePlatform'
 import { connectionApi } from '@/datasources'
 import { jdbcApi } from '@/datasources/jdbcApi'
 import { openPlan } from '@/mobile/account'
-import { isMobile } from '@/mobile/platform'
+import { hasDesktopShell, isMobile } from '@/mobile/platform'
+import { open as openDialog } from '@/platform/fileDialog'
 import { buildOracleOptions, buildTransportLayers, databasePlaceholderFor, DatabaseType, dbTypeToBackend, isDatabaseRequired, isJdbcDatabase, resolveDatabase, useConnectionStore, useEntitlementStore } from '@/store'
 import { DEFAULT_SSL_MODE, isCqlDatabase, normalizeSslMode, sslModeToBackend, validateSslConfig } from '@/types/connection'
 import { buildMemoryDatabaseHost, createMemoryDatabaseLabel, isMemoryDatabaseHost, isSameDatabaseFile, memoryDatabaseLabel } from '@/utils/databaseFiles'
@@ -499,7 +499,7 @@ const preferredTypeRank = (value: DatabaseType, index: number) =>
 
 const databaseTypeOptions = computed(() =>
   Object.values(DatabaseType)
-    .filter(value => !isMobile || !isJdbcDatabase(value))
+    .filter(value => hasDesktopShell || !isJdbcDatabase(value))
     .map((value, index) => ({ value, index }))
     .sort((a, b) => preferredTypeRank(a.value, a.index) - preferredTypeRank(b.value, b.index))
     .map(({ value }) => {

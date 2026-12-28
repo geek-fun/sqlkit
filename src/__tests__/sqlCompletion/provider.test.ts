@@ -1,5 +1,6 @@
 import type { StoreMetadata } from '@/composables/sqlCompletion/metadata'
 import type { SchemaSnapshot } from '@/composables/sqlCompletion/types'
+import { invoke } from '@tauri-apps/api/core'
 import { analyzeCompletionContext } from '@/composables/sqlCompletion/analyzer'
 import { buildSuggestions } from '@/composables/sqlCompletion/builder'
 import { getDialectProfile } from '@/composables/sqlCompletion/dialects'
@@ -9,16 +10,25 @@ import { getDialectProfile } from '@/composables/sqlCompletion/dialects'
 import { SchemaMetadataService } from '@/composables/sqlCompletion/metadata'
 import { createProvider, emptySnapshot, SQL_DIALECT_IDS } from '@/composables/sqlCompletion/provider'
 
+jest.mock('@tauri-apps/api/core', () => ({
+  invoke: jest.fn(),
+}))
+beforeEach(() => jest.clearAllMocks())
+
 const fakeStore: StoreMetadata = {
   databases: [
     { name: 'app', is_system: false },
   ],
   schemas: {
-    app: ['public'],
+    app: ['public', 'reports'],
   },
   tables: {
     'app': [
       { name: 'users', schema: 'public' },
+    ],
+    'app.reports': [
+      { name: 'events' },
+      { name: 'users' },
     ],
     'app.public': [
       { name: 'users', schema: 'public' },
@@ -40,6 +50,8 @@ const deps = {
 }
 
 type FakeModel = {
+  isDisposed: () => boolean
+  getVersionId: () => number
   getValue: () => string
   getOffsetAt: (pos: { lineNumber: number, column: number }) => number
   getWordUntilPosition: (pos: { lineNumber: number, column: number }) => { startColumn: number, endColumn: number }
@@ -52,6 +64,8 @@ function makeModel(text: string): FakeModel {
       lineStarts.push(i + 1)
   }
   return {
+    isDisposed: () => false,
+    getVersionId: () => 1,
     getValue: () => text,
     getOffsetAt: (pos) => {
       const start = lineStarts[pos.lineNumber - 1] ?? 0
@@ -102,6 +116,9 @@ describe('completion provider', () => {
     expect(fake.languages.registerCompletionItemProvider).toHaveBeenCalledTimes(6)
     expect(fake.registered.map(r => r.language)).toEqual([...SQL_DIALECT_IDS])
     expect(disposables).toHaveLength(6)
+    expect(providerOf(fake, 'pgsql')).toMatchObject({
+      triggerCharacters: ['.'],
+    })
     disposables.forEach(d => d.dispose())
   })
 
@@ -165,18 +182,93 @@ describe('completion provider', () => {
     expect(result.suggestions[0].kind).toBe(4)
   })
 
-  it('(c2) active alias column lookup works through public API without private access', () => {
+  it.each([
+    [
+      'pgsql',
+      'SELECT u.em| FROM users u',
+      'public',
+      'email',
+    ],
+    [
+      'pgsql',
+      'SELECT u.| FROM reports.users AS u',
+      'reports',
+      'report_id',
+    ],
+    [
+      'pgsql',
+      'SELECT * FROM users WHERE em|;',
+      'public',
+      'email',
+    ],
+    [
+      'mysql',
+      'SELECT u.| FROM app.users u',
+      undefined,
+      'email',
+    ],
+    [
+      'mysql',
+      'SELECT em| FROM users',
+      undefined,
+      'email',
+    ],
+  ] as const)('loads the right columns on first use for %s %s', async (dialectId, sql, schema, label) => {
     const fake = makeFakeMonaco()
-    const svc = makeService()
-    // Pre-populate the column cache via the public API.
-    svc.prefetchColumns = jest.fn().mockResolvedValue(undefined) as never
-    const provider = createProvider(fake as never, { ...deps, metadataService: svc })
+    const provider = createProvider(fake as never, {
+      ...deps,
+      metadataService: makeService(),
+    })
     provider.register()
-    const model = makeModel('SELECT u.em FROM users u')
-    provider.setContext(model as never, { connectionId: 'c1', database: 'app', schema: 'public' })
-    const handler = providerOf(fake, 'sql')
-    const result = handler.provideCompletionItems(model, { lineNumber: 1, column: 14 })
-    expect(Array.isArray(result.suggestions)).toBe(true)
+    const model = makeModel(sql.replace('|', ''))
+    const position = { lineNumber: 1, column: sql.indexOf('|') + 1 }
+    provider.setContext(model as never, { dialectId, connectionId: 'c1', database: 'app' })
+    const handler = providerOf(fake, dialectId)
+    const request = jest.mocked(invoke).mockResolvedValue([
+      { name: label, data_type: 'text' },
+    ])
+    const result = await handler.provideCompletionItems(model, position)
+    expect(result.suggestions).toContainEqual(expect.objectContaining({ label, kind: 4 }))
+    expect(request).toHaveBeenCalledWith('list_columns', {
+      connectionId: 'c1',
+      database: 'app',
+      schema,
+      tableName: 'users',
+    })
+    expect(handler.provideCompletionItems(model, position)).toEqual(result)
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('discards pending columns when the model switches connections', async () => {
+    const fake = makeFakeMonaco()
+    const provider = createProvider(fake as never, {
+      ...deps,
+      metadataService: makeService(),
+    })
+    provider.register()
+    const model = makeModel('SELECT u. FROM users u')
+    const input = { database: 'app', dialectId: 'pgsql' as const }
+    provider.setContext(model as never, { ...input, connectionId: 'a' })
+    jest.mocked(invoke).mockResolvedValue([
+      { name: 'email' },
+    ])
+    const pending = providerOf(fake, 'pgsql').provideCompletionItems(model, { lineNumber: 1, column: 10 })
+    provider.setContext(model as never, { ...input, connectionId: 'b' })
+    expect(await pending).toEqual({ suggestions: [] })
+  })
+
+  it('keeps schema filters independent without a selected schema', () => {
+    const fake = makeFakeMonaco()
+    const provider = createProvider(fake as never, {
+      ...deps,
+      metadataService: makeService(),
+    })
+    provider.register()
+    const model = makeModel('SELECT * FROM reports.')
+    provider.setContext(model as never, { dialectId: 'pgsql', connectionId: 'a', database: 'app' })
+    const result = providerOf(fake, 'pgsql').provideCompletionItems(model, { lineNumber: 1, column: 23 })
+    expect(result.suggestions.map(s => s.label)).toEqual(['events', 'users'])
+    expect(invoke).not.toHaveBeenCalled()
   })
 
   it('(d) WeakMap entry removed on clearModel', () => {

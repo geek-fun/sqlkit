@@ -23,9 +23,10 @@ import { useAppUpdater } from '@/composables/useAppUpdater'
 import { toast } from '@/composables/useNotifications'
 import { restoreMobile } from '@/mobile/account'
 import MobileAccount from '@/mobile/MobileAccount.vue'
-import { isMobile } from '@/mobile/platform'
+import { persistPcSession, restorePcSession } from '@/mobile/ohosSession'
+import { hasDesktopShell, isMobile, isOhos } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
-import { useAppStore } from '@/store/appStore'
+import { ThemeType, useAppStore } from '@/store/appStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
 import { useDeviceStore } from '@/store/deviceStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
@@ -42,6 +43,16 @@ const { checkForUpdates } = useAppUpdater()
 watch(themeType, (newTheme) => {
   appStore.setThemeType(newTheme)
 }, { immediate: true })
+
+if (isOhos) {
+  watch(() => accountStore.refreshToken, () => {
+    void persistPcSession(accountStore).catch(() => toast.error(lang.global.t('mobileAccount.storage')))
+  })
+  watch(() => appStore.uiThemeType, (theme) => {
+    void invoke('set_ohos_window_theme', { dark: theme === ThemeType.DARK })
+      .catch(error => console.warn('Could not update window button appearance', error))
+  }, { immediate: true })
+}
 
 // Device payloads report the effective UI locale (geek-fun/sqlkit#209) —
 // pushed before session start and refreshed whenever the language changes.
@@ -86,6 +97,8 @@ const sessionLifecycle = createSessionLifecycle({
     )
     if (isMobile)
       accountStore.setRefreshToken(payload.token)
+    else if (isOhos && payload.refreshToken)
+      accountStore.setRefreshToken(payload.refreshToken)
   },
   applyRotation: payload => accountStore.applySessionRefresh(payload.previousRefreshToken, payload.accessToken, payload.refreshToken),
   seed: payload => entitlementStore.seedFromHandoff(payload),
@@ -100,11 +113,13 @@ const sessionLifecycle = createSessionLifecycle({
     : deviceStore.ensureActivated(force),
   clearCache: () => entitlementStore.clearCachedEntitlement(),
   rotate: refreshToken => invoke('rotate_session_now', { refreshToken }),
-  listenAuth: handler => isMobile
+  listenAuth: handler => !hasDesktopShell
     ? Promise.resolve(() => {})
     : listen('sqlkit://auth', event => handler(event.payload as Parameters<typeof handler>[0])),
   listenRotation: handler => listen('session-refreshed', event => handler(event.payload as Parameters<typeof handler>[0])),
-  restoreSession: isMobile ? restoreMobile : undefined,
+  restoreSession: isMobile
+    ? restoreMobile
+    : isOhos ? restorePcSession : undefined,
   consumeAuth: () => invoke('consume_pending_auth'),
 })
 
@@ -114,7 +129,7 @@ const purgeArchives = () => useDataStudioStore().purgeExpiredArchivedSessions().
 onMounted(async () => {
   void purgeArchives()
   archivePurgeTimer = setInterval(purgeArchives, 60 * 60 * 1000)
-  if (!isMobile)
+  if (hasDesktopShell)
     checkForUpdates(false)
 
   // Tray → "Stopped (subscription required)" opens the upgrade dialog.
@@ -125,8 +140,12 @@ onMounted(async () => {
     await sessionLifecycle.start()
   }
   catch (error) {
-    if (!isMobile)
+    if (!isMobile && !isOhos)
       throw error
+    if (isOhos && error !== 'account_storage') {
+      toast.error(lang.global.t('mobileAccount.network'))
+      return
+    }
     toast.error(lang.global.t('mobileAccount.storage'))
   }
 })
@@ -158,8 +177,8 @@ watch(
     </RouterView>
   </AppLayout>
   <AppNotifications />
-  <UpdateNotification v-if="!isMobile" />
-  <MobileAccount v-if="isMobile" />
-  <UpgradeDialog v-else />
+  <UpdateNotification v-if="hasDesktopShell" />
+  <MobileAccount v-if="isMobile || isOhos" />
+  <UpgradeDialog v-if="!isMobile" />
   <DeviceReplaceDialog v-if="!isMobile" />
 </template>

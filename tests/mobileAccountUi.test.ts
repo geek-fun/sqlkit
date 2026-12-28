@@ -335,8 +335,8 @@ it('sends recovery and legal requests to the native app without the previous pas
   openAccount('login')
   await settle()
   for (const doc of ['terms', 'privacy']) {
-    await click(`mobileAccount.${doc}`)
-    lastRequest({ action: 'legal', document: doc })
+    await click(`legal.${doc}`)
+    expect(ipc).toHaveBeenLastCalledWith('open_legal_document', { document: doc, locale: 'en-US' })
   }
   await fill('email', identity.email)
   await fill('password', 'discard-me')

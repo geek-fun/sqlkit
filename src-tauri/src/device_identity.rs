@@ -136,24 +136,24 @@ fn parse_value_output(stdout: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(desktop, target_os = "linux"))]
 pub fn platform_uuid() -> Option<String> {
     read_trimmed("/sys/class/dmi/id/product_uuid")
         .or_else(|| read_trimmed("/etc/machine-id"))
         .or_else(|| read_trimmed("/var/lib/dbus/machine-id"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(desktop, target_os = "linux"))]
 pub fn machine_id() -> Option<String> {
     read_trimmed("/etc/machine-id").or_else(|| read_trimmed("/var/lib/dbus/machine-id"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(desktop, target_os = "linux"))]
 pub fn system_vendor() -> Option<String> {
     read_trimmed("/sys/class/dmi/id/sys_vendor")
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(desktop, target_os = "linux"))]
 fn read_trimmed(path: &str) -> Option<String> {
     std::fs::read_to_string(path)
         .ok()
@@ -190,7 +190,7 @@ fn detect_hostname() -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(desktop, target_os = "linux"))]
 fn detect_hostname() -> Option<String> {
     read_trimmed("/proc/sys/kernel/hostname").or_else(|| {
         std::process::Command::new("hostname")
@@ -208,7 +208,9 @@ fn detect_hostname() -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
-pub const CURRENT_PLATFORM: &str = if cfg!(mobile) {
+pub const CURRENT_PLATFORM: &str = if cfg!(target_env = "ohos") {
+    "ohos"
+} else if cfg!(mobile) {
     std::env::consts::OS
 } else if cfg!(target_os = "macos") {
     "macos"
@@ -233,7 +235,7 @@ fn detect_virtual() -> bool {
         .unwrap_or(false)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(desktop, target_os = "linux"))]
 fn detect_virtual() -> bool {
     detect_virtual_from(system_vendor())
 }
@@ -243,7 +245,7 @@ fn detect_virtual() -> bool {
     detect_virtual_from(system_manufacturer())
 }
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(all(desktop, any(target_os = "linux", target_os = "windows")))]
 fn detect_virtual_from(vendor: Option<String>) -> bool {
     vendor
         .map(|vendor| vendor.to_lowercase())
@@ -380,7 +382,7 @@ fn collect_identity() -> RawIdentity {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(desktop, target_os = "linux"))]
 fn collect_identity() -> RawIdentity {
     let machine_id = machine_id();
     let mut secondary: Vec<(String, String)> = Vec::new();

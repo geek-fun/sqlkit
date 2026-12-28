@@ -4,6 +4,7 @@ import { check } from '@tauri-apps/plugin-updater'
 import { useLocalStorage } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { hasDesktopShell } from '@/mobile/platform'
 import { toast } from './useNotifications'
 
 // Module-scope state ensures `useAppUpdater()` behaves as a shared composable:
@@ -37,6 +38,8 @@ export function useAppUpdater() {
   const { t } = useI18n()
 
   const checkForUpdates = async (showToast = false, options: { includeSkipped?: boolean } = {}): Promise<Update | null> => {
+    if (!hasDesktopShell)
+      return null
     if (isChecking.value) {
       includeSkippedInCheck ||= !!options.includeSkipped
       return null
@@ -93,7 +96,7 @@ export function useAppUpdater() {
   }
 
   const downloadAndInstall = async () => {
-    if (!updateInfo.value)
+    if (!hasDesktopShell || !updateInfo.value)
       return
 
     updateError.value = ''

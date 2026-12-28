@@ -1,3 +1,4 @@
+import type { DesktopIdentity } from '@/mobile/account'
 import { invoke } from '@tauri-apps/api/core'
 import { defineStore } from 'pinia'
 import { useAccountStore } from './accountStore'
@@ -51,6 +52,7 @@ export const useDeviceStore = defineStore('device', {
     deviceId: string
     limit: number
     used: number
+    pendingLogin: DesktopIdentity | null
     limitInfo: DeviceLimitInfo | null
     showReplaceDialog: boolean
     activationRevision: number
@@ -61,6 +63,7 @@ export const useDeviceStore = defineStore('device', {
     deviceId: '',
     limit: 0,
     used: 0,
+    pendingLogin: null,
     limitInfo: null,
     showReplaceDialog: false,
     activationRevision: -1,
@@ -144,7 +147,7 @@ export const useDeviceStore = defineStore('device', {
       const accountStore = useAccountStore()
       const revision = accountStore.sessionRevision
       if (
-        !accountStore.isLoggedIn
+        (!accountStore.isLoggedIn && !this.pendingLogin)
         || !deviceId
         || (this.activating && this.activationRevision === revision)
       ) {
@@ -153,13 +156,22 @@ export const useDeviceStore = defineStore('device', {
       this.activationRevision = revision
       this.activating = true
       try {
+        const pending = this.pendingLogin
         const result = await invoke<ActivatedResult>('activate_device', {
-          token: accountStore.token,
-          refreshToken: accountStore.refreshToken || null,
+          token: pending?.handle ?? accountStore.token,
+          refreshToken: pending
+            ? null
+            : accountStore.refreshToken || null,
           replaceDeviceId: deviceId,
         })
-        if (accountStore.sessionRevision !== revision)
+        if (accountStore.sessionRevision !== revision || pending !== this.pendingLogin)
           return false
+        if (pending) {
+          if (!result.refreshToken)
+            return false
+          accountStore.setAuth(pending.handle, pending.username || pending.email, pending.email, pending.accountId)
+          this.pendingLogin = null
+        }
         this.applyActivated(result)
         this.activationError = null
         localStorage.setItem(LAST_ACTIVATED_KEY, String(Date.now()))
@@ -199,6 +211,10 @@ export const useDeviceStore = defineStore('device', {
       }
     },
     dismissReplaceDialog(): void {
+      if (this.pendingLogin) {
+        this.pendingLogin = null
+        this.limitInfo = null
+      }
       this.showReplaceDialog = false
     },
   },

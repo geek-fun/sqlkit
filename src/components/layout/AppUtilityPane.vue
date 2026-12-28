@@ -2,7 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { ResizeHandle } from '@/components/ui/resize-handle'
-import { isMobile } from '@/mobile/platform'
+import { dragRegion, isMobile } from '@/mobile/platform'
 
 defineProps<{
   open: boolean
@@ -44,19 +44,19 @@ const { t } = useI18n()
         @update:model-value="emit('update:modelValue', $event)"
         @dragging="emit('resizing', $event)"
       />
-      <header class="app-utility-pane-header px-2 flex shrink-0 gap-1 h-10 items-center" :data-tauri-drag-region="isMobile ? undefined : ''">
+      <header class="app-utility-pane-header px-2 flex shrink-0 gap-1 h-10 items-center" :data-tauri-drag-region="dragRegion">
         <Transition name="pane-title" mode="out-in">
           <h2
             v-if="title"
             :key="title"
             class="text-body font-semibold pl-2 min-w-0 select-none truncate"
             :title="title"
-            :data-tauri-drag-region="isMobile ? undefined : ''"
+            :data-tauri-drag-region="dragRegion"
           >
             {{ title }}
           </h2>
         </Transition>
-        <div class="flex-1 h-full min-w-2" :data-tauri-drag-region="isMobile ? undefined : ''" />
+        <div class="flex-1 h-full min-w-2" :data-tauri-drag-region="dragRegion" />
         <div id="app-pane-header-actions" class="flex shrink-0 gap-0.5 items-center" />
         <slot name="utilities" />
         <Button

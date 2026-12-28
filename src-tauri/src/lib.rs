@@ -29,12 +29,17 @@ mod desktop;
 pub mod device_activation;
 pub mod device_identity;
 pub mod entitlement;
+mod legal;
 pub mod mcp_bridge;
-#[cfg(mobile)]
+#[cfg(mobile_account)]
 mod mobile_account;
 #[cfg(all(test, desktop))]
 #[path = "mobile_account/pending.rs"]
 mod mobile_pending;
+#[cfg(any(target_env = "ohos", all(test, desktop)))]
+mod ohos_account;
+#[cfg(target_env = "ohos")]
+mod ohos_window;
 pub mod session;
 
 use std::sync::Arc;
@@ -82,6 +87,7 @@ struct AuthPayload {
     avatar_expires_at: Option<i64>,
 }
 
+#[cfg(not(target_env = "ohos"))]
 fn parse_auth_from_url(url: &str) -> Option<AuthPayload> {
     if cfg!(mobile) {
         return None;
@@ -113,6 +119,7 @@ fn parse_auth_from_url(url: &str) -> Option<AuthPayload> {
 struct PendingAuthState(std::sync::Mutex<Option<AuthPayload>>);
 
 impl PendingAuthState {
+    #[cfg(not(target_env = "ohos"))]
     fn store(&self, payload: AuthPayload) {
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(payload);
     }
@@ -131,7 +138,7 @@ fn consume_pending_auth(state: tauri::State<'_, PendingAuthState>) -> Option<Aut
 /// Debug-only: reads a `sqlkit://auth` link from `SQLKIT_DEV_AUTH_URL` so the
 /// deep-link login can be tested with `npm run tauri dev`, which cannot
 /// receive URL schemes on macOS (schemes are registered per app bundle).
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, not(target_env = "ohos")))]
 fn dev_injected_auth() -> Option<AuthPayload> {
     let raw = std::env::var("SQLKIT_DEV_AUTH_URL").ok()?;
     let payload = parse_auth_from_url(&raw);
@@ -166,9 +173,15 @@ pub fn run() {
     let store = commands::store::Store::new();
 
     let builder = tauri::Builder::default();
-    #[cfg(mobile)]
+    #[cfg(target_env = "ohos")]
+    let builder = builder.on_page_load(|webview, _| {
+        if let Some(script) = ohos_window::title_bar_script() {
+            let _ = webview.eval(script);
+        }
+    });
+    #[cfg(mobile_account)]
     let builder = builder.plugin(tauri_plugin_mobile_account::init());
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(all(desktop, any(target_os = "windows", target_os = "linux")))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
         desktop::show_main_window(app);
     }));
@@ -178,13 +191,15 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_window_state::Builder::default().build());
+    #[cfg(not(target_env = "ohos"))]
+    let builder = builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_clipboard_manager::init());
     builder
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_os::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState::new())
         .manage(store.clone())
         .setup(move |app| {
@@ -258,45 +273,47 @@ pub fn run() {
                 // The MCP bridge starts from the entitlement path, never at setup (cache-only).
             }
 
-            use tauri::{Emitter, Listener};
-
             app.manage(PendingAuthState::default());
 
             // macOS cannot route custom URL schemes to a `tauri dev` binary
             // (schemes are registered per app bundle), so local testing injects
             // the auth deep link through the environment instead:
             //   SQLKIT_DEV_AUTH_URL='sqlkit://auth?token=…' npm run tauri dev
-            #[cfg(debug_assertions)]
+            #[cfg(all(debug_assertions, not(target_env = "ohos")))]
             if let Some(payload) = dev_injected_auth() {
                 eprintln!("[sqlkit] auth injected via SQLKIT_DEV_AUTH_URL");
                 app.state::<PendingAuthState>().store(payload);
             }
 
-            // Handle deep links received while the app is already running.
-            // Double-write: the event reaches a loaded frontend, the pending
-            // slot covers the window before its listeners exist.
-            let app_handle = app.handle().clone();
-            app.listen("deep-link://new-url", move |event: tauri::Event| {
-                if let Ok(urls) = serde_json::from_str::<Vec<String>>(event.payload()) {
-                    for url in &urls {
-                        if let Some(payload) = parse_auth_from_url(url) {
-                            app_handle
-                                .state::<PendingAuthState>()
-                                .store(payload.clone());
-                            let _ = app_handle.emit("sqlkit://auth", payload);
+            #[cfg(not(target_env = "ohos"))]
+            {
+                use tauri::{Emitter, Listener};
+                // Handle deep links received while the app is already running.
+                // Double-write: the event reaches a loaded frontend, the pending
+                // slot covers the window before its listeners exist.
+                let app_handle = app.handle().clone();
+                app.listen("deep-link://new-url", move |event: tauri::Event| {
+                    if let Ok(urls) = serde_json::from_str::<Vec<String>>(event.payload()) {
+                        for url in &urls {
+                            if let Some(payload) = parse_auth_from_url(url) {
+                                app_handle
+                                    .state::<PendingAuthState>()
+                                    .store(payload.clone());
+                                let _ = app_handle.emit("sqlkit://auth", payload);
+                            }
                         }
                     }
-                }
-            });
+                });
 
-            // Cold start: the URL arrived via argv before any frontend
-            // listener could exist — park it for the pull above.
-            let pending = app.state::<PendingAuthState>();
-            use tauri_plugin_deep_link::DeepLinkExt;
-            if let Ok(Some(urls)) = app.deep_link().get_current() {
-                for url in &urls {
-                    if let Some(payload) = parse_auth_from_url(url.as_str()) {
-                        pending.store(payload);
+                // Cold start: the URL arrived via argv before any frontend
+                // listener could exist — park it for the pull above.
+                let pending = app.state::<PendingAuthState>();
+                use tauri_plugin_deep_link::DeepLinkExt;
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    for url in &urls {
+                        if let Some(payload) = parse_auth_from_url(url.as_str()) {
+                            pending.store(payload);
+                        }
                     }
                 }
             }
@@ -458,21 +475,28 @@ pub fn run() {
             commands::auto_map_migration_columns,
             commands::generate_ddl_for_objects,
             commands::execute_sql_content,
-            #[cfg(mobile)]
+            #[cfg(mobile_account)]
             crate::mobile_account::mobile_account,
+            crate::legal::open_legal_document,
             crate::consume_pending_auth,
             crate::entitlement::refresh_entitlement,
             crate::entitlement::get_entitlement,
-            #[cfg(desktop)]
+            #[cfg(not(mobile_account))]
             crate::entitlement::seed_entitlement,
             crate::entitlement::clear_entitlement,
             crate::session::rotate_session_now,
             crate::session::revoke_session,
-            #[cfg(desktop)]
+            #[cfg(not(mobile_account))]
             crate::session::refresh_avatar,
-            #[cfg(desktop)]
+            #[cfg(not(mobile_account))]
             crate::device_activation::activate_device,
             crate::device_activation::set_ui_locale,
+            #[cfg(target_env = "ohos")]
+            ohos_window::set_ohos_window_theme,
+            #[cfg(target_env = "ohos")]
+            ohos_account::ohos_account,
+            #[cfg(target_env = "ohos")]
+            ohos_window::ohos_session,
             #[cfg(desktop)]
             crate::mcp_bridge::get_mcp_status,
             #[cfg(desktop)]

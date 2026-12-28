@@ -84,13 +84,13 @@ private struct AppleArgs: Decodable {
   let state: String
 }
 private struct LegalArgs: Decodable {
-  let document: String
+  let url: String
 }
 
 extension MobileAccountPlugin: ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding, ASWebAuthenticationPresentationContextProviding {
   @objc func legal(_ invoke: Invoke) throws {
-    let doc = try invoke.parseArgs(LegalArgs.self).document
-    guard ["privacy", "terms"].contains(doc), let url = URL(string: "https://console.geekfun.club/legal/" + doc) else {
+    let address = try invoke.parseArgs(LegalArgs.self).url
+    guard let url = URL(string: address), url.scheme == "https", url.host == "console.geekfun.club" else {
       invoke.reject("Invalid document"); return
     }
     DispatchQueue.main.async {

@@ -38,6 +38,12 @@ jest.mock('@/components/ui/spinner', () => ({
 jest.mock('@/components/ui/destructive-confirm-dialog', () => ({
   DestructiveConfirmDialog: { template: '<div />' },
 }))
+jest.mock('@/components/ui/popover', () => Object.fromEntries(
+  ['Popover', 'PopoverContent', 'PopoverTrigger'].map(name => [
+    name,
+    { template: '<div><slot /></div>' },
+  ]),
+))
 jest.mock('@/components/ui/dialog', () => Object.fromEntries(
   ['Dialog', 'DialogContent', 'DialogTitle'].map(name => [
     name,

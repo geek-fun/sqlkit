@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-19T00:23:35Z",
+  "generatedAt": "2026-12-26T15:20:42Z",
   "title": "SQLKit Design Specification",
   "extensions": {
     "motion": [
@@ -22,10 +22,13 @@
     "rules": [
       "DESIGN.md defines the complete constraints; this file only supplements information its frontmatter cannot express.",
       "Preserve the existing blue theme and light/dark modes, prioritizing neutral work surfaces.",
-      "Primary actions and actual status have fixed color semantics; secondary toolbar actions remain neutral."
+      "Primary actions and actual status have fixed color semantics; secondary toolbar actions remain neutral.",
+      "On HarmonyOS PC, share the workspace title row with the native window buttons. Reserve their reported bounds in the rightmost header and match their colors to the effective app theme."
     ],
     "dos": [
       "Prioritize connection context, SQL, and data.",
+      "Keep HarmonyOS query tabs and actions together when space allows. Preserve the active database and schema when actions wrap.",
+      "Share the HarmonyOS tab row with table view switches. Use the available pane width to wrap search fields and settings choices. Keep the shared floating New Connection button and desktop creation cards on HarmonyOS PC.",
       "Reuse semantic tokens and shared components; verify light/dark themes and keyboard access."
     ],
     "donts": [

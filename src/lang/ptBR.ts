@@ -71,6 +71,11 @@ export const ptBR = {
     'recheckMerge': 'A prévia não é mais válida. Verifique as duas contas novamente para revisar as alterações.',
     'distinct': 'Verifique duas contas diferentes para mesclá-las.',
   },
+  legal: {
+    terms: 'Termos de Serviço',
+    privacy: 'Política de Privacidade',
+    openFailed: 'Não foi possível abrir “{document}”. Verifique o navegador padrão e tente novamente.',
+  },
   mobileAccount: {
     login: 'Iniciar sessão',
     register: 'Criar conta',
@@ -94,8 +99,6 @@ export const ptBR = {
     sent: 'Confira o código de seis dígitos no e-mail.',
     resetSent: 'Se a conta permitir, você receberá um link por e-mail.',
     agree: 'Aceito os Termos e li a Política de Privacidade.',
-    terms: 'Termos de Serviço',
-    privacy: 'Política de Privacidade',
     apple: 'Iniciar sessão com a Apple',
     google: 'Fazer login com o Google',
     confirmDelete: 'Excluir minha conta GEEKFUN permanentemente.',
@@ -308,6 +311,9 @@ export const ptBR = {
     gridView: 'Visualização em grade',
     listView: 'Visualização em lista',
     sshProfile: 'Perfil SSH',
+  },
+  ohos: {
+    filePicker: 'A seleção de arquivos não está disponível nesta versão para HarmonyOS.',
   },
   common: {
     actionsFor: 'Ações para {name}',

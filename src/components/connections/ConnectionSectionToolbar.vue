@@ -1,28 +1,47 @@
 <script setup lang="ts">
 import { Search } from 'lucide-vue-next'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { isOhos } from '@/mobile/platform'
 
-defineProps<{ empty: boolean }>()
-const connectionSearch = defineModel<string>('connectionSearch', { required: true })
+const props = defineProps<{
+  profiles?: boolean
+  count: number
+  active?: number
+  empty: boolean
+}>()
+const search = defineModel<string>('search', { required: true })
 const viewMode = defineModel<'grid' | 'list'>('viewMode', { required: true })
 const { t } = useI18n()
+const searchLabel = computed(() => t(props.profiles ? 'connectionsPage.searchSshProfiles' : 'pages.connections.search'))
 </script>
 
 <template>
-  <div class="mb-4 p-6 pt-0 flex flex-wrap gap-x-4 gap-y-2 items-center justify-between">
-    <h2 class="text-lg font-semibold">
-      {{ t('pages.connections.saved') }}
-    </h2>
-    <div class="saved-actions flex flex-wrap gap-2 max-w-full items-center">
-      <div class="max-w-full w-52 relative">
+  <div
+    class="flex flex-wrap gap-x-4 gap-y-2 items-center justify-between"
+    :class="isOhos ? 'section-toolbar' : profiles ? 'mb-2 p-6 pb-3' : 'mb-4 p-6 pt-0'"
+  >
+    <div class="flex flex-wrap gap-x-2 items-baseline">
+      <h2 :id="profiles ? 'section-profiles' : 'section-saved'" class="font-semibold" :class="isOhos ? 'text-sm' : 'text-lg'">
+        {{ t(profiles ? 'connectionsPage.sshProfilesSection' : 'pages.connections.saved') }}
+      </h2>
+      <template v-if="isOhos">
+        <span class="text-xs text-muted-foreground tabular-nums">{{ count }}</span>
+        <span v-if="active !== undefined" class="text-xs text-muted-foreground tabular-nums">
+          {{ t('pages.connections.stats.activeSessions') }} {{ active }}
+        </span>
+      </template>
+    </div>
+    <div v-if="!isOhos || count || search" class="section-actions flex flex-wrap gap-2 max-w-full items-center">
+      <div class="section-search max-w-full w-52 relative">
         <Search class="text-muted-foreground h-4 w-4 pointer-events-none left-3 top-1/2 absolute -translate-y-1/2" aria-hidden="true" />
         <Input
-          v-model="connectionSearch"
+          v-model="search"
           type="search"
-          :placeholder="t('pages.connections.search')"
-          :aria-label="t('pages.connections.search')"
+          :placeholder="searchLabel"
+          :aria-label="searchLabel"
           class="pl-9 bg-muted/50"
         />
       </div>
@@ -59,7 +78,28 @@ const { t } = useI18n()
     </div>
   </div>
 
-  <p v-if="connectionSearch.trim() && empty" class="text-sm text-muted-foreground mx-6 mb-4" role="status">
-    {{ t('pages.connections.empty.message', { query: connectionSearch.trim() }) }}
+  <p v-if="search.trim() && empty" class="text-sm text-muted-foreground" :class="{ 'mx-6 mb-4': !isOhos }" role="status">
+    {{ profiles ? t('connectionsPage.noMatchingSshProfiles') : t('pages.connections.empty.message', { query: search.trim() }) }}
   </p>
 </template>
+
+<style scoped>
+.section-toolbar {
+  margin-bottom: 10px;
+  row-gap: 8px;
+}
+
+.section-toolbar .section-actions {
+  gap: 4px;
+}
+
+@container connections-workspace (max-width: 740px) {
+  .section-toolbar .section-actions {
+    flex: 1 1 310px;
+  }
+
+  .section-search {
+    flex: 1 1 140px;
+  }
+}
+</style>

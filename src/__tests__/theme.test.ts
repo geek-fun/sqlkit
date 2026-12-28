@@ -123,6 +123,18 @@ describe('monaco theme integration', () => {
     jest.clearAllMocks()
   })
 
+  it.each([true, false])('pairs selected completion text and matches with the theme background (dark = %s)', (dark) => {
+    applyTheme(dark)
+    const tokens = dark ? themes.dark : themes.light
+    const { colors } = monaco.editor.defineTheme.mock.calls[0][1]
+    expect(colors['editorSuggestWidget.selectedForeground']).toBe(colors['editorSuggestWidget.foreground'])
+    expect(colors['editorSuggestWidget.selectedIconForeground']).toBe(colors['editorCursor.foreground'])
+    expect(colors['editorSuggestWidget.focusHighlightForeground']).toBe(colors['editorCursor.foreground'])
+    expect(colors['editorSuggestWidget.highlightForeground']).toBe(colors['editorCursor.foreground'])
+    expect(contrast(tokens['popover-foreground'], tokens.selection)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(tokens['primary-text'], tokens.selection)).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('coordinates editor, gutter and completion surfaces with the active dark tokens', () => {
     expect(applyTheme(true)).toBe('sqlkit-dark')
     expect(monaco.editor.defineTheme).toHaveBeenCalledWith('sqlkit-dark', expect.objectContaining({

@@ -27,6 +27,15 @@ export default antfu({
     'AGENTS.md',
     'docs/**',
     'src-tauri/gen/**',
+    'src-tauri/ohos/gen/**',
+    'src-tauri/ohos/Cargo.toml',
+    'src-tauri/ohos/tauri.conf.json',
+    'src-tauri/ohos/app/.hvigor/**',
+    'src-tauri/ohos/app/**/oh_modules/**',
+    'src-tauri/ohos/app/**/build/**',
+    'src-tauri/ohos/app/**/oh-package-lock.json5',
+    'src-tauri/ohos/app/AppScope/app.json5',
+    'src-tauri/ohos/app/build-profile.json5',
   ],
   rules: {
     // AGENTS.md prefers const-arrow declarations; the antfu preset's

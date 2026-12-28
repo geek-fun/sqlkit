@@ -158,6 +158,7 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
       contextmenu: true,
       formatOnPaste: true,
       formatOnType: true,
+      wordBasedSuggestions: 'off',
       suggest: { showKeywords: true, showSnippets: true },
       scrollbar: {
         verticalScrollbarSize: SCROLLBAR_SIZE,
@@ -200,7 +201,20 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
       }
     })
 
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, runCurrent)
+    // Monaco scopes actions to the owning editor. Global keybindings can run a
+    // cached tab's statement against the connection of the visible tab.
+    const owner = editor
+    const bindShortcut = (id: string, label: string, key: number, run: () => void) => {
+      const action = owner.addAction({
+        id: `sqlkit.${id}`,
+        label,
+        keybindings: [key],
+        run,
+      })
+      owner.onDidDispose(() => action.dispose())
+    }
+
+    bindShortcut('execute', 'Execute SQL', monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, runCurrent)
     if (options.readOnly)
       bindTouchEditor(editor, undefined, true)
     else
@@ -209,27 +223,27 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
     // Explain the statement at the cursor, mirroring Cmd+Enter semantics. The
     // command consumes F6 (stopPropagation), so the page-level fallback that
     // explains the whole content only fires when the editor is not focused.
-    editor.addCommand(monaco.KeyCode.F6, () => {
+    bindShortcut('explain', 'Explain SQL', monaco.KeyCode.F6, () => {
       if (!editor)
         return
       callbacks.onExplainStatement?.(getStatementToExecute(editor, statementsForExecution()))
     })
 
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+    bindShortcut('save', 'Save SQL', monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       callbacks.onSave?.(editor?.getValue() ?? '')
     })
 
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash, () => {
+    bindShortcut('comment', 'Toggle Line Comment', monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash, () => {
       editor?.trigger('keyboard', 'editor.action.commentLine', {})
     })
 
     if (callbacks.onFormat) {
-      editor.addCommand(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => {
+      bindShortcut('format', 'Format SQL', monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => {
         callbacks.onFormat?.()
       })
     }
 
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Space, () => {
+    bindShortcut('suggest', 'Trigger Suggest', monaco.KeyMod.CtrlCmd | monaco.KeyCode.Space, () => {
       editor?.trigger('keyboard', 'editor.action.triggerSuggest', {})
     })
 

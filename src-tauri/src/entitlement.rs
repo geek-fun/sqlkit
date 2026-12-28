@@ -365,7 +365,7 @@ pub(crate) fn gate_ssh_tunnel() -> Result<(), String> {
 }
 
 async fn fetch_subscriptions(token: &str) -> Result<SubscriptionCache, SubscriptionsError> {
-    #[cfg(mobile)]
+    #[cfg(mobile_account)]
     let (url, token) = (
         format!("{}/api/v1/entitlements", console::api_base_url()),
         crate::mobile_account::access(token).await.map_err(|err| {
@@ -376,7 +376,7 @@ async fn fetch_subscriptions(token: &str) -> Result<SubscriptionCache, Subscript
             }
         })?,
     );
-    #[cfg(desktop)]
+    #[cfg(not(mobile_account))]
     let url = format!("{}/api/v1/subscriptions", console::api_base_url());
     let response = console::client()
         .get(url)

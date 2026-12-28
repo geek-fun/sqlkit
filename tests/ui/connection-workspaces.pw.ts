@@ -21,6 +21,55 @@ const expectTitleHairline = async (bar: Locator, expectedColor?: string) => {
 
 test.beforeEach(({ tauri }) => setupConnections(tauri))
 
+for (const platform of ['macos', 'ohos']) {
+  test(`${platform} keeps New Connection floating while the cards scroll`, async ({ page, tauri }) => {
+    await page.setViewportSize({ width: 960, height: 600 })
+    await page.addInitScript((platform) => {
+      Object.assign(window, {
+        isTauri: true,
+        __TAURI_OS_PLUGIN_INTERNALS__: { platform },
+      })
+    }, platform)
+    if (platform === 'ohos')
+      tauri.handle('ohos_session', () => null)
+    tauri.handle('set_ohos_window_theme', () => null)
+    tauri.handle('detect_system_proxy', () => null)
+    tauri.handle('get_ai_permissions', () => ({ connection_permissions: {}, permission_defaults: {} }))
+    tauri.handle('list_connections', () => Array.from({ length: 18 }, (_, i) => ({
+      ...warehouse,
+      id: `db-${i}`,
+      name: `Database ${i}`,
+    })))
+    await page.goto('/connections')
+    const workspace = page.locator('.connections-workspace')
+    const add = workspace.getByRole('button', { name: 'Add New Connection', exact: true })
+    const ssh = workspace.getByRole('button', { name: 'Add SSH Profile', exact: true })
+    await expect(workspace.getByRole('heading', { name: 'Database 17' })).toBeVisible()
+    await expect(workspace.locator('.section-actions').getByRole('button', { name: /^Add / })).toHaveCount(0)
+    await expect(add).toHaveCount(1)
+    await expect(ssh).toHaveCount(1)
+    const frame = await workspace.boundingBox()
+    const start = await add.boundingBox()
+    expect(start!.x + start!.width).toBeCloseTo(frame!.x + frame!.width - 24)
+    expect(start!.y + start!.height).toBeCloseTo(frame!.y + frame!.height - 24)
+    const lastCard = workspace.getByRole('region', { name: 'Saved Connections' }).locator('.ui-pressable.border-dashed')
+    await expect(lastCard).not.toBeInViewport()
+    await lastCard.evaluate(card => card.scrollIntoView({ block: 'start' }))
+    await expect(lastCard).toBeInViewport({ ratio: 1 })
+    expect(await add.boundingBox()).toEqual(start)
+    const end = await lastCard.boundingBox()
+    expect(end!.y + end!.height).toBeLessThan(start!.y)
+    await add.click()
+    const form = page.getByRole('dialog', { name: 'New Connection' })
+    await expect(form).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(form).toBeHidden()
+    await expect(add).toBeFocused()
+    await workspace.getByText('Add New Connection', { exact: true }).click()
+    await expect(form).toBeVisible()
+  })
+}
+
 test('keeps the workspace frame and page titles consistent across navigation', async ({ page, tauri }) => {
   tauri.handle('plugin:app|version', () => '1.0.0')
   await page.setViewportSize({ width: 900, height: 640 })
@@ -99,6 +148,8 @@ test('filters SSH profiles and saved connections independently', async ({ page, 
   const warehouseCard = workspace.getByRole('heading', { name: warehouse.name })
   const ledgerCard = workspace.getByRole('heading', { name: ledger.name })
 
+  const sections = workspace.getByRole('heading', { name: /^(SSH Profiles|Saved Connections)$/ })
+  await expect(sections).toHaveText(['SSH Profiles', 'Saved Connections'])
   await expect(staging).toBeVisible()
   await expect(production).toBeVisible()
   await expect(warehouseCard).toBeVisible()
@@ -1011,4 +1062,51 @@ test('keeps the database tree and its content on one flush hairline', async ({ p
   await handle.press('ArrowRight')
   await expect(handle).toHaveAttribute('aria-valuenow', '266')
   await expectFlushSeam()
+})
+
+test('routes shortcuts to the focused editor after switching connections', async ({ page, tauri }) => {
+  const calls: Record<string, unknown>[] = []
+  tauri.handle('execute_query', (args) => {
+    calls.push(args)
+    return {
+      status: 'success',
+      data: {
+        columns: ['marker'],
+        rows: [
+          { marker: 'done' },
+        ],
+      },
+    }
+  })
+  tauri.handle('analyze_sql_editability_command', () => ({ editable: false }))
+  const editor = page.locator('.sql-editor-container:visible')
+  const open = async (connection: ServerConfig, sql: string) => {
+    await page.getByRole('heading', { name: connection.name }).dblclick()
+    await page.getByRole('button', { name: 'New Query', exact: true }).click()
+    await editor.click()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.insertText(sql)
+  }
+
+  await page.goto('/connections')
+  await open(warehouse, 'SELECT 11 AS marker')
+  await page.getByRole('button', { name: 'Connections', exact: true }).click()
+  await open(ledger, 'SELECT 22 AS marker')
+  await page.getByRole('tab', { name: warehouse.name }).click()
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await expect.poll(() => calls).toEqual([
+    { connectionId: warehouse.id, database: 'inventory', sql: 'SELECT 11 AS marker' },
+  ])
+  await page.keyboard.press('ControlOrMeta+Slash')
+  await expect(editor.locator('.view-line')).toHaveText('-- SELECT 11 AS marker')
+  await page.getByRole('tab', { name: ledger.name }).click()
+  await expect(editor.locator('.view-line')).toHaveText('SELECT 22 AS marker')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await expect.poll(() => calls.at(-1)).toEqual({
+    connectionId: ledger.id,
+    database: 'accounting',
+    sql: 'SELECT 22 AS marker',
+  })
 })

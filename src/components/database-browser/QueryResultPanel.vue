@@ -96,8 +96,8 @@ watch(() => props.explainPlan, (plan) => {
     activeOutputView.value = 'explain'
 })
 
-watch(() => props.results, (res) => {
-  if (res && !props.explainPlan)
+watch(() => props.isExecuting, (executing) => {
+  if (executing)
     activeOutputView.value = 'results'
 })
 
@@ -167,6 +167,8 @@ const gridError = ref<string | null>(null)
 const gridResults = ref<QueryResult | null>(null)
 const gridExecutionTimeMs = ref<number | undefined>(undefined)
 const activeFilters = ref<ColumnFilter[]>([])
+let filterRequest = 0
+let editabilityRequest = 0
 
 // ── Result editability (single-table SELECTs only) ──
 const connectionStore = useConnectionStore()
@@ -199,6 +201,7 @@ const connectionTypeForAnalysis = computed(() => {
 })
 
 async function refreshEditability() {
+  const request = ++editabilityRequest
   editability.value = { editable: false }
   editableTableName.value = undefined
   editableSchema.value = undefined
@@ -213,6 +216,8 @@ async function refreshEditability() {
       sql: props.sql,
       databaseType: connectionTypeForAnalysis.value,
     })
+    if (request !== editabilityRequest)
+      return
     editability.value = result
     if (!result.editable || !result.tableName) {
       return
@@ -228,13 +233,16 @@ async function refreshEditability() {
       schema: result.schema ?? props.schema ?? null,
       tableName: result.tableName,
     })
+    if (request !== editabilityRequest)
+      return
     editablePrimaryKeys.value = (columns ?? [])
       .filter(col => col.is_primary_key)
       .map(col => col.name)
   }
   catch {
     // Analysis is best-effort; fall back to read-only grid on failure.
-    editability.value = { editable: false }
+    if (request === editabilityRequest)
+      editability.value = { editable: false }
   }
 }
 
@@ -243,6 +251,7 @@ watch(
     props.sql,
     props.connectionId,
     props.database,
+    props.schema,
     isScriptResult.value,
   ],
   () => {
@@ -253,6 +262,8 @@ watch(
 
 // Sync from props when results change
 watch(() => props.results, (r) => {
+  filterRequest++
+  gridLoading.value = false
   selectedResult.value = '0'
   gridResults.value = r ?? null
   gridError.value = null
@@ -271,6 +282,7 @@ async function reExecuteFiltered() {
   if (isScriptResult.value || !props.connectionId || !props.sql)
     return
 
+  const request = ++filterRequest
   gridLoading.value = true
   gridError.value = null
 
@@ -293,6 +305,8 @@ async function reExecuteFiltered() {
         offset: null,
       },
     })
+    if (request !== filterRequest)
+      return
     const elapsed = Math.round(performance.now() - start)
 
     if (result.status === 'success') {
@@ -307,10 +321,12 @@ async function reExecuteFiltered() {
     }
   }
   catch (err) {
-    gridError.value = String(err)
+    if (request === filterRequest)
+      gridError.value = String(err)
   }
   finally {
-    gridLoading.value = false
+    if (request === filterRequest)
+      gridLoading.value = false
   }
 }
 

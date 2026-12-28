@@ -74,6 +74,8 @@ describe('system language detection', () => {
     ['zh-Hant', 'zhTW'],
     ['zh-hant-TW', 'zhTW'],
     ['zh-CN', 'zhCN'],
+    ['zh-Hans-CN', 'zhCN'],
+    ['zh-Hans', 'zhCN'],
     ['zh', 'zhCN'],
     ['zh-SG', 'zhCN'],
     ['pt-BR', 'ptBR'],

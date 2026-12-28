@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { open } from '@tauri-apps/plugin-dialog'
-
 import { computed, onMounted, ref } from 'vue'
+
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-
 import { previewExport } from '@/datasources/transferApi'
+
+import { open } from '@/platform/fileDialog'
 
 import { useTransferStore } from '@/store/transferStore'
 

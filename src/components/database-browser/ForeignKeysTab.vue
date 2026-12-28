@@ -60,7 +60,7 @@ onMounted(fetchForeignKeys)
     <div v-else-if="foreignKeys.length === 0" class="text-sm text-muted-foreground py-8 text-center">
       {{ t('components.foreignKeysTab.empty') }}
     </div>
-    <div v-else class="border rounded-md">
+    <div v-else class="metadata-grid border rounded-md">
       <table class="text-xs w-full">
         <thead>
           <tr class="text-left bg-muted/50">

@@ -5,6 +5,7 @@ import { computed, nextTick, onActivated, ref, watch } from 'vue'
 import DbTypeIcon from '@/components/database-browser/DbTypeIcon.vue'
 import { Button } from '@/components/ui/button'
 import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
+import { dragRegion } from '@/mobile/platform'
 
 const props = withDefaults(defineProps<{
   connections: {
@@ -168,7 +169,7 @@ defineExpose({ focusActive })
     ref="rail"
     class="workspace-rail flex flex-1 h-full min-w-0 items-center relative"
     :style="{ '--workspace-sidebar-width': `${defaultLeadWidth}px` }"
-    :data-tauri-drag-region="touch ? undefined : ''"
+    :data-tauri-drag-region="touch ? undefined : dragRegion"
   >
     <div
       v-if="!touch" class="workspace-leading-cap pointer-events-none absolute z-0"

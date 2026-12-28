@@ -11,6 +11,20 @@ The avatar menu and settings open the same in-app account sheet. Local workflows
 - For Google on iOS, add the reversed iOS OAuth client ID to `CFBundleURLTypes` under `CFBundleURLSchemes`. Google login requires an enabled Apple option on iOS. For Android, register the application ID and signing certificate with Google, configure the server audience for Credential Manager and verify the device model classification.
 - Keep signing secrets and provider private keys out of both apps. Recheck provider availability after changing the signing identity or distribution channel.
 
+## Legal documents
+
+Settings → General → About and the mobile account sheet use the same two actions.
+The client passes a document identifier and the effective UI locale to
+[`open_legal_document`](../src-tauri/src/legal.rs). The native command chooses
+Chinese for Simplified and Traditional Chinese and English for other languages.
+The webview cannot supply a destination URL through this command.
+
+Before distribution, verify that each of the four links serves its complete
+localized SqlKit article without sign-in, scripts or redirects. Test both links
+before registration and after sign-in. Change the UI language and open the
+other document without restarting. Returning from the browser must preserve
+the form, including an unchecked consent box.
+
 ## Account management
 
 Open the existing account sheet from the avatar or settings. The signed-in view uses the current account and entitlement stores. It reloads the server profile after device changes and discards the view when the login changes.
