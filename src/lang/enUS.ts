@@ -71,6 +71,11 @@ export const enUS = {
     'recheckMerge': 'This preview is no longer valid. Verify both accounts again to review the changes.',
     'distinct': 'Verify two different accounts to merge them.',
   },
+  legal: {
+    terms: 'Terms of Service',
+    privacy: 'Privacy Policy',
+    openFailed: 'Couldn’t open {document}. Check your default browser and try again.',
+  },
   mobileAccount: {
     login: 'Log in',
     register: 'Create account',
@@ -94,8 +99,6 @@ export const enUS = {
     sent: 'Check your inbox for a six-digit code.',
     resetSent: 'If your account is eligible, you’ll receive a reset link by email.',
     agree: 'I agree to the Terms and acknowledge the Privacy Policy.',
-    terms: 'Terms of Service',
-    privacy: 'Privacy Policy',
     apple: 'Sign in with Apple',
     google: 'Sign in with Google',
     confirmDelete: 'Permanently delete my GEEKFUN account.',
@@ -308,6 +311,9 @@ export const enUS = {
     gridView: 'Grid view',
     listView: 'List view',
     sshProfile: 'SSH Profile',
+  },
+  ohos: {
+    filePicker: 'File selection is not available in this HarmonyOS build.',
   },
   common: {
     actionsFor: 'Actions for {name}',

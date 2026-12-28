@@ -113,7 +113,7 @@ export function useDataGridCopy() {
 
     // Try Tauri save dialog, fallback to browser download
     try {
-      const { save } = await import('@tauri-apps/plugin-dialog')
+      const { save } = await import('@/platform/fileDialog')
       const { invoke } = await import('@tauri-apps/api/core')
       const selectedPath = await save({
         filters: [

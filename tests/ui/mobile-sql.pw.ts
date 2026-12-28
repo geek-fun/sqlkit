@@ -367,6 +367,10 @@ const openSecurity = async (page: Page, tauri: TauriMock, respond: (change: Chan
 
 test('mobile account registration, recovery and deletion stay in the app', async ({ page, tauri }) => {
   const actions: string[] = []
+  let documents: Record<string, unknown>[] = []
+  tauri.handle('open_legal_document', (args) => {
+    documents = [...documents, args]
+  })
   const email = 'sample@example.com'
   tauri.handle('mobile_account', ({ request }) => {
     const { action, change } = request as { action: string, change: Change }
@@ -400,12 +404,18 @@ test('mobile account registration, recovery and deletion stay in the app', async
   await expect(sheet).toBeVisible()
   await expect(sheet.getByText('Sign in with Google')).toHaveCount(0)
   await sheet.locator('input[name=email]').fill(email)
+  await sheet.getByRole('button', { name: 'Privacy Policy' }).tap()
+  await expect.poll(() => documents[0]).toEqual({ document: 'privacy', locale: 'en-US' })
+  await expect(sheet.locator('input[name=email]')).toHaveValue(email)
   await sheet.getByText('Forgot password?').tap()
   await submit.tap()
   await expect(sheet.getByRole('status')).toContainText('reset link')
   await sheet.getByText('Use email code').tap()
   await expect(sheet.locator('input[name=code]')).toBeVisible()
   await sheet.getByText('Create account', { exact: true }).tap()
+  await sheet.getByRole('button', { name: 'Terms of Service' }).tap()
+  await expect.poll(() => documents[1]).toEqual({ document: 'terms', locale: 'en-US' })
+  await expect(sheet.getByRole('checkbox')).not.toBeChecked()
   await sheet.getByText('Send code').tap()
   await sheet.locator('input[name=code]').fill('123456')
   await sheet.locator('input[name=password]').fill('sample-password')
@@ -417,6 +427,9 @@ test('mobile account registration, recovery and deletion stay in the app', async
   await resizeTablet(page)
   await page.getByTitle(email).tap()
   await page.getByRole('menuitem', { name: 'GEEKFUN account' }).tap()
+  await sheet.getByRole('button', { name: 'Privacy Policy' }).tap()
+  await expect.poll(() => documents[2]).toEqual({ document: 'privacy', locale: 'en-US' })
+  expect(actions).not.toContain('legal')
   await sheet.getByText('Delete account', { exact: true }).tap()
   await sheet.locator('input[name=password]').fill('sample-password')
   await expect(submit).toBeDisabled()

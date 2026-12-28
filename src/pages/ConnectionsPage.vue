@@ -2,7 +2,7 @@
 import type { ServerConnection } from '@/store'
 import type { SshProfile } from '@/store/sshProfileStore'
 import { invoke } from '@tauri-apps/api/core'
-import { Pencil, Search, Trash2 } from 'lucide-vue-next'
+import { Pencil, Trash2 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -10,17 +10,16 @@ import { isSshTunnelStrippedError, shouldStripSshTunnel } from '@/common'
 import { filterConnections } from '@/common/connectionSearch'
 import { ServerCard, ServerFormDialog } from '@/components/connections'
 import ConnectingModal from '@/components/connections/ConnectingModal.vue'
-import SavedConnectionsToolbar from '@/components/connections/SavedConnectionsToolbar.vue'
+import ConnectionSectionToolbar from '@/components/connections/ConnectionSectionToolbar.vue'
 import SshProfileDialog from '@/components/connections/SshProfileDialog.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DestructiveConfirmDialog } from '@/components/ui/destructive-confirm-dialog'
-import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { openUpgradeDialog } from '@/components/upgrade'
 import { toast } from '@/composables/useNotifications'
-import { isMobile } from '@/mobile/platform'
+import { isMobile, isOhos } from '@/mobile/platform'
 import { ConnectionStatus, useConnectionStore, useEntitlementStore } from '@/store'
 import { useSshProfileStore } from '@/store/sshProfileStore'
 
@@ -116,6 +115,20 @@ const filteredProfiles = computed(() => {
       )
     : sshProfileStore.profiles
 })
+
+const collectionClass = (mode: 'grid' | 'list', profiles: boolean) => {
+  if (isOhos) {
+    return mode === 'grid'
+      ? 'connection-grid grid gap-3'
+      : 'flex flex-col gap-2'
+  }
+  return [
+    profiles ? 'mx-6 mb-8' : 'mx-6',
+    mode === 'grid'
+      ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+      : 'flex flex-col gap-3',
+  ]
+}
 
 const stats = computed(() => ({
   total: connectionStore.connections.length,
@@ -342,8 +355,8 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
 
 <template>
   <div class="connections-workspace flex flex-col h-full relative">
-    <div class="p-6 pb-0 shrink-0 space-y-6">
-      <div class="gap-4 grid md:grid-cols-3">
+    <div v-if="!isOhos || connectError" :class="isOhos ? 'px-4 pt-3' : 'p-6 pb-0 shrink-0 space-y-6'">
+      <div v-if="!isOhos" class="gap-4 grid md:grid-cols-3">
         <Card class="p-4">
           <div class="flex items-center justify-between">
             <div>
@@ -411,7 +424,7 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
               {{ connectError }}
             </p>
           </div>
-          <button type="button" class="text-red-500 hover:text-red-700" @click="connectError = null">
+          <button type="button" class="text-red-500 hover:text-red-700" :aria-label="t('common.buttons.dismiss')" @click="connectError = null">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
               <path d="M18 6 6 18" />
               <path d="m6 6 12 12" />
@@ -421,196 +434,155 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
       </div>
     </div>
 
-    <div class="flex-1 min-h-0 overflow-y-auto">
-      <div class="mb-2 p-6 pb-3 flex flex-wrap gap-x-4 gap-y-2 items-center justify-between">
-        <h2 class="text-lg font-semibold">
-          {{ t('connectionsPage.sshProfilesSection') }}
-        </h2>
-        <div class="flex flex-wrap gap-2 max-w-full items-center">
-          <div class="max-w-full w-52 relative">
-            <Search class="text-muted-foreground h-4 w-4 pointer-events-none left-3 top-1/2 absolute -translate-y-1/2" aria-hidden="true" />
-            <Input
-              v-model="profileSearch"
-              type="search"
-              :placeholder="t('connectionsPage.searchSshProfiles')"
-              :aria-label="t('connectionsPage.searchSshProfiles')"
-              class="pl-9 bg-muted/50"
-            />
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            :aria-label="t('connectionsPage.gridView')"
-            :class="{ 'bg-accent': profileViewMode === 'grid' }"
-            @click="profileViewMode = 'grid'"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-              <rect width="7" height="7" x="3" y="3" rx="1" />
-              <rect width="7" height="7" x="14" y="3" rx="1" />
-              <rect width="7" height="7" x="14" y="14" rx="1" />
-              <rect width="7" height="7" x="3" y="14" rx="1" />
-            </svg>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            :aria-label="t('connectionsPage.listView')"
-            :class="{ 'bg-accent': profileViewMode === 'list' }"
-            @click="profileViewMode = 'list'"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-              <line x1="8" x2="21" y1="6" y2="6" />
-              <line x1="8" x2="21" y1="12" y2="12" />
-              <line x1="8" x2="21" y1="18" y2="18" />
-              <line x1="3" x2="3.01" y1="6" y2="6" />
-              <line x1="3" x2="3.01" y1="12" y2="12" />
-              <line x1="3" x2="3.01" y1="18" y2="18" />
-            </svg>
-          </Button>
-        </div>
-      </div>
-      <p v-if="profileSearch.trim() && !filteredProfiles.length" class="text-sm text-muted-foreground mx-6 mb-4" role="status">
-        {{ t('connectionsPage.noMatchingSshProfiles') }}
-      </p>
-      <div
-        class="mx-6 mb-8" :class="profileViewMode === 'grid'
-          ? 'grid gap-4 lg:grid-cols-3 sm:grid-cols-2 xl:grid-cols-4'
-          : 'flex flex-col gap-3'"
-      >
-        <div
-          v-for="profile in filteredProfiles"
-          :key="profile.id"
-          class="ui-pressable p-4 border rounded-lg cursor-pointer transition-colors duration-150 focus-visible:outline-none hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
-          role="button"
-          tabindex="0"
-          @click="openProfileEdit(profile)"
-          @keydown.enter.self.prevent="openProfileEdit(profile)"
-          @keydown.space.self.prevent="openProfileEdit(profile)"
-        >
-          <div class="flex gap-3 items-start">
-            <div class="p-1.5 rounded-lg bg-violet-100 flex shrink-0 h-10 w-10 items-center justify-center dark:bg-violet-900/30">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-violet-600 h-5 w-5 dark:text-violet-400">
-                <path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" />
-              </svg>
-            </div>
-            <div class="flex-1 min-w-0">
-              <span class="text-base font-medium block truncate">{{ profile.name }}</span>
-              <span class="text-sm text-muted-foreground block truncate">
-                {{ profile.username }}@{{ profile.host }}:{{ profile.port }}
-              </span>
-            </div>
-          </div>
-          <div class="mt-2 flex flex-wrap gap-1.5 items-center">
-            <Badge variant="outline" class="text-xs shrink-0">
-              {{ t('connectionsPage.sshProfile') }}
-            </Badge>
-            <Badge variant="outline" class="text-xs text-muted-foreground shrink-0">
-              {{ profileAuthLabel(profile) }}
-            </Badge>
-            <div class="ml-auto flex shrink-0 gap-1 items-center">
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      type="button"
-                      class="h-7 w-7"
-                      @click.stop="openProfileEdit(profile)"
-                    >
-                      <Pencil class="h-3.5 w-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>{{ t('components.serverCard.actions.edit') }}</p>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger as-child>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      type="button"
-                      class="text-destructive-text h-7 w-7 hover:text-destructive-text"
-                      @click.stop="openProfileDelete(profile)"
-                    >
-                      <Trash2 class="h-3.5 w-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>{{ t('components.serverCard.actions.delete') }}</p>
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            </div>
-          </div>
-        </div>
-
-        <div
-          class="ui-pressable p-4 border rounded-lg border-dashed flex min-h-[86px] cursor-pointer transition-colors duration-150 items-center justify-center focus-visible:outline-none hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
-          role="button"
-          tabindex="0"
-          @click="openProfileCreate"
-          @keydown.enter.self.prevent="openProfileCreate"
-          @keydown.space.self.prevent="openProfileCreate"
-        >
-          <div class="text-muted-foreground flex gap-2 items-center">
-            <span class="i-carbon-add h-4 w-4" />
-            <span class="text-sm">{{ t('connectionsPage.addSshProfile') }}</span>
-          </div>
-        </div>
-      </div>
-
-      <SavedConnectionsToolbar v-model:connection-search="connectionSearch" v-model:view-mode="viewMode" :empty="!filteredConnections.length" />
-      <div
-        class="mx-6 pb-24" :class="viewMode === 'grid'
-          ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
-          : 'flex flex-col gap-3'"
-      >
-        <ServerCard
-          v-for="connection in filteredConnections"
-          :key="connection.id"
-          :connection="connection"
-          :connection-status="getConnectionStatus(connection.id)"
-          @connect="handleConnect"
-          @dblclick="handleConnect"
-          @edit="handleEditConnection"
-          @delete="handleDeleteConnection"
-          @duplicate="handleDuplicateConnection"
-          @disconnect="handleDisconnect"
+    <div class="flex-1 min-h-0 overflow-y-auto" :class="{ 'connection-sections': isOhos }">
+      <section aria-labelledby="section-profiles">
+        <ConnectionSectionToolbar
+          v-model:search="profileSearch"
+          v-model:view-mode="profileViewMode"
+          profiles
+          :count="stats.sshProfiles"
+          :empty="!filteredProfiles.length"
         />
-
-        <Card
-          v-if="!isMobile"
-          class="ui-pressable border-dashed cursor-pointer transition-colors duration-150 hover:border-primary hover:bg-accent/50 motion-reduce:transition-none"
-          @click="handleAddConnection"
-        >
-          <div class="p-4 text-center flex flex-col min-h-40 items-center justify-center space-y-3">
-            <div class="text-muted-foreground border-2 rounded-full border-dashed flex h-10 w-10 items-center justify-center">
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5">
-                <path d="M5 12h14" />
-                <path d="M12 5v14" />
-              </svg>
+        <div :class="collectionClass(profileViewMode, true)">
+          <div
+            v-for="profile in filteredProfiles"
+            :key="profile.id"
+            class="ui-pressable p-4 border rounded-lg cursor-pointer transition-colors duration-150 focus-visible:outline-none hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
+            role="button"
+            tabindex="0"
+            @click="openProfileEdit(profile)"
+            @keydown.enter.self.prevent="openProfileEdit(profile)"
+            @keydown.space.self.prevent="openProfileEdit(profile)"
+          >
+            <div class="flex gap-3 items-start">
+              <div class="p-1.5 rounded-lg bg-violet-100 flex shrink-0 h-10 w-10 items-center justify-center dark:bg-violet-900/30">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-violet-600 h-5 w-5 dark:text-violet-400">
+                  <path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" />
+                </svg>
+              </div>
+              <div class="flex-1 min-w-0">
+                <span class="text-base font-medium block truncate">{{ profile.name }}</span>
+                <span class="text-sm text-muted-foreground block truncate">
+                  {{ profile.username }}@{{ profile.host }}:{{ profile.port }}
+                </span>
+              </div>
             </div>
-            <div>
-              <p class="font-medium">
-                {{ t('pages.connections.addNew') }}
-              </p>
-              <p class="text-sm text-muted-foreground">
-                {{ t('pages.connections.addNewHint') }}
-              </p>
+            <div class="mt-2 flex flex-wrap gap-1.5 items-center">
+              <Badge variant="outline" class="text-xs shrink-0">
+                {{ t('connectionsPage.sshProfile') }}
+              </Badge>
+              <Badge variant="outline" class="text-xs text-muted-foreground shrink-0">
+                {{ profileAuthLabel(profile) }}
+              </Badge>
+              <div class="ml-auto flex shrink-0 gap-1 items-center">
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        type="button"
+                        class="h-7 w-7"
+                        @click.stop="openProfileEdit(profile)"
+                      >
+                        <Pencil class="h-3.5 w-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{{ t('components.serverCard.actions.edit') }}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        type="button"
+                        class="text-destructive-text h-7 w-7 hover:text-destructive-text"
+                        @click.stop="openProfileDelete(profile)"
+                      >
+                        <Trash2 class="h-3.5 w-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{{ t('components.serverCard.actions.delete') }}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
             </div>
           </div>
-        </Card>
-      </div>
+
+          <div
+            class="ui-pressable p-4 border rounded-lg border-dashed flex min-h-[86px] cursor-pointer transition-colors duration-150 items-center justify-center focus-visible:outline-none hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none"
+            role="button"
+            tabindex="0"
+            @click="openProfileCreate"
+            @keydown.enter.self.prevent="openProfileCreate"
+            @keydown.space.self.prevent="openProfileCreate"
+          >
+            <div class="text-muted-foreground flex gap-2 items-center">
+              <span class="i-carbon-add h-4 w-4" />
+              <span class="text-sm">{{ t('connectionsPage.addSshProfile') }}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="section-saved" class="pb-24">
+        <ConnectionSectionToolbar
+          v-model:search="connectionSearch"
+          v-model:view-mode="viewMode"
+          :count="stats.total"
+          :active="stats.active"
+          :empty="!filteredConnections.length"
+        />
+        <div :class="collectionClass(viewMode, false)">
+          <ServerCard
+            v-for="connection in filteredConnections"
+            :key="connection.id"
+            :connection="connection"
+            :connection-status="getConnectionStatus(connection.id)"
+            @connect="handleConnect"
+            @dblclick="handleConnect"
+            @edit="handleEditConnection"
+            @delete="handleDeleteConnection"
+            @duplicate="handleDuplicateConnection"
+            @disconnect="handleDisconnect"
+          />
+
+          <Card
+            v-if="!isMobile"
+            class="ui-pressable border-dashed cursor-pointer transition-colors duration-150 hover:border-primary hover:bg-accent/50 motion-reduce:transition-none"
+            @click="handleAddConnection"
+          >
+            <div class="p-4 text-center flex flex-col min-h-40 items-center justify-center space-y-3">
+              <div class="text-muted-foreground border-2 rounded-full border-dashed flex h-10 w-10 items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5">
+                  <path d="M5 12h14" />
+                  <path d="M12 5v14" />
+                </svg>
+              </div>
+              <div>
+                <p class="font-medium">
+                  {{ t('pages.connections.addNew') }}
+                </p>
+                <p class="text-sm text-muted-foreground">
+                  {{ t('pages.connections.addNewHint') }}
+                </p>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </section>
     </div>
 
-    <!-- Floating Add Connection — INSIDE the relative page container so the
-           absolute anchor tracks the content edge even with a side panel open -->
     <button
+      type="button"
       :aria-label="t('pages.connections.addNew')"
+      :title="t('pages.connections.addNew')"
       class="ui-pressable text-white rounded-full bg-blue-600 flex h-14 w-14 cursor-pointer shadow-lg transition-colors duration-150 items-center bottom-6 right-6 justify-center absolute focus-visible:outline-none dark:bg-blue-600 hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none dark:hover:bg-blue-700"
       @click="handleAddConnection"
     >
@@ -651,6 +623,20 @@ function getConnectionStatus(connectionId: string | undefined): ConnectionStatus
 <style scoped>
 .connections-workspace {
   container: connections-workspace / inline-size;
+}
+
+.connection-sections {
+  padding: 12px 16px 0;
+}
+
+.connection-sections section + section {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--workspace-divider, hsl(var(--border)));
+}
+
+.connection-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(232px, 100%), 1fr));
 }
 
 @container connections-workspace (max-width: 560px) {

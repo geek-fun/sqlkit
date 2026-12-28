@@ -63,6 +63,7 @@ afterEach(() => {
 const mountEditor = (options: MonacoEditorOptions = {}) => {
   const sql = ref('SELECT 1;\nSELECT 2;')
   const commands = new Map<number, () => void>()
+  const disposers = new Set<() => void>()
   const decorations = {
     clear: jest.fn(),
     set: jest.fn(),
@@ -85,9 +86,15 @@ const mountEditor = (options: MonacoEditorOptions = {}) => {
     onDidChangeModelContent: jest.fn(),
     onMouseDown: jest.fn(),
     onContextMenu: jest.fn(),
-    addCommand: (code: number, fn: () => void) => commands.set(code, fn),
+    addAction: ({ keybindings, run }: { keybindings: number[], run: () => void }) => {
+      keybindings.forEach(key => commands.set(key, run))
+      return {
+        dispose: () => keybindings.forEach(key => commands.delete(key)),
+      }
+    },
+    onDidDispose: (fn: () => void) => disposers.add(fn),
     createDecorationsCollection: jest.fn(() => decorations),
-    dispose: jest.fn(),
+    dispose: jest.fn(() => disposers.forEach(fn => fn())),
     updateOptions: jest.fn(),
     trigger: jest.fn(),
   }
@@ -209,6 +216,8 @@ it('keeps commands and completion contexts isolated between editors and cancels 
   first.close()
   expect(mockCompletion.clearModel).toHaveBeenCalledWith(first.model)
   expect(first.editor.dispose).toHaveBeenCalledTimes(1)
+  expect(first.commands.size).toBe(0)
+  expect(second.commands.has(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter)).toBe(true)
   expect(first.decorations.clear).toHaveBeenCalledTimes(1)
   jest.advanceTimersByTime(150)
   expect(first.decorations.set).not.toHaveBeenCalled()

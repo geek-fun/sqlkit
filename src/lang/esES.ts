@@ -71,6 +71,11 @@ export const esES = {
     'recheckMerge': 'La vista previa ya no es válida. Vuelve a verificar ambas cuentas para revisar los cambios.',
     'distinct': 'Verifica dos cuentas distintas para fusionarlas.',
   },
+  legal: {
+    terms: 'Términos de servicio',
+    privacy: 'Política de privacidad',
+    openFailed: 'No se pudo abrir «{document}». Revisa el navegador predeterminado e inténtalo de nuevo.',
+  },
   mobileAccount: {
     login: 'Iniciar sesión',
     register: 'Crear cuenta',
@@ -94,8 +99,6 @@ export const esES = {
     sent: 'Busca el código de seis dígitos en tu correo.',
     resetSent: 'Si tu cuenta lo permite, recibirás un enlace por correo.',
     agree: 'Acepto los Términos y he leído la Política de privacidad.',
-    terms: 'Términos de servicio',
-    privacy: 'Política de privacidad',
     apple: 'Iniciar sesión con Apple',
     google: 'Iniciar sesión con Google',
     confirmDelete: 'Eliminar mi cuenta de GEEKFUN para siempre.',
@@ -308,6 +311,9 @@ export const esES = {
     gridView: 'Vista de cuadrícula',
     listView: 'Vista de lista',
     sshProfile: 'Perfil SSH',
+  },
+  ohos: {
+    filePicker: 'Esta versión para HarmonyOS no permite seleccionar archivos.',
   },
   common: {
     actionsFor: 'Acciones para {name}',

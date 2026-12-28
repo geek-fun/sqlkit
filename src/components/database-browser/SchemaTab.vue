@@ -69,7 +69,7 @@ onMounted(fetchColumns)
     <div v-else-if="error" class="text-sm text-destructive-text py-8 text-center">
       {{ error }}
     </div>
-    <div v-else class="border rounded-md">
+    <div v-else class="metadata-grid border rounded-md">
       <table class="text-xs w-full">
         <thead>
           <tr class="text-left bg-muted/50">

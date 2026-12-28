@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import type { FileDetectionResult } from '@/types/transfer'
 
-import { open } from '@tauri-apps/plugin-dialog'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-
 import { Card, CardContent } from '@/components/ui/card'
 
 import { Label } from '@/components/ui/label'
+
 import { detectFile } from '@/datasources/transferApi'
+import { open } from '@/platform/fileDialog'
 
 import { useTransferStore } from '@/store/transferStore'
 

@@ -36,7 +36,12 @@ export type CompletionContext = {
   isAfterDot: boolean
   /** True when cursor is inside a comment (line or block) → no suggestions. */
   inComment: boolean
+  inString?: boolean
+  expectsTable?: boolean
 }
+
+export const columnKey = (connId: string, database: string, schema: string | undefined, table: string) =>
+  `${connId}|${database}|${schema ?? ''}|${table}`
 
 /** Column metadata as surfaced for completion. */
 export type ColumnSuggestion = {

@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { ExportFormat, ExportSource, TransferResult, TransferScope } from '@/types/transfer'
 
-import { open } from '@tauri-apps/plugin-dialog'
 import { computed, ref, watch } from 'vue'
-
 import { useI18n } from 'vue-i18n'
+
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -12,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { executeExport } from '@/datasources/transferApi'
+import { open } from '@/platform/fileDialog'
 import { ConnectionStatus, useConnectionStore } from '@/store/connectionStore'
 import { useDatabaseStore } from '@/store/databaseStore'
 import { useTransferStore } from '@/store/transferStore'

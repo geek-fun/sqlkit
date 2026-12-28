@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { save as showSaveDialog } from '@tauri-apps/plugin-dialog'
+import { save as showSaveDialog } from '@/platform/fileDialog'
 
 export type SaveResult = {
   success: boolean

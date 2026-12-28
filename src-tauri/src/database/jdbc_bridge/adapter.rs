@@ -53,6 +53,7 @@ impl JdbcBridgeAdapter {
     }
 
     pub(crate) async fn prepare(db_type: DatabaseType) -> DbResult<PreparedJdbc> {
+        super::require_jvm()?;
         let driver_id =
             super::registry::DriverRegistry::registry_key(db_type).ok_or_else(|| {
                 DbError::Connection(format!("No driver registry entry for {:?}", db_type))
@@ -132,9 +133,11 @@ impl JdbcBridgeAdapter {
         if prepared.driver_direct_failed {
             match &result {
                 Ok(()) => download::emit_complete(prepared.driver_id, DownloadKind::Driver),
-                Err(error) => {
-                    download::emit_error(prepared.driver_id, DownloadKind::Driver, error.to_string())
-                }
+                Err(error) => download::emit_error(
+                    prepared.driver_id,
+                    DownloadKind::Driver,
+                    error.to_string(),
+                ),
             }
         }
         result

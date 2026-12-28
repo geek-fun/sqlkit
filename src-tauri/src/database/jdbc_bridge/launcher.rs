@@ -92,6 +92,7 @@ impl JdbcBridgeLauncher {
     }
 
     pub fn start(&mut self, jvm_args: &[String]) -> DbResult<()> {
+        super::require_jvm()?;
         let java = Self::detect_java().ok_or_else(|| {
             DbError::Connection(
                 "Java not found. Install a JRE or call download_jre() to use the bundled JRE."
@@ -151,6 +152,7 @@ impl JdbcBridgeLauncher {
 
     /// Start the Java bridge process with additional driver JARs on the classpath.
     pub fn start_with_drivers(&mut self, driver_jars: Vec<PathBuf>) -> DbResult<()> {
+        super::require_jvm()?;
         let java = Self::detect_java().ok_or_else(|| {
             DbError::Connection(
                 "Java not found. Install a JRE or call download_managed_jre() to use the bundled JRE."

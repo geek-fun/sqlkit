@@ -14,6 +14,7 @@ import {
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Spinner } from '@/components/ui/spinner'
 import { useDeviceStore } from '@/store/deviceStore'
+import { useEntitlementStore } from '@/store/entitlementStore'
 
 const deviceStore = useDeviceStore()
 const { t } = useI18n()
@@ -44,7 +45,7 @@ watch(
 function platformIcon(platform: string) {
   if (platform === 'macos')
     return Laptop
-  if (platform === 'windows')
+  if (platform === 'windows' || platform === 'ohos')
     return Monitor
   if (platform === 'linux')
     return Server
@@ -52,7 +53,12 @@ function platformIcon(platform: string) {
 }
 
 function platformLabel(platform: string): string {
-  const labels: Record<string, string> = { macos: 'macOS', windows: 'Windows', linux: 'Linux' }
+  const labels: Record<string, string> = {
+    macos: 'macOS',
+    windows: 'Windows',
+    linux: 'Linux',
+    ohos: 'HarmonyOS PC',
+  }
   return labels[platform] ?? platform
 }
 
@@ -70,7 +76,10 @@ function formatLastSeen(value?: string | null): string {
 
 async function handleReplace() {
   replaceError.value = ''
+  const completingLogin = Boolean(deviceStore.pendingLogin)
   const ok = await deviceStore.replaceDevice(selectedDeviceId.value)
+  if (ok && completingLogin)
+    await useEntitlementStore().refreshEntitlement(true)
   if (!ok && deviceStore.showReplaceDialog) {
     replaceError.value = t('device.replaceFailed')
     if (selectableDevices.value.length > 0) {
@@ -80,7 +89,7 @@ async function handleReplace() {
 }
 
 function handleOpenChange(open: boolean) {
-  if (!open) {
+  if (!open && !deviceStore.activating) {
     deviceStore.dismissReplaceDialog()
   }
 }
@@ -88,7 +97,7 @@ function handleOpenChange(open: boolean) {
 
 <template>
   <Dialog :open="deviceStore.showReplaceDialog" @update:open="handleOpenChange">
-    <DialogContent class="device-replace-dialog">
+    <DialogContent class="device-replace-dialog" :show-close="!deviceStore.activating">
       <DialogHeader>
         <DialogTitle>{{ $t('device.replaceTitle') }}</DialogTitle>
         <DialogDescription>{{ $t('device.replaceDescription', { limit: limitInfo?.limit ?? 0 }) }}</DialogDescription>
@@ -100,6 +109,7 @@ function handleOpenChange(open: boolean) {
 
       <RadioGroup
         v-model="selectedDeviceId"
+        :disabled="deviceStore.activating"
         class="device-list"
         @update:model-value="replaceError = ''"
       >
@@ -134,7 +144,7 @@ function handleOpenChange(open: boolean) {
       </p>
 
       <div class="dialog-actions">
-        <Button variant="outline" @click="deviceStore.dismissReplaceDialog()">
+        <Button variant="outline" :disabled="deviceStore.activating" @click="deviceStore.dismissReplaceDialog()">
           {{ $t('common.buttons.cancel') }}
         </Button>
         <Button :disabled="!selectedDeviceId || deviceStore.activating" @click="handleReplace">

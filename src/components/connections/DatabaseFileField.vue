@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { DatabaseFileAssessment, DatabaseFileFormat, DatabaseFileProbe, RecentDatabaseEntry } from '@/utils/databaseFiles'
 import { invoke } from '@tauri-apps/api/core'
-import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -9,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from '@/composables/useNotifications'
+import { open as openDialog, save as saveDialog } from '@/platform/fileDialog'
 import {
   assessDatabaseFile,
   DUCKDB_EXTENSIONS,

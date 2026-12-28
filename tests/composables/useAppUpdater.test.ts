@@ -78,3 +78,22 @@ it('keeps skipped releases discoverable in Settings, including an in-flight star
   expect(updater.updateInfo.value?.version).toBe('2.0.0')
   expect(release.downloadAndInstall).not.toHaveBeenCalled()
 })
+
+it('never invokes the desktop updater on HarmonyOS, including for a stale release', async () => {
+  document.documentElement.classList.add('ohos-app')
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const { useAppUpdater } = await import('@/composables/useAppUpdater')
+      const { check } = await import('@tauri-apps/plugin-updater')
+      const ohos = useAppUpdater()
+      ohos.updateInfo.value = release
+      expect(await ohos.checkForUpdates(true, { includeSkipped: true })).toBeNull()
+      await ohos.downloadAndInstall()
+      expect(check).not.toHaveBeenCalled()
+      expect(release.downloadAndInstall).not.toHaveBeenCalled()
+    })
+  }
+  finally {
+    document.documentElement.classList.remove('ohos-app')
+  }
+})

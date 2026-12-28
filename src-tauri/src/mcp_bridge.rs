@@ -770,6 +770,7 @@ pub fn sync_with_entitlement(handle: &AppHandle) {
     });
 }
 
+#[cfg(desktop)]
 fn auto_start_if_entitled(handle: &AppHandle) {
     use tauri::Manager;
 
@@ -810,6 +811,7 @@ fn auto_start_if_entitled(handle: &AppHandle) {
     });
 }
 
+#[cfg(desktop)]
 async fn shutdown_if_running(handle: &AppHandle) {
     if let Some(task) = send_shutdown(handle).await {
         let _ = task.await;

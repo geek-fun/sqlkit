@@ -71,6 +71,11 @@ export const koKR = {
     'recheckMerge': '미리 보기가 만료되었습니다. 두 계정을 다시 인증하고 변경사항을 확인하세요.',
     'distinct': '서로 다른 두 계정을 인증하세요.',
   },
+  legal: {
+    terms: '이용 약관',
+    privacy: '개인정보 처리방침',
+    openFailed: '{document} 문서를 열지 못했습니다. 기본 브라우저를 확인하고 다시 시도하세요.',
+  },
   mobileAccount: {
     login: '로그인',
     register: '계정 만들기',
@@ -94,8 +99,6 @@ export const koKR = {
     sent: '이메일로 받은 6자리 코드를 확인하세요.',
     resetSent: '재설정이 가능한 계정이면 이메일로 링크를 보내 드립니다.',
     agree: '이용 약관에 동의하며 개인정보 처리방침을 읽었습니다.',
-    terms: '이용 약관',
-    privacy: '개인정보 처리방침',
     apple: 'Apple로 로그인',
     google: 'Google 계정으로 로그인',
     confirmDelete: 'GEEKFUN 계정을 영구 삭제합니다.',
@@ -308,6 +311,9 @@ export const koKR = {
     gridView: '그리드 보기',
     listView: '목록 보기',
     sshProfile: 'SSH 프로필',
+  },
+  ohos: {
+    filePicker: '이 HarmonyOS 버전에서는 파일을 선택할 수 없습니다.',
   },
   common: {
     actionsFor: '{name} 작업',

@@ -6,6 +6,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import ProBadge from '@/components/upgrade/ProBadge.vue'
 import { useLiquidIndicator } from '@/composables/useLiquidIndicator'
+import { dragRegion } from '@/mobile/platform'
 
 const props = defineProps<{
   hideDivider?: boolean
@@ -97,7 +98,7 @@ const {
     />
 
     <!-- Top clearance for macOS traffic lights (0px on other platforms / fullscreen) -->
-    <div v-if="!touch" class="shrink-0 h-[var(--app-rail-top-inset,0px)]" data-tauri-drag-region aria-hidden="true" />
+    <div v-if="!touch" class="shrink-0 h-[var(--app-rail-top-inset,0px)]" :data-tauri-drag-region="dragRegion" aria-hidden="true" />
 
     <!-- User identity (was the logo; the app mark moved to the title bar) -->
     <div class="rail-identity flex h-12 items-center justify-center relative z-10">

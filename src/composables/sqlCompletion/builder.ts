@@ -5,7 +5,8 @@
  * Output: Suggestion[] — no I/O, no monaco, no document access.
  */
 
-import type { ColumnSuggestion, CompletionContext, DialectProfile, SchemaSnapshot, Suggestion, TableRef } from './types'
+import type { CompletionContext, DialectProfile, SchemaSnapshot, Suggestion } from './types'
+import { columnKey } from './types'
 
 const MAX_SUGGESTIONS = 100
 
@@ -19,8 +20,8 @@ const ORDER: Record<Suggestion['kind'], number> = {
   keyword: 0,
   function: 1,
   type: 2,
-  table: 3,
-  column: 4,
+  table: 4,
+  column: 3,
   schema: 5,
   database: 6,
 }
@@ -67,115 +68,113 @@ function typeSuggestions(word: string, dialect: DialectProfile): Suggestion[] {
     .map(t => ({ label: t, kind: 'type' as const, insertText: t }))
 }
 
-/**
- * Build completion suggestions for the given context.
- *
- * - After a dot → only object suggestions (columns of the active table when
- *   the qualifier is an alias/table; tables of a schema/db; databases when
- *   no qualifier match). No keywords after a dot.
- * - Otherwise → keywords + functions + types + tables + schemas + databases.
- */
-export function buildSuggestions(
+export const columnTargets = (
   ctx: CompletionContext,
   snapshot: SchemaSnapshot,
   dialect: DialectProfile,
   opts: BuilderOptions,
-): Suggestion[] {
-  if (ctx.inComment)
+) => {
+  const db = opts.currentDb ?? snapshot.databases[0]?.name
+  if (!db || ctx.inComment || ctx.inString || ctx.expectsTable)
     return []
-
-  if (ctx.isAfterDot) {
-    return buildObjectSuggestions(ctx, snapshot, dialect, opts).slice(0, MAX_SUGGESTIONS)
-  }
-
-  // With an empty word, keyword/function/type suggestions are noise (they would
-  // all match); only object names are useful, e.g. tables right after FROM.
-  const lexical: Suggestion[] = ctx.word === ''
-    ? []
-    : [
-        ...keywordSuggestions(ctx.word, dialect),
-        ...functionSuggestions(ctx.word, dialect),
-        ...typeSuggestions(ctx.word, dialect),
-      ]
-  const suggestions: Suggestion[] = [
-    ...lexical,
-    ...buildTableSuggestions(ctx, snapshot, opts),
-    ...buildSchemaSuggestions(ctx, snapshot, opts),
-    ...buildDatabaseSuggestions(ctx, snapshot),
-  ]
-  return suggestions.sort(compareSuggestions).slice(0, MAX_SUGGESTIONS)
+  const refs = ctx.isAfterDot
+    ? (ctx.activeTable
+        ? [ctx.activeTable]
+        : [])
+    : ctx.tableRefs
+  const mysql = dialect.id === 'mysql'
+  const defaultSchema = dialect.id === 'pgsql' && snapshot.schemasByDb[db]?.includes('public')
+    ? 'public'
+    : undefined
+  return refs.map((ref) => {
+    const database = mysql
+      ? ref.schema ?? db
+      : db
+    const schema = mysql
+      ? undefined
+      : ref.schema ?? opts.currentSchema ?? defaultSchema
+    const table = snapshot.derivedTables[ref.table] ?? ref.table
+    const key = columnKey(opts.connectionId, database, schema, table)
+    const scope = schema
+      ? `${database}.${schema}`
+      : database
+    return {
+      database,
+      schema,
+      table,
+      key,
+      scope,
+      qualifier: ref.alias ?? ref.table,
+    }
+  })
 }
 
-function buildObjectSuggestions(
+const columnSuggestions = (
   ctx: CompletionContext,
   snapshot: SchemaSnapshot,
   dialect: DialectProfile,
   opts: BuilderOptions,
-): Suggestion[] {
-  const segments = ctx.qualifier.split('.').filter(Boolean)
-  const first = segments[0] ?? ''
-
-  // `alias.` or `table.` → columns of that table.
-  const active = ctx.activeTable
-  if (active) {
-    const realName = snapshot.derivedTables[active.table] ?? active.table
-    const columns = collectColumns(snapshot, opts.connectionId, opts.currentDb, opts.currentSchema, { ...active, table: realName })
-    if (columns.length > 0) {
-      return columns
-        .filter(c => matchesPrefix(c.name, ctx.word))
-        .map(c => ({
-          label: c.name,
-          kind: 'column' as const,
-          insertText: c.name,
-          detail: c.dataType,
-          documentation: c.isPrimaryKey ? 'Primary key' : undefined,
-        }))
-        .sort(compareSuggestions)
+): Suggestion[] => {
+  const targets = columnTargets(ctx, snapshot, dialect, opts)
+  const columns = targets.flatMap(({ key, qualifier }) =>
+    (snapshot.columnsByTable[key] ?? [])
+      .filter(c => matchesPrefix(c.name, ctx.word))
+      .map(column => ({ column, qualifier })),
+  )
+  const names = new Set<string>()
+  const duplicates = new Set<string>()
+  columns.forEach(({ column }) => {
+    if (names.has(column.name))
+      duplicates.add(column.name)
+    names.add(column.name)
+  })
+  return columns.map(({ column, qualifier }) => {
+    const ambiguous = duplicates.has(column.name)
+    return {
+      label: column.name,
+      kind: 'column',
+      insertText: ambiguous
+        ? `${qualifier}.${column.name}`
+        : column.name,
+      detail: ambiguous
+        ? [qualifier, column.dataType].filter(Boolean).join(' · ')
+        : column.dataType,
+      documentation: column.isPrimaryKey ? 'Primary key' : undefined,
     }
-  }
+  })
+}
 
-  // `schema.` → tables of that schema (or db when no schema support).
-  if (first && snapshot.hasSchemaData) {
-    const db = opts.currentDb ?? snapshot.databases[0]?.name ?? ''
-    if (db) {
-      const schemaKey = dialect.supportsSchemaQualification && opts.currentSchema
-        ? `${db}.${first}`
-        : db
-      const tables = snapshot.tablesByKey[schemaKey] ?? snapshot.tablesByKey[db] ?? []
-      const filtered = tables.filter(t => matchesPrefix(t, ctx.word))
-      if (filtered.length > 0 || segments.length >= 2) {
-        return filtered
-          .map(t => ({ label: t, kind: 'table' as const, insertText: t }))
-          .sort(compareSuggestions)
-      }
-    }
-  }
+const buildObjectSuggestions = (
+  ctx: CompletionContext,
+  snapshot: SchemaSnapshot,
+  dialect: DialectProfile,
+  opts: BuilderOptions,
+): Suggestion[] => {
+  if (ctx.activeTable && !ctx.expectsTable)
+    return columnSuggestions(ctx, snapshot, dialect, opts).sort(compareSuggestions)
 
-  // `db.` → schemas.
-  if (segments.length === 1) {
-    const schemas = snapshot.schemasByDb[first] ?? []
-    return schemas
-      .filter(s => matchesPrefix(s, ctx.word))
-      .map(s => ({ label: s, kind: 'schema' as const, insertText: s }))
+  const segments = ctx.qualifier.split('.').map(s => s.trim().replace(/^["`]|["`]$/g, '')).filter(Boolean)
+  const db = opts.currentDb ?? snapshot.databases[0]?.name
+  const first = segments[0]
+  if (!first || segments.length > 2)
+    return []
+  const scope = segments.length === 2
+    ? segments.join('.')
+    : dialect.id === 'mysql' || first === db
+      ? first
+      : `${db}.${first}`
+  const tables = snapshot.tablesByKey[scope]
+  if (tables) {
+    return tables.filter(t => matchesPrefix(t, ctx.word))
+      .map(t => ({ label: t, kind: 'table' as const, insertText: t }))
       .sort(compareSuggestions)
   }
-
-  return []
-}
-
-function collectColumns(
-  snapshot: SchemaSnapshot,
-  connectionId: string,
-  currentDb: string | null,
-  currentSchema: string | null,
-  active: TableRef,
-): ColumnSuggestion[] {
-  const db = currentDb ?? snapshot.databases[0]?.name ?? ''
-  if (!db)
-    return []
-  const schema = active.schema ?? currentSchema ?? ''
-  const key = `${connectionId}|${db}|${schema}|${active.table}`
-  return snapshot.columnsByTable[key] ?? []
+  const schemas = segments.length === 1
+    ? snapshot.schemasByDb[first] ?? []
+    : []
+  return schemas.filter(s => matchesPrefix(s, ctx.word))
+    .map(s => ({ label: s, kind: 'schema' as const, insertText: s }))
+    .sort(compareSuggestions)
 }
 
 function buildTableSuggestions(ctx: CompletionContext, snapshot: SchemaSnapshot, opts: BuilderOptions): Suggestion[] {
@@ -206,4 +205,36 @@ function buildDatabaseSuggestions(ctx: CompletionContext, snapshot: SchemaSnapsh
   return snapshot.databases
     .filter(d => matchesPrefix(d.name, ctx.word))
     .map(d => ({ label: d.name, kind: 'database' as const, insertText: d.name }))
+}
+
+export function buildSuggestions(
+  ctx: CompletionContext,
+  snapshot: SchemaSnapshot,
+  dialect: DialectProfile,
+  opts: BuilderOptions,
+): Suggestion[] {
+  if (ctx.inComment || ctx.inString)
+    return []
+
+  if (ctx.isAfterDot) {
+    return buildObjectSuggestions(ctx, snapshot, dialect, opts).slice(0, MAX_SUGGESTIONS)
+  }
+
+  // With an empty word, keyword/function/type suggestions are noise (they would
+  // all match); only object names are useful, e.g. tables right after FROM.
+  const lexical: Suggestion[] = ctx.word === ''
+    ? []
+    : [
+        ...keywordSuggestions(ctx.word, dialect),
+        ...functionSuggestions(ctx.word, dialect),
+        ...typeSuggestions(ctx.word, dialect),
+      ]
+  const suggestions: Suggestion[] = [
+    ...lexical,
+    ...columnSuggestions(ctx, snapshot, dialect, opts),
+    ...buildTableSuggestions(ctx, snapshot, opts),
+    ...buildSchemaSuggestions(ctx, snapshot, opts),
+    ...buildDatabaseSuggestions(ctx, snapshot),
+  ]
+  return suggestions.sort(compareSuggestions).slice(0, MAX_SUGGESTIONS)
 }

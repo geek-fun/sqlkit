@@ -117,6 +117,26 @@ async fn test_simple_query() {
 
 #[tokio::test]
 #[ignore]
+async fn test_script_retains_all_row_producing_results() {
+    let mut adapter = MySQLAdapter::new(get_test_config());
+    adapter.connect().await.unwrap();
+    let result = adapter
+        .execute_query("SELECT 'a;b' AS first_marker; SELECT 2 AS empty_value WHERE 1=0; SELECT 3 AS last_marker")
+        .await
+        .unwrap();
+    assert_eq!(result.result_sets.len(), 3);
+    assert_eq!(result.result_sets[0].columns, ["first_marker"]);
+    assert_eq!(result.result_sets[1].columns, ["empty_value"]);
+    assert!(result.result_sets[1].rows.is_empty());
+    assert_eq!(result.columns, ["last_marker"]);
+    assert_eq!(result.result_sets[2].rows, result.rows);
+    let next = adapter.execute_query("SELECT 4").await.unwrap();
+    assert!(next.result_sets.is_empty());
+    adapter.disconnect().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore]
 async fn test_create_and_query_table() {
     let config = get_test_config();
     let mut adapter = MySQLAdapter::new(config);

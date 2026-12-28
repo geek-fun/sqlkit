@@ -175,6 +175,27 @@ describe('schemaMetadataService — level B (column cache)', () => {
     await expect(svc.prefetchColumns('c1', 'app', 'public', ['users'])).resolves.toBeUndefined()
     expect(svc.getColumns('c1', 'app', 'public', 'users')).toEqual([])
   })
+
+  it('deduplicates cold requests and ignores stale responses after schema refresh', async () => {
+    const service = new SchemaMetadataService()
+    const fetch = () => service.fetchTableColumns('c1', 'app', 'public', 'users')
+    mockInvoke.mockResolvedValueOnce([
+      { name: 'old' },
+    ]).mockResolvedValueOnce([
+      { name: 'new' },
+    ])
+    const first = fetch()
+    const second = fetch()
+    expect(mockInvoke).toHaveBeenCalledTimes(1)
+    service.clearColumnCache('c1', 'app', 'public')
+    await Promise.all([
+      first,
+      second,
+      fetch(),
+    ])
+    expect(mockInvoke).toHaveBeenCalledTimes(2)
+    expect((await fetch()).map(c => c.name)).toEqual(['new'])
+  })
 })
 
 describe('schemaMetadataService — level C (derived tables)', () => {

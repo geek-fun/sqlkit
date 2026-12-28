@@ -71,6 +71,11 @@ export const zhTW = {
     'recheckMerge': '此合併預覽已失效，請重新驗證兩個帳號並核對變更。',
     'distinct': '請分別驗證兩個不同的帳號。',
   },
+  legal: {
+    terms: '使用者協議',
+    privacy: '隱私權政策',
+    openFailed: '無法開啟《{document}》。請檢查預設瀏覽器後重試。',
+  },
   mobileAccount: {
     login: '登入',
     register: '建立帳號',
@@ -93,9 +98,7 @@ export const zhTW = {
     sendReset: '傳送重設連結',
     sent: '請查看郵件中的六位數驗證碼。',
     resetSent: '若帳號支援重設，你將收到重設密碼的郵件。',
-    agree: '我同意服務條款並已閱讀隱私權政策。',
-    terms: '服務條款',
-    privacy: '隱私權政策',
+    agree: '我同意《使用者協議》並已閱讀《隱私權政策》。',
     apple: '使用 Apple 登入',
     google: '使用 Google 登入',
     confirmDelete: '永久刪除我的 GEEKFUN 帳號。',
@@ -307,6 +310,9 @@ export const zhTW = {
     gridView: '網格檢視',
     listView: '清單檢視',
     sshProfile: 'SSH 設定檔',
+  },
+  ohos: {
+    filePicker: '目前的鴻蒙版本尚不支援選取檔案。',
   },
   common: {
     actionsFor: '{name}的操作',

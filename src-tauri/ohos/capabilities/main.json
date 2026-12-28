@@ -1,0 +1,5 @@
+{
+  "identifier": "ohos-main",
+  "windows": ["main"],
+  "permissions": ["core:default", "store:default", "os:default", "opener:default"]
+}

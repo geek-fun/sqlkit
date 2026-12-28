@@ -1,5 +1,6 @@
 import { platform } from '@tauri-apps/plugin-os'
 import { computed, ref } from 'vue'
+import { isOhos } from '@/mobile/platform'
 
 const platformCache = ref<string | null>(null)
 const platformReady = ref(false)
@@ -9,7 +10,9 @@ async function getPlatform(): Promise<string> {
     return platformCache.value
   }
   try {
-    const p = await platform()
+    const p = isOhos
+      ? 'ohos'
+      : await platform()
     platformCache.value = p
     platformReady.value = true
     return p

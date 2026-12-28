@@ -15,7 +15,7 @@ import { PaidGate } from '@/components/upgrade'
 import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
 import { useDataStudioChatAgent } from '@/composables/useDataStudioChatAgent'
 import { usePlatform } from '@/composables/usePlatform'
-import { isMobile } from '@/mobile/platform'
+import { dragRegion, isMobile } from '@/mobile/platform'
 import { useAppStore } from '@/store'
 import { DatabaseType, useConnectionStore } from '@/store/connectionStore'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -444,7 +444,7 @@ function syncAllProviderModels() {
           </TooltipTrigger>
           <TooltipContent>{{ sidebarLabel }}</TooltipContent>
         </Tooltip>
-        <div class="flex-1 h-full min-w-1" :data-tauri-drag-region="isMobile ? undefined : ''" />
+        <div class="flex-1 h-full min-w-1" :data-tauri-drag-region="dragRegion" />
         <div class="flex shrink-0 gap-0.5 items-center">
           <Tooltip>
             <TooltipTrigger as-child>
@@ -508,7 +508,7 @@ function syncAllProviderModels() {
         <span v-if="activeSession?.pinned_at != null" aria-hidden="true" class="i-lucide-pin text-muted-foreground shrink-0 h-3.5 w-3.5" />
       </Transition>
       <Transition name="title-swap" mode="out-in">
-        <h1 :key="sessionTitle" class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle" :data-tauri-drag-region="isMobile ? undefined : ''">
+        <h1 :key="sessionTitle" class="text-body font-medium min-w-0 select-none truncate" :title="sessionTitle" :data-tauri-drag-region="dragRegion">
           {{ sessionTitle }}
         </h1>
       </Transition>

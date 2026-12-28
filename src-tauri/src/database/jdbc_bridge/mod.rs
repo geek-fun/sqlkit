@@ -33,3 +33,12 @@ pub use pool::{JdbcBridgeConnection, JdbcBridgePool};
 pub use protocol::{
     JdbcMethod, JdbcRequest, JdbcResponse, ResolveDriverParams, ResolveDriverResult,
 };
+
+pub(super) fn require_jvm() -> crate::database::error::DbResult<()> {
+    if cfg!(mobile) {
+        return Err(crate::database::error::DbError::UnsupportedOperation(
+            "JDBC requires a desktop JVM".into(),
+        ));
+    }
+    Ok(())
+}

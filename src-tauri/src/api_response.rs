@@ -235,8 +235,14 @@ fn parse_query_execution_error(msg: &str) -> ApiError {
     // Extract structured information from the error message
     let (main_msg, details, hint) = extract_error_parts(msg);
 
+    // The MySQL adapter appends the server code and state even for localized errors.
+    let mysql_code = msg
+        .rsplit_once("[Error Code: ")
+        .and_then(|(_, tail)| tail.split_once("] [SQL State: "))
+        .and_then(|(code, _)| code.parse::<u16>().ok());
+
     // Check for constraint violations
-    if msg_lower.contains("foreign key") || msg_lower.contains("violates foreign key constraint") {
+    if matches!(mysql_code, Some(1451 | 1452)) || msg_lower.contains("foreign key") {
         return build_api_error(
             error_codes::FOREIGN_KEY_VIOLATION,
             "Foreign key constraint violation",
@@ -246,7 +252,10 @@ fn parse_query_execution_error(msg: &str) -> ApiError {
         );
     }
 
-    if msg_lower.contains("unique") || msg_lower.contains("duplicate key") {
+    if mysql_code == Some(1062)
+        || msg_lower.contains("unique")
+        || msg_lower.contains("duplicate key")
+    {
         return build_api_error(
             error_codes::UNIQUE_VIOLATION,
             "Unique constraint violation",
@@ -256,7 +265,10 @@ fn parse_query_execution_error(msg: &str) -> ApiError {
         );
     }
 
-    if msg_lower.contains("not null") || msg_lower.contains("null value") {
+    if mysql_code == Some(1048)
+        || msg_lower.contains("not null")
+        || msg_lower.contains("null value")
+    {
         return build_api_error(
             error_codes::NOT_NULL_VIOLATION,
             "NOT NULL constraint violation",
@@ -290,7 +302,10 @@ fn parse_query_execution_error(msg: &str) -> ApiError {
     }
 
     // Check for syntax errors
-    if msg_lower.contains("syntax error") || msg_lower.contains("parse error") {
+    if mysql_code == Some(1064)
+        || msg_lower.contains("syntax error")
+        || msg_lower.contains("parse error")
+    {
         return build_api_error(
             error_codes::QUERY_SYNTAX_ERROR,
             "SQL syntax error",
@@ -301,27 +316,28 @@ fn parse_query_execution_error(msg: &str) -> ApiError {
     }
 
     // Check for resource not found
-    if msg_lower.contains("does not exist") || msg_lower.contains("not found") {
-        if msg_lower.contains("table") || msg_lower.contains("relation") {
-            return build_api_error(
-                error_codes::TABLE_NOT_FOUND,
-                "Table does not exist",
-                &main_msg,
-                details.as_deref(),
-                hint.or(Some(
-                    "Ensure the table name is correct and exists in the database",
-                )),
-            );
-        }
-        if msg_lower.contains("column") {
-            return build_api_error(
-                error_codes::COLUMN_NOT_FOUND,
-                "Column does not exist",
-                &main_msg,
-                details.as_deref(),
-                hint.or(Some("Check the column name in your query")),
-            );
-        }
+    let missing = msg_lower.contains("does not exist") || msg_lower.contains("not found");
+    if mysql_code == Some(1146)
+        || (missing && (msg_lower.contains("table") || msg_lower.contains("relation")))
+    {
+        return build_api_error(
+            error_codes::TABLE_NOT_FOUND,
+            "Table does not exist",
+            &main_msg,
+            details.as_deref(),
+            hint.or(Some(
+                "Ensure the table name is correct and exists in the database",
+            )),
+        );
+    }
+    if mysql_code == Some(1054) || (missing && msg_lower.contains("column")) {
+        return build_api_error(
+            error_codes::COLUMN_NOT_FOUND,
+            "Column does not exist",
+            &main_msg,
+            details.as_deref(),
+            hint.or(Some("Check the column name in your query")),
+        );
     }
 
     // Check for duplicate objects (indexes, tables, etc.)
@@ -410,4 +426,26 @@ fn build_api_error(
     }
 
     error
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mysql_query_errors_preserve_details_and_match_the_server_code() {
+        for (code, state, expected) in [
+            (1064, "42000", error_codes::QUERY_SYNTAX_ERROR),
+            (1146, "42S02", error_codes::TABLE_NOT_FOUND),
+            (1054, "42S22", error_codes::COLUMN_NOT_FOUND),
+            (1062, "23000", error_codes::UNIQUE_VIOLATION),
+            (1048, "23000", error_codes::NOT_NULL_VIOLATION),
+            (1452, "23000", error_codes::FOREIGN_KEY_VIOLATION),
+        ] {
+            let msg = format!("Server message [Error Code: {code}] [SQL State: {state}]");
+            let error = parse_query_execution_error(&msg);
+            assert_eq!(error.code, expected);
+            assert_eq!(error.details.as_deref(), Some(msg.as_str()));
+        }
+    }
 }

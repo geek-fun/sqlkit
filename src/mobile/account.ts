@@ -1,11 +1,16 @@
+import type { DeviceLimitInfo } from '@/store/deviceStore'
 import { invoke } from '@tauri-apps/api/core'
 import { shallowRef } from 'vue'
-import { isMobile } from './platform'
+import { isMobile, isOhos } from './platform'
 
 export type AccountPage = 'login' | 'register' | 'reset' | 'manage' | 'replace' | 'consent'
 export type MobileIdentity = { handle: string, accountId: string, email: string }
 export type MobileProviders = { apple: boolean, google: boolean }
-export type AuthResult = MobileIdentity | { confirmation: string, model: string, deviceClass: 'phone' | 'tablet' } | { registration: string }
+export type DesktopIdentity = MobileIdentity & { username?: string } & (
+  | { refreshToken: string }
+  | { limitInfo: DeviceLimitInfo }
+)
+export type AuthResult = MobileIdentity | DesktopIdentity | { confirmation: string, model: string, deviceClass: 'phone' | 'tablet' } | { registration: string }
 
 export const accountPage = shallowRef<AccountPage | null>(null)
 export const accountBusy = shallowRef(false)
@@ -15,7 +20,7 @@ export const openAccount = (page: AccountPage = 'manage') => {
 }
 
 export const accountRequest = <T>(action: string, fields: Record<string, unknown> = {}) =>
-  invoke<T>('mobile_account', {
+  invoke<T>(isOhos ? 'ohos_account' : 'mobile_account', {
     request: { action, ...fields },
   })
 

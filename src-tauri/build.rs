@@ -1,8 +1,17 @@
-fn main() {
+pub fn main() {
     tauri_build::build();
 
-    let content = std::fs::read_to_string("../package.json")
-        .expect("package.json not found — build script depends on it");
+    // The OHOS runtime also sets cfg(mobile), but only iOS and Android
+    // implement the native account plugin.
+    println!("cargo:rustc-check-cfg=cfg(mobile_account)");
+    if matches!(
+        std::env::var("CARGO_CFG_TARGET_OS").as_deref(),
+        Ok("ios" | "android")
+    ) {
+        println!("cargo:rustc-cfg=mobile_account");
+    }
+
+    let content = include_str!("../package.json");
     let version = content
         .lines()
         .find_map(|line| {
@@ -21,7 +30,9 @@ fn main() {
         })
         .expect("version field not found in package.json");
     println!("cargo:rustc-env=APP_VERSION={}", version);
-    println!("cargo:rerun-if-changed=../package.json");
-    println!("cargo:rerun-if-changed=icons/tray-template.png");
-    println!("cargo:rerun-if-changed=icons/tray.png");
+
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("ohos") {
+        println!("cargo:rerun-if-changed=icons/tray-template.png");
+        println!("cargo:rerun-if-changed=icons/tray.png");
+    }
 }

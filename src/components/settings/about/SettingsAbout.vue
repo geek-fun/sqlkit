@@ -2,12 +2,13 @@
 import { getVersion } from '@tauri-apps/api/app'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { LegalLinks } from '@/components/legal'
 import { SettingsFeedback } from '@/components/settings'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { InfoTip } from '@/components/ui/info-tip'
 import { useAppUpdater } from '@/composables/useAppUpdater'
-import { isMobile } from '@/mobile/platform'
+import { hasDesktopShell } from '@/mobile/platform'
 import { version as buildVersion } from '../../../../package.json'
 
 const { t } = useI18n()
@@ -62,7 +63,7 @@ const handleUpdate = async () => {
 
 onMounted(() => {
   getVersion().then(value => version.value = value).catch(() => {})
-  if (!isMobile)
+  if (hasDesktopShell)
     void checkForUpdates(false, { includeSkipped: true })
 })
 </script>
@@ -77,9 +78,9 @@ onMounted(() => {
         <p class="text-sm font-medium flex gap-2 items-center">
           {{ t('pages.settings.about.version') }}
           <span class="text-muted-foreground font-mono">{{ version }}</span>
-          <InfoTip v-if="!isMobile" :text="t('pages.settings.updates.checkForUpdatesHelp')" />
+          <InfoTip v-if="hasDesktopShell" :text="t('pages.settings.updates.checkForUpdatesHelp')" />
         </p>
-        <Button v-if="!isMobile" variant="outline" size="sm" :disabled="busy" @click="handleUpdate">
+        <Button v-if="hasDesktopShell" variant="outline" size="sm" :disabled="busy" @click="handleUpdate">
           <span v-if="busy" class="i-carbon-circle-dash mr-2 shrink-0 h-4 w-4 animate-spin" aria-hidden="true" />
           {{ updateLabel }}
         </Button>
@@ -117,9 +118,12 @@ onMounted(() => {
           geekfun.club <span class="i-carbon-launch h-4 w-4" aria-hidden="true" />
         </span>
       </a>
-      <p class="text-xs text-muted-foreground pt-2 text-center border-t border-border/40">
-        {{ t('pages.settings.about.copyright', { year: new Date().getFullYear() }) }}
-      </p>
+      <footer class="pt-2 border-t border-border/40 space-y-1">
+        <LegalLinks />
+        <p class="text-xs text-muted-foreground text-center">
+          {{ t('pages.settings.about.copyright', { year: new Date().getFullYear() }) }}
+        </p>
+      </footer>
     </CardContent>
   </Card>
 </template>

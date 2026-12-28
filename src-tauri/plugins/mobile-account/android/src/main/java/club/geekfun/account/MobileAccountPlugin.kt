@@ -40,7 +40,7 @@ class SessionArgs { lateinit var value: String }
 class ProviderArgs { lateinit var clientId: String }
 
 @InvokeArg
-class LegalArgs { lateinit var document: String }
+class LegalArgs { lateinit var url: String }
 
 @TauriPlugin
 class MobileAccountPlugin(private val host: Activity) : Plugin(host) {
@@ -121,9 +121,11 @@ class MobileAccountPlugin(private val host: Activity) : Plugin(host) {
     }
     @Command
     fun legal(invoke: Invoke) {
-        val doc = invoke.parseArgs(LegalArgs::class.java).document
-        if (doc !in listOf("privacy", "terms")) { invoke.reject("Invalid document"); return }
-        val url = Uri.parse("https://console.geekfun.club/legal/$doc")
+        val url = Uri.parse(invoke.parseArgs(LegalArgs::class.java).url)
+        if (url.scheme != "https" || url.host != "console.geekfun.club") {
+            invoke.reject("Invalid document")
+            return
+        }
         try {
             host.startActivity(Intent(Intent.ACTION_VIEW, url))
             invoke.resolve(JSObject().apply { put("opened", true) })

@@ -71,6 +71,11 @@ export const zhCN = {
     'recheckMerge': '此合并预览已失效，请重新验证两个账号并核对变更。',
     'distinct': '请分别验证两个不同的账号。',
   },
+  legal: {
+    terms: '用户协议',
+    privacy: '隐私政策',
+    openFailed: '无法打开《{document}》。请检查默认浏览器后重试。',
+  },
   mobileAccount: {
     login: '登录',
     register: '注册账号',
@@ -93,9 +98,7 @@ export const zhCN = {
     sendReset: '发送重置链接',
     sent: '请查收邮件中的六位验证码。',
     resetSent: '如果账号支持重置，你会收到重置密码邮件。',
-    agree: '我同意服务条款并已阅读隐私政策。',
-    terms: '服务条款',
-    privacy: '隐私政策',
+    agree: '我同意《用户协议》并已阅读《隐私政策》。',
     apple: '通过 Apple 登录',
     google: '使用 Google 登录',
     confirmDelete: '永久删除我的 GEEKFUN 账号。',
@@ -308,6 +311,9 @@ export const zhCN = {
     gridView: '网格视图',
     listView: '列表视图',
     sshProfile: 'SSH 配置档案',
+  },
+  ohos: {
+    filePicker: '当前鸿蒙版本暂不支持文件选择。',
   },
   common: {
     actionsFor: '{name}的操作',

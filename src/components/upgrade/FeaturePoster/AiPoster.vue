@@ -1,11 +1,12 @@
 <script lang="ts" setup>
 import { Check, Lightbulb, Lock, RefreshCw, Repeat, Terminal } from 'lucide-vue-next'
+import { isOhos } from '@/mobile/platform'
 import { ProgressiveBlur } from '../effects'
 </script>
 
 <template>
   <div class="poster" aria-hidden="true">
-    <div class="poster__bar">
+    <div v-if="!isOhos" class="poster__bar">
       <span class="poster__dot" />
       <span class="poster__dot" />
       <span class="poster__dot" />

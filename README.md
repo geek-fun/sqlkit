@@ -236,6 +236,9 @@ npm run tauri dev
 | `npm test` | Run frontend tests |
 | `npm run tauri dev` | Start Tauri development |
 | `npm run tauri build` | Build Tauri application |
+| `npm run ohos` | Check the experimental [HarmonyOS ARM64 library](src-tauri/ohos/README.md) |
+| `npm run ohos -- build` | Build the HarmonyOS native library with the embedded frontend |
+| `npm run ohos -- hap` | Package the [HarmonyOS PC debug HAP](docs/harmony/device-testing.md) with DevEco Studio |
 
 ### Build Instructions
 

@@ -26,8 +26,29 @@ engines.forEach((engine) => {
     tauri.handle('list_databases', () => [
       { name: connection.database, is_system: false },
     ])
-    tauri.handle('list_schemas', () => [])
-    tauri.handle('list_tables', () => [])
+    const pg = engine.db_type === 'PostgreSQL'
+    tauri.handle('list_schemas', () => pg
+      ? ['public', 'billing']
+      : [])
+    tauri.handle('list_tables', () => [
+      { name: 'widgets', table_type: 'BASE TABLE' },
+    ])
+    tauri.handle('list_columns', ({ tableName, database, schema }) => {
+      expect(tableName).toBe('widgets')
+      expect(database).toBe('example')
+      if (pg)
+        expect(['public', 'billing']).toContain(schema)
+      else
+        expect(schema).toBeUndefined()
+      return [
+        {
+          name: schema === 'billing'
+            ? 'billing_code'
+            : 'widget_id',
+          data_type: 'int',
+        },
+      ]
+    })
     tauri.handle('list_saved_queries', () => [])
     tauri.handle('read_saved_queries_metadata', () => ({ queries: {} }))
 
@@ -52,5 +73,30 @@ engines.forEach((engine) => {
     await expect(editor.locator('.view-line').last()).toHaveText('SELECT')
     await page.keyboard.press('ControlOrMeta+Slash')
     await expect(editor.locator('.view-line').last()).toHaveText('-- SELECT')
+
+    if (engine.db_type === 'cassandra')
+      return
+    const column = (name: string) => page.getByRole('listbox').getByRole('option', {
+      name: new RegExp(`^${name}`),
+    })
+    const replaceSql = async (sql: string) => {
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.insertText(sql)
+    }
+    await replaceSql(`SELECT * FROM ${pg ? 'public' : 'example'}.widgets w WHERE w`)
+    await page.keyboard.type('.')
+    await expect(column('widget_id')).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(editor.locator('.view-line')).toContainText('w.widget_id')
+    await replaceSql('SELECT * FROM widgets ORDER BY wid')
+    await page.keyboard.press('ControlOrMeta+Space')
+    await expect(column('widget_id')).toBeVisible()
+    await page.keyboard.press('Escape')
+    if (pg) {
+      await replaceSql('SELECT * FROM billing.widgets w WHERE w')
+      await page.keyboard.type('.')
+      await expect(column('billing_code')).toBeVisible()
+      await expect(column('widget_id')).toBeHidden()
+    }
   })
 })

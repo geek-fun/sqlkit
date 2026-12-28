@@ -9,6 +9,9 @@ files=$(git ls-files --cached -- '.env' '*/.env' '*.env' '.env.*' '*/.env.*' \
   ':(exclude,glob)**/.env.sample' ':(exclude,glob)**/.env.template' \
   '*.p8' '*.p12' '*.pfx' '*.jks' '*.keystore' \
   '*.mobileprovision' '*.provisionprofile' '*.keychain-db' 'key.properties' '*/key.properties' \
+  'src-tauri/ohos/app/build-profile.json5' 'src-tauri/ohos/app/.signingConfigs/**' \
+  'src-tauri/ohos/*.p7b' 'src-tauri/ohos/*.cer' 'src-tauri/ohos/*.csr' \
+  'src-tauri/ohos/*.hap' 'src-tauri/ohos/*.app' 'src-tauri/ohos/*.hsp' \
   'keystore.properties' '*/keystore.properties')
 if [[ -n "$files" ]]; then
   echo "Remove local configuration or signing files from the Git index:" >&2

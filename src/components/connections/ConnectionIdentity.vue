@@ -23,7 +23,7 @@ const { getDatabaseIcon, getDatabaseColor } = useDatabaseIcon()
 
   <!-- Connection name -->
   <div class="min-w-0">
-    <h3 class="text-base leading-tight font-semibold truncate">
+    <h3 class="text-base leading-tight font-semibold truncate" :title="connection.name">
       {{ connection.name }}
     </h3>
     <p class="text-body text-muted-foreground mt-1 truncate" :title="connectionUrl">

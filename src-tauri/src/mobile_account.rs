@@ -452,9 +452,6 @@ pub enum Request {
         registration: String,
         consent: bool,
     },
-    Legal {
-        document: String,
-    },
     Security {
         handle: String,
         change: security::Change,
@@ -467,9 +464,6 @@ pub async fn mobile_account(request: Request) -> Result<Value, String> {
         Request::Providers => {
             let config = providers().await?;
             return Ok(json!({"apple":config["apple"],"google":config["google"]}));
-        }
-        Request::Legal { document } => {
-            return native(app()?, "legal", json!({"document":document})).await
         }
         Request::Code { email, register } => {
             return post(
@@ -502,7 +496,6 @@ pub async fn mobile_account(request: Request) -> Result<Value, String> {
     let mut vault = snapshot().await?;
     let (email, result) = match request {
         Request::Providers
-        | Request::Legal { .. }
         | Request::Cancel
         | Request::Restore
         | Request::Code { .. }

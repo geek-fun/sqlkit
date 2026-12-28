@@ -2,6 +2,7 @@
 import type { AccountPage, AuthResult, MobileProviders } from './account'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { LegalLinks } from '@/components/legal'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -11,6 +12,7 @@ import { useDeviceStore } from '@/store/deviceStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { accountRequest, accountBusy as busy, accountPage as page } from './account'
 import AccountSecurity from './AccountSecurity.vue'
+import { isOhos } from './platform'
 import VerifyAccount from './VerifyAccount.vue'
 
 const { t } = useI18n()
@@ -27,6 +29,7 @@ let providerRequest = 0
 const verifying = ref(false)
 const message = ref('')
 const error = ref('')
+// The mail endpoint limits the caller across recipients.
 const cooldown = ref(0)
 const providers = ref<MobileProviders>({ apple: false, google: false })
 const pending = ref<{ confirmation: string, model: string, deviceClass: 'phone' | 'tablet' }>()
@@ -47,6 +50,12 @@ const clear = () => {
   verifying.value = false
   byCode.value = false
 }
+
+watch(email, () => {
+  code.value = ''
+  error.value = ''
+  message.value = ''
+}, { flush: 'sync' })
 
 const refreshProviders = async () => {
   const request = ++providerRequest
@@ -77,7 +86,8 @@ watch(page, (next, old) => {
     email.value = account.email.includes('@') && !account.email.includes('*')
       ? account.email
       : ''
-    void refreshProviders()
+    if (!isOhos)
+      void refreshProviders()
   }
 }, { flush: 'sync' })
 
@@ -90,14 +100,15 @@ const navigate = (next: AccountPage | null) => {
 }
 
 const showError = (e: unknown) => {
-  const reason = String(e)
+  const reason = e instanceof Error
+    ? e.message
+    : String(e)
   if (reason.includes('SESSION_REJECTED'))
     return label('expired')
-  if (reason === '429' || reason === '4291' || reason === '4292') {
-    return label(reason === '429'
-      ? 'slow'
-      : 'verifyError')
-  }
+  if (reason === '429' || reason === '4290')
+    return label('slow')
+  if (reason === '4291' || reason === '4292')
+    return label('verifyError')
   if (reason === '5044')
     return label('signOutDevice')
   if (reason === '5041')
@@ -170,10 +181,24 @@ const accept = async (result: AuthResult) => {
   plan.view = null
   plan.sessionRejections = 0
   device.$reset()
-  account.setAuth(result.handle, result.email, result.email, result.accountId)
-  account.setRefreshToken(result.handle)
+  if (isOhos && !('refreshToken' in result && result.refreshToken) && !('limitInfo' in result))
+    throw new Error()
   await plan.clearCachedEntitlement()
   page.value = null
+  if ('limitInfo' in result) {
+    account.clearAuth()
+    device.pendingLogin = result
+    device.limitInfo = result.limitInfo
+    device.showReplaceDialog = true
+    return
+  }
+  const username = 'username' in result
+    ? result.username
+    : undefined
+  account.setAuth(result.handle, username || result.email, result.email, result.accountId)
+  account.setRefreshToken('refreshToken' in result
+    ? result.refreshToken
+    : result.handle)
   void plan.refreshEntitlement(true).catch(() => toast.error(label('storage')))
 }
 
@@ -205,9 +230,6 @@ const verifyEmail = (verification: string) => {
 
 const signIn = (provider: 'apple' | 'google') => run(async () => {
   await accept(await accountRequest<AuthResult>('provider', { provider }))
-})
-const legal = (document: 'terms' | 'privacy') => run(async () => {
-  await accountRequest('legal', { document })
 })
 const submit = () => {
   if (locked.value)
@@ -256,7 +278,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Dialog :open="Boolean(page)" @update:open="value => !value && navigate(null)">
-    <DialogContent v-if="page" class="account-sheet p-5 rounded-xl gap-3" :class="page === 'manage' ? 'max-w-[440px]' : 'max-w-[400px]'" :show-close="!busy">
+    <DialogContent v-if="page" class="account-sheet p-5 rounded-xl gap-3" :class="[{ pc: isOhos }, page === 'manage' ? 'max-w-[440px]' : 'max-w-[400px]']" :show-close="!busy">
       <DialogTitle v-if="page !== 'manage'" class="text-base font-semibold pr-7">
         {{ label(guest ? 'manage' : page) }}
       </DialogTitle>
@@ -334,21 +356,15 @@ onBeforeUnmount(() => {
       <p v-if="error" role="alert" class="text-destructive-text">
         {{ error }}
       </p>
-      <div class="text-xs text-muted-foreground flex flex-wrap gap-x-4 justify-center">
-        <button type="button" class="underline" :disabled="locked" @click="legal('terms')">
-          {{ label('terms') }}
-        </button>
-        <button type="button" class="underline" :disabled="locked" @click="legal('privacy')">
-          {{ label('privacy') }}
-        </button>
-      </div>
+      <LegalLinks :disabled="locked" />
     </DialogContent>
   </Dialog>
 </template>
 
 <style scoped>
 .account-sheet { max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
-.account-sheet input:not([type='checkbox']), .account-sheet button {
+.account-sheet.pc button { min-height: 32px; }
+.account-sheet:not(.pc) input:not([type='checkbox']), .account-sheet:not(.pc) button {
   min-height: 44px;
   touch-action: manipulation;
 }

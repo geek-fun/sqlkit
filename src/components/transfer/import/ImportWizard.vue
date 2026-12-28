@@ -2,18 +2,18 @@
 import type { ColumnMapping, ConflictStrategy, FileDetectionResult, ImportTarget, TransferProgress, TransferResult, TransferScope } from '@/types/transfer'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { open } from '@tauri-apps/plugin-dialog'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-
 import { Badge } from '@/components/ui/badge'
+
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-
 import { detectFile, executeImport, previewImport } from '@/datasources/transferApi'
+
+import { open } from '@/platform/fileDialog'
 import { useTransferStore } from '@/store/transferStore'
 
 import ConnectionSelector from '../shared/ConnectionSelector.vue'

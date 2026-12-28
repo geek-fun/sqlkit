@@ -533,3 +533,50 @@ async fn test_query_timeout() {
 
     adapter.disconnect().await.expect("Failed to disconnect");
 }
+
+#[tokio::test]
+#[ignore] // Requires an isolated PostgreSQL database with role creation privileges
+async fn test_read_only_er_keys_preserve_column_order_and_visibility() {
+    let mut adapter = PostgresAdapter::new(script_test_config());
+    adapter.connect().await.unwrap();
+    let schema = format!("er_{}", uuid::Uuid::new_v4().simple());
+    // One pool connection keeps these objects, grants and SET ROLE in a single
+    // transaction. A disconnect on assertion failure rolls everything back.
+    adapter.execute_query(&format!(r#"
+        BEGIN;
+        CREATE ROLE {schema} NOLOGIN;
+        CREATE SCHEMA {schema};
+        CREATE TABLE {schema}."Parent" (a int, b int, PRIMARY KEY (a,b));
+        CREATE TABLE {schema}.first_child (x int, y int,
+            CONSTRAINT parent_ref FOREIGN KEY(x,y) REFERENCES {schema}."Parent"(b,a) ON DELETE CASCADE);
+        CREATE TABLE {schema}.second_child (x int, y int,
+            CONSTRAINT parent_ref FOREIGN KEY(x,y) REFERENCES {schema}."Parent"(a,b));
+        CREATE TABLE {schema}.restricted (x int, y int,
+            FOREIGN KEY(x,y) REFERENCES {schema}."Parent"(a,b));
+        GRANT USAGE ON SCHEMA {schema} TO {schema};
+        GRANT SELECT ON {schema}."Parent", {schema}.first_child, {schema}.second_child TO {schema};
+        GRANT SELECT (x) ON {schema}.restricted TO {schema};
+        SET LOCAL ROLE {schema};
+    "#)).await.unwrap();
+    let columns = adapter
+        .list_columns(None, Some(&schema), "Parent")
+        .await
+        .unwrap();
+    assert_eq!(columns.len(), 2);
+    assert!(columns.iter().all(|column| column.is_primary_key));
+    let keys = adapter.get_foreign_keys(None, Some(&schema)).await.unwrap();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0].source_table, "first_child");
+    assert_eq!(keys[0].columns, ["x", "y"]);
+    assert_eq!(keys[0].referenced_columns, ["b", "a"]);
+    assert_eq!(keys[0].on_delete.as_deref(), Some("CASCADE"));
+    assert_eq!(keys[1].referenced_columns, ["a", "b"]);
+    let single = adapter
+        .list_foreign_keys(None, Some(&schema), "second_child")
+        .await
+        .unwrap();
+    assert_eq!(single.len(), 1);
+    assert_eq!(single[0].source_table, "second_child");
+    adapter.execute_query("ROLLBACK").await.unwrap();
+    adapter.disconnect().await.unwrap();
+}

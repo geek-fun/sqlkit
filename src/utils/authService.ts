@@ -1,6 +1,6 @@
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { openAccount } from '@/mobile/account'
-import { isMobile } from '@/mobile/platform'
+import { isMobile, isOhos } from '@/mobile/platform'
 
 export const GEEKFUN_BASE_URL = 'https://console.geekfun.club'
 
@@ -39,14 +39,14 @@ export const isSafeAvatarUrl = (url: string, allowDevHosts = false): boolean => 
 }
 
 export async function openLoginUrl(): Promise<void> {
-  if (isMobile)
+  if (isMobile || isOhos)
     return openAccount('login')
   const loginUrl = `${GEEKFUN_BASE_URL}/login?source=sqlkit`
   await openUrl(loginUrl)
 }
 
 export async function openRegisterUrl(): Promise<void> {
-  if (isMobile)
+  if (isMobile || isOhos)
     return openAccount('register')
   const registerUrl = `${GEEKFUN_BASE_URL}/register?source=sqlkit`
   await openUrl(registerUrl)

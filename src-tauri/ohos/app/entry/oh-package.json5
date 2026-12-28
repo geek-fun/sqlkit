@@ -1,0 +1,7 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "dependencies": {
+    "@ohos-rs/ability": "0.4.0-beta.7"
+  }
+}

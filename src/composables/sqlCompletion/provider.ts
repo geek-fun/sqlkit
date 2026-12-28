@@ -2,9 +2,7 @@
  * CompletionProvider (Layer 4) — monaco-facing wiring.
  *
  * Singleton that registers a completion provider for every SQLDialect id.
- * provideCompletionItems is fully SYNC (no per-keystroke backend call); only
- * resolveCompletionItem is async (augments documentation, currently from
- * in-memory snapshot — async signature reserved for a future LSP escape).
+ * Only uncached tables referenced in the current statement require I/O.
  *
  * The factory createProvider(monacoLike, deps) lets unit tests inject a fake
  * monaco; the singleton uses the real monaco-editor ESM API.
@@ -14,7 +12,7 @@ import type * as monaco from 'monaco-editor/editor/editor.api'
 import type { SchemaMetadataService } from './metadata'
 import type { CompletionContextInput, SchemaSnapshot, SQLDialect, Suggestion } from './types'
 import { analyzeCompletionContext } from './analyzer'
-import { buildSuggestions } from './builder'
+import { buildSuggestions, columnTargets } from './builder'
 import { getDialectProfile } from './dialects'
 import { getMetadataService } from './metadata'
 
@@ -87,26 +85,27 @@ export function createProvider(monacoLike: typeof monaco, deps: ProviderDeps) {
       }
     }
     if (db) {
-      if (schema) {
-        addTables(`${db}.${schema}`, metadata.getTables(connId, db, schema))
-      }
-      else {
-        const unqualified = metadata.getTables(connId, db)
-        const qualified = metadata.getSchemas(connId, db).map(s => metadata.getTables(connId, db, s)).flat()
-        addTables(db, [
-          ...new Set([
-            ...unqualified,
-            ...qualified,
-          ]),
-        ])
-      }
+      const schemas = new Set(metadata.getSchemas(connId, db))
+      if (schema)
+        schemas.add(schema)
+      schemas.forEach(s => addTables(`${db}.${s}`, metadata.getTables(connId, db, s)))
+      const unqualified = metadata.getTables(connId, db)
+      const fallback = input.dialectId === 'pgsql' && schemas.has('public')
+        ? tablesByKey[`${db}.public`] ?? []
+        : Object.values(tablesByKey).flat()
+      addTables(db, [
+        ...new Set([
+          ...unqualified,
+          ...fallback,
+        ]),
+      ])
     }
 
     return {
       databases,
       schemasByDb,
       tablesByKey,
-      columnsByTable: metadata.getCachedColumns(connId),
+      columnsByTable: {},
       derivedTables: {},
       hasSchemaData: databases.length > 0,
     }
@@ -115,24 +114,17 @@ export function createProvider(monacoLike: typeof monaco, deps: ProviderDeps) {
   const provideCompletionItems = (
     model: monaco.editor.ITextModel,
     position: monaco.Position,
-  ): monaco.languages.CompletionList => {
-    if (!model || !position) {
-      return { suggestions: [] }
-    }
+    _context?: monaco.languages.CompletionContext,
+    token?: monaco.CancellationToken,
+  ): monaco.languages.CompletionList | Promise<monaco.languages.CompletionList> => {
     const modelCtx = contexts.get(model)
-    if (!modelCtx) {
+    if (!modelCtx || !position || token?.isCancellationRequested)
       return { suggestions: [] }
-    }
 
-    const offset = model.getOffsetAt(position)
-    const analysis = deps.analyze(model.getValue(), offset)
-    const dialect = deps.profiles(modelCtx.dialectId)
-    const suggestions = deps.build(analysis, modelCtx.snapshot, dialect, {
-      connectionId: modelCtx.connId,
-      currentDb: modelCtx.database,
-      currentSchema: modelCtx.schema,
-    })
-
+    const { connId, database, schema, dialectId, snapshot } = modelCtx
+    const analysis = deps.analyze(model.getValue(), model.getOffsetAt(position))
+    const dialect = deps.profiles(dialectId)
+    const opts = { connectionId: connId, currentDb: database, currentSchema: schema }
     const word = model.getWordUntilPosition(position)
     const range = {
       startLineNumber: position.lineNumber,
@@ -140,17 +132,40 @@ export function createProvider(monacoLike: typeof monaco, deps: ProviderDeps) {
       startColumn: word.startColumn,
       endColumn: word.endColumn,
     }
+    const columnsByTable = { ...snapshot.columnsByTable }
+    const complete = () => ({
+      suggestions: deps.build(analysis, { ...snapshot, columnsByTable }, dialect, opts)
+        .map(s => ({
+          label: s.label,
+          kind: KIND_MAP[s.kind],
+          insertText: s.insertText,
+          detail: s.detail,
+          documentation: s.documentation,
+          range,
+        })),
+    })
 
-    return {
-      suggestions: suggestions.map(s => ({
-        label: s.label,
-        kind: KIND_MAP[s.kind],
-        insertText: s.insertText,
-        detail: s.detail,
-        documentation: s.documentation,
-        range,
-      })),
-    }
+    const targets = columnTargets(analysis, snapshot, dialect, opts)
+    const missing = targets.filter(({ key, table, scope }) => {
+      const cached = deps.metadataService.peekColumns(key)
+      if (cached)
+        columnsByTable[key] = cached
+      return !columnsByTable[key] && snapshot.tablesByKey[scope]?.includes(table)
+    })
+    if (!missing.length)
+      return complete()
+
+    const version = model.getVersionId()
+    return deps.metadataService.loadColumns(connId, missing).then(() => {
+      if (token?.isCancellationRequested || contexts.get(model) !== modelCtx
+        || model.isDisposed() || model.getVersionId() !== version) {
+        return { suggestions: [] }
+      }
+      missing.forEach(({ key }) => {
+        columnsByTable[key] = deps.metadataService.peekColumns(key) ?? []
+      })
+      return complete()
+    })
   }
 
   const resolveCompletionItem = async (
@@ -162,6 +177,7 @@ export function createProvider(monacoLike: typeof monaco, deps: ProviderDeps) {
   const register = (): monaco.IDisposable[] => {
     return SQL_DIALECT_IDS.map(id =>
       monacoLike.languages.registerCompletionItemProvider(id, {
+        triggerCharacters: ['.'],
         provideCompletionItems,
         resolveCompletionItem,
       }),

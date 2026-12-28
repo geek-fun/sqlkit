@@ -1,6 +1,7 @@
 import type { ObjectInfo } from '@/datasources/browseApi'
 import { invoke } from '@tauri-apps/api/core'
 import { defineStore } from 'pinia'
+import { getMetadataService } from '@/composables/sqlCompletion/metadata'
 import { browseApi } from '@/datasources/browseApi'
 import { useConnectionStore } from './connectionStore'
 
@@ -129,6 +130,8 @@ export const useDatabaseStore = defineStore('databases', {
           return
         }
 
+        if (resetCache)
+          getMetadataService().clearColumnCache(connectionId)
         let databases = result
 
         if (databases.length === 0) {
@@ -233,6 +236,7 @@ export const useDatabaseStore = defineStore('databases', {
           const key = schema
             ? `${database}.${schema}`
             : database
+          getMetadataService().clearColumnCache(connectionId, database, schema)
           meta.tables[key] = result
         }
       }
@@ -277,6 +281,7 @@ export const useDatabaseStore = defineStore('databases', {
     },
 
     clearMetadata(connectionId: string) {
+      getMetadataService().clearColumnCache(connectionId)
       delete this.metadata[connectionId]
     },
 

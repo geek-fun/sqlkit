@@ -184,4 +184,42 @@ describe('script query results', () => {
     await flushPromises()
     expect(invoke).not.toHaveBeenCalled()
   })
+
+  it('shows the new query even when an earlier plan is still available', async () => {
+    const wrapper = mountPanel(last)
+    await wrapper.setProps({ explainPlan: {} as never })
+    expect(wrapper.findComponent({ name: 'DataGrid' }).exists()).toBe(false)
+    await wrapper.setProps({ isExecuting: true, results: null })
+    await wrapper.setProps({ isExecuting: false, results: first })
+    expect(wrapper.findComponent({ name: 'DataGrid' }).props('rows')).toEqual(first.rows)
+  })
+
+  it('discards a late filter response after another result arrives', async () => {
+    const { invoke } = jest.requireMock('@tauri-apps/api/core')
+    const wrapper = mountPanel(last)
+    await flushPromises()
+    let resolveFilter!: (value: unknown) => void
+    invoke.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveFilter = resolve
+    }))
+    wrapper.findComponent({ name: 'DataGrid' }).vm.$emit('filter-change', [
+      { column: 'balance', operator: 'gte', value: '1' },
+    ])
+    expect(invoke).toHaveBeenCalledWith('execute_sorted_query', expect.objectContaining({
+      options: expect.objectContaining({
+        filters: [
+          {
+            column: 'balance',
+            operator: 'GTE',
+            value: '1',
+            value2: null,
+          },
+        ],
+      }),
+    }))
+    await wrapper.setProps({ results: first })
+    resolveFilter({ status: 'success', data: last })
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'DataGrid' }).props('rows')).toEqual(first.rows)
+  })
 })
