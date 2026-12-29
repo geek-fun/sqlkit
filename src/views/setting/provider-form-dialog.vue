@@ -139,6 +139,13 @@ const presets = computed<Preset[]>(() => [
     kind: 'llmtr',
   },
   {
+    id: 'haryai',
+    name: 'HaryAI',
+    apiCompatibility: 'openai',
+    baseUrl: 'https://api.haryai.com/v1',
+    kind: 'haryai',
+  },
+  {
     id: 'anthropic',
     name: 'Anthropic',
     apiCompatibility: 'anthropic',
