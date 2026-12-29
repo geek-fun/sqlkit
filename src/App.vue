@@ -22,6 +22,7 @@ import { disposeAgentRuntime } from '@/composables/agentRuntime'
 import { useAppUpdater } from '@/composables/useAppUpdater'
 import { toast } from '@/composables/useNotifications'
 import { restoreMobile } from '@/mobile/account'
+import { useHuaweiBilling } from '@/mobile/huaweiBilling'
 import MobileAccount from '@/mobile/MobileAccount.vue'
 import { persistPcSession, restorePcSession } from '@/mobile/ohosSession'
 import { hasDesktopShell, isMobile, isOhos } from '@/mobile/platform'
@@ -35,6 +36,9 @@ import { currentBcp47Locale, lang } from './lang'
 const appStore = useAppStore()
 const { themeType } = storeToRefs(appStore)
 const accountStore = useAccountStore()
+if (isOhos && isMobile) {
+  useHuaweiBilling().listen()
+}
 const entitlementStore = useEntitlementStore()
 const deviceStore = useDeviceStore()
 const { checkForUpdates } = useAppUpdater()
@@ -44,7 +48,7 @@ watch(themeType, (newTheme) => {
   appStore.setThemeType(newTheme)
 }, { immediate: true })
 
-if (isOhos) {
+if (isOhos && !isMobile) {
   watch(() => accountStore.refreshToken, (lease) => {
     if (lease)
       void persistPcSession(accountStore).catch(() => toast.error(lang.global.t('mobileAccount.storage')))
@@ -141,7 +145,7 @@ onMounted(async () => {
   // Tray → "Stopped (subscription required)" opens the upgrade dialog.
   listen('mcp-bridge://subscription', () => openUpgradeDialog('mcp_bridge')).catch(() => {})
 
-  if (isOhos) {
+  if (isOhos && !isMobile) {
     window.addEventListener('online', retryPcSession)
     window.addEventListener('focus', retryPcSession)
   }
@@ -152,7 +156,7 @@ onMounted(async () => {
   catch (error) {
     if (!isMobile && !isOhos)
       throw error
-    if (isOhos && error !== 'account_storage') {
+    if (isOhos && !isMobile && error !== 'account_storage') {
       toast.error(lang.global.t('mobileAccount.network'))
       return
     }

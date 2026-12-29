@@ -4,7 +4,7 @@
     "type": "entry",
     "mainElement": "EntryAbility",
     "pages": "$profile:main_pages",
-    "deviceTypes": ["2in1"],
+    "deviceTypes": ["2in1", "phone", "tablet"],
     "deliveryWithInstall": true,
     "installationFree": false,
     "abilities": [

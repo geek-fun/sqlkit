@@ -6,10 +6,13 @@ import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { isMobile, isOhos } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
+import { purgeWorkspace, useSyncSession, WorkspaceSync } from '@/sync'
 import AccountDevices from './AccountDevices.vue'
 import { changeFields, credential, linked, security, socialMethods, usableMethods } from './accountSecurity'
+import HuaweiBilling from './HuaweiBilling.vue'
 import MergeReview from './MergeReview.vue'
 import VerifyIdentity from './VerifyIdentity.vue'
 
@@ -20,6 +23,7 @@ const { t } = useI18n()
 const label = (key: string) => t(`accountSecurity.${key}`)
 const plan = useEntitlementStore()
 const account = useAccountStore()
+const syncSession = useSyncSession()
 const handle = account.refreshToken
 const userId = account.userId
 const profile = ref<Profile>()
@@ -48,7 +52,7 @@ const rows = computed(() => {
   const p = profile.value
   if (!p)
     return []
-  return socialMethods.map((provider) => {
+  return socialMethods.filter(provider => !isOhos || p.methods.includes(provider) || props.providers[provider]).map((provider) => {
     const exists = p.methods.includes(provider)
     const last = exists && !p.methods.some(m => m !== provider && linked(p, m))
     return {
@@ -292,6 +296,12 @@ const submit = () => run(async () => {
     throw new Error()
   reset()
   if (result.signOut) {
+    if (operation.kind === 'delete') {
+      syncSession.lock()
+      await purgeWorkspace(userId).catch(() => {
+        syncSession.error = 'storage'
+      })
+    }
     await plan.clearSessionState()
     if (mounted && !account.isLoggedIn) {
       emit('signedOut', label(operation.kind === 'delete'
@@ -433,6 +443,8 @@ onBeforeUnmount(() => {
           {{ t('plan.section.refresh') }}
         </Button>
       </div>
+      <HuaweiBilling v-if="!devices && isMobile && isOhos" />
+      <WorkspaceSync v-if="!devices" />
       <template v-if="profile">
         <template v-if="devices">
           <AccountDevices :profile="profile" :disabled="busy" @select="begin" />

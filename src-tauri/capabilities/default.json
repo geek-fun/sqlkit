@@ -20,6 +20,8 @@
     "process:default",
     "store:default",
     "dialog:default",
+    "fs:allow-read-text-file",
+    "fs:allow-write-text-file",
     "dialog:allow-save",
     "updater:default",
     "deep-link:default",

@@ -12,6 +12,8 @@
     "os:default",
     "store:default",
     "dialog:default",
+    "fs:allow-read-text-file",
+    "fs:allow-write-text-file",
     "deep-link:default",
     "clipboard-manager:allow-write-text",
     "opener:default"

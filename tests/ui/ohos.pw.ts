@@ -468,6 +468,16 @@ test('signs in with a PC lease and defers a full ledger until replacement', asyn
   await page.keyboard.press('Escape')
   await login()
   await expect(plan).toContainText('Ultimate')
+  tauri.handle('workspace_sync', ({ payload, access, refresh }) => {
+    expect(payload).toMatchObject({ action: 'status', protocol: 1, accountId: 'pc' })
+    expect([access, refresh]).toEqual(['access', 'pc-lease'])
+    return { space: null, cloudExpiresAt: 'active' }
+  })
+  const workspace = page.locator('.workspace-sync')
+  await workspace.getByRole('button', { name: 'Encrypted workspace' }).click()
+  await expect(workspace.getByRole('button', { name: 'Set up sync' })).toBeVisible()
+  await expect(page.getByText('Restore purchases')).toHaveCount(0)
+  await workspace.getByRole('button', { name: 'Encrypted workspace' }).click()
   expect(requests).toEqual([
     {
       action: 'login',

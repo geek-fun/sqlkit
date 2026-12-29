@@ -6836,6 +6836,7 @@ dependencies = [
  "napi-ohos",
  "portpicker",
  "reqwest 0.13.5",
+ "ring",
  "rusqlite",
  "rust_decimal",
  "rust_xlsxwriter",

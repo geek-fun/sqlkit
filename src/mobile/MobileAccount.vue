@@ -13,7 +13,7 @@ import { useEntitlementStore } from '@/store/entitlementStore'
 import { accountRequest, accountBusy as busy, accountPage as page } from './account'
 import AccountSecurity from './AccountSecurity.vue'
 import { clearPcSession } from './ohosSession'
-import { isOhos } from './platform'
+import { isMobile, isOhos } from './platform'
 import VerifyAccount from './VerifyAccount.vue'
 
 const { t } = useI18n()
@@ -179,9 +179,9 @@ const accept = async (result: AuthResult) => {
     throw new Error()
   password.value = ''
   code.value = ''
-  if (isOhos && !('refreshToken' in result && result.refreshToken) && !('limitInfo' in result))
+  if (isOhos && !isMobile && !('refreshToken' in result && result.refreshToken) && !('limitInfo' in result))
     throw new Error()
-  if (isOhos && 'limitInfo' in result)
+  if (isOhos && !isMobile && 'limitInfo' in result)
     await clearPcSession()
   plan.view = null
   plan.sessionRejections = 0
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Dialog :open="Boolean(page)" @update:open="value => !value && navigate(null)">
-    <DialogContent v-if="page" class="account-sheet p-5 rounded-xl gap-3" :class="[{ pc: isOhos }, page === 'manage' ? 'max-w-[440px]' : 'max-w-[400px]']" :show-close="!busy">
+    <DialogContent v-if="page" class="account-sheet p-5 rounded-xl gap-3" :class="[{ pc: isOhos && !isMobile }, page === 'manage' ? 'max-w-[440px]' : 'max-w-[400px]']" :show-close="!busy">
       <DialogTitle v-if="page !== 'manage'" class="text-base font-semibold pr-7">
         {{ label(guest ? 'manage' : page) }}
       </DialogTitle>

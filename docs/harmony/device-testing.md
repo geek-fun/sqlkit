@@ -130,3 +130,34 @@ SDK versions and the result of each check. Omit credentials and private logs.
   exports, including denied access and cancellation.
 - Exercise repeated queries, suspend and resume, network loss and recovery
   over a 30-minute session. Test tablet input separately before claiming it.
+
+## Phone and tablet accounts, workspace and subscriptions
+
+The entry module also targets phones and tablets. Check both on signed builds.
+The device family comes from the native host. Resizing a PC window must not
+switch the account to a mobile session. A PC uses desktop activation and must
+not start the mobile subscription flow.
+
+1. Use dedicated test accounts. Sign in, relaunch and sign out. Check that
+   replacing a phone preserves the tablet session and desktop activations.
+   Verify the server classification of each test model before testing sales.
+2. Follow the [workspace checks](../encrypted-workspace.md). Test recovery
+   code entry, pairing, local unlock after restart, locking, key rotation and
+   the system document picker for encrypted backup import and export.
+3. Use an authorized Huawei sandbox account and matching subscription products
+   in mainland China. Compare currency, period and the displayed and numeric
+   price against the current catalog. Test both terms, cancel the cashier and
+   check that no charge or entitlement is recorded. A changed price must stop
+   checkout before the cashier opens.
+4. Complete a test purchase. Disconnect after authorization and reopen the
+   app. Check unfinished orders, server verification, delivery confirmation
+   and the refreshed Ultimate entitlement. Repeat **Restore purchases** on
+   another eligible device without a second charge. A different account must
+   not inherit the purchase. Use **Manage subscription** to test cancellation,
+   renewal, expiration and revocation.
+5. For an unresolved payment, restore before retrying. Contact support if
+   the store has no matching receipt. Keep proof, purchase tokens, account
+   identifiers and private signing material out of reports.
+
+A local HAP build and simulated store responses do not verify product
+availability, real checkout or notification delivery.
