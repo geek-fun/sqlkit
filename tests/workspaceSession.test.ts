@@ -132,3 +132,69 @@ it('restarts the idle timer on touch and closes only protected tabs when it expi
   expect(session.view).toBeUndefined()
   expect(useTabStore().tabs).toHaveLength(0)
 })
+
+it('keeps editable tabs on failed manual lock, then restores the full Unicode draft', async () => {
+  const session = useSyncSession()
+  const code = recoveryCode()
+  await session.unlock(code, true)
+  const tabs = useTabStore()
+  tabs.openSyncedQuery('local', 'select 1', 'one')
+  const text = `${'x'.repeat(9999)}😀end`
+  tabs.updateTabContent(tabs.activeTabId!, text)
+  const write = jest.spyOn(mockCache, 'set').mockImplementationOnce(() => {
+    throw new Error('storage')
+  })
+  await session.lock()
+  write.mockRestore()
+  expect(session.error).toBe('storage')
+  expect(tabs.activeTab?.content).toBe(text)
+  expect(session.view).toBeDefined()
+  await session.lock()
+  expect(tabs.tabs).toHaveLength(0)
+  await session.unlock(code, false)
+  expect(session.view?.edits[0].text).toBe(text)
+})
+it('retains trust on code unlock and reports secure storage errors after erasure', async () => {
+  const session = useSyncSession()
+  const code = recoveryCode()
+  await session.unlock(code, true)
+  ipc.mockResolvedValueOnce('wrapped')
+  await session.remember(true)
+  await session.lock()
+  await session.unlock(code, false)
+  expect(session.remembered).toBe(true)
+  ipc.mockRejectedValueOnce('storage')
+  await session.prepareClear(false)()
+  expect(session.view).toBeUndefined()
+  expect(session.error).toBe('storage')
+  expect(mockCache.get('one')).toBeUndefined()
+})
+it('leaves the form enabled during a poll and serializes the next foreground action', async () => {
+  const session = useSyncSession()
+  await session.unlock(recoveryCode(), true)
+  Object.assign(document, { visibilityState: 'visible' })
+  let finish!: (status: unknown) => void
+  ipc.mockImplementationOnce(() => new Promise((resolve) => {
+    finish = resolve
+  }))
+  jest.advanceTimersByTime(20000)
+  expect(session.busy).toBe(false)
+  const action = jest.fn(async () => {})
+  const task = session.run(action)
+  expect(action).not.toHaveBeenCalled()
+  finish({
+    space: mockCache.get('one'),
+    cloudExpiresAt: 'active',
+  })
+  await task
+  expect(action).toHaveBeenCalledTimes(1)
+  expect(session.busy).toBe(false)
+})
+it('does not re-fetch paid data after purging expired history', async () => {
+  const session = useSyncSession()
+  await session.unlock(recoveryCode(), true)
+  ipc.mockClear().mockResolvedValueOnce({})
+  await session.purgeHistory()
+  expect(ipc).toHaveBeenCalledTimes(1)
+  expect(session.error).toBe('')
+})

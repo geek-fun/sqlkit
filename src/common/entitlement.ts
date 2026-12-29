@@ -21,6 +21,7 @@ export type EntitlementView = {
   versionLocked: boolean
   localUltimate: boolean
   appReleaseDate: string
+  cloudExpiresAt?: string | null
   ultimateExpiresAt: string | null
   versionLockHorizon: string | null
   cancelScheduledAt: string | null

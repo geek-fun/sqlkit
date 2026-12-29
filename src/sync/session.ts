@@ -31,8 +31,10 @@ export const useSyncSession = defineStore('workspaceSession', () => {
   let workspace: Workspace | undefined
   let timer: number | undefined
   const saving = new Map<string, Promise<boolean>>()
-  function lock() {
-    if (activeOwner && workspace) {
+  let background: Promise<void> | undefined
+  function lock(save = true) {
+    background = undefined
+    if (save && activeOwner && workspace) {
       const edits = tabs.unsavedWorkspace(activeOwner)
       if (edits.length) {
         saving.set(
@@ -67,7 +69,7 @@ export const useSyncSession = defineStore('workspaceSession', () => {
     () => account.userId,
     () => account.isLoggedIn,
     () => account.sessionRevision,
-  ], lock, {
+  ], () => lock(), {
     flush: 'sync',
   })
   const get = () => {
@@ -86,13 +88,20 @@ export const useSyncSession = defineStore('workspaceSession', () => {
     })
     return workspace
   }
-  const run = async (work: (client: Workspace) => Promise<void>) => {
+  const run = async (work: (client: Workspace) => Promise<void>, quiet = false) => {
     if (busy.value)
       return
     const version = generation.value
-    busy.value = true
-    error.value = ''
+    if (!quiet) {
+      busy.value = true
+      error.value = ''
+    }
     try {
+      if (!quiet && background) {
+        await background
+        if (version !== generation.value)
+          return
+      }
       const owner = account.userId
       const pending = saving.get(owner)
       if (pending) {
@@ -108,11 +117,15 @@ export const useSyncSession = defineStore('workspaceSession', () => {
     catch (e) {
       if (version !== generation.value)
         return
-      const code = e instanceof DOMException
-        ? 'key'
-        : e instanceof Error
-          ? e.message
-          : String(e)
+      const code = e instanceof SyntaxError
+        ? 'invalid'
+        : e instanceof DOMException
+          ? ['OperationError', 'DataError'].includes(e.name)
+              ? 'key'
+              : 'storage'
+          : e instanceof Error
+            ? e.message
+            : String(e)
       if (['4002', '5042', '5201'].includes(code))
         lock()
       if (code === 'different' && view.value)
@@ -120,9 +133,24 @@ export const useSyncSession = defineStore('workspaceSession', () => {
       error.value = code
     }
     finally {
-      if (version === generation.value)
+      if (!quiet && version === generation.value)
         busy.value = false
     }
+  }
+  const lockSafely = () => {
+    if (!activeOwner || !tabs.unsavedWorkspace(activeOwner).length) {
+      lock(false)
+      return
+    }
+    return run(async (client) => {
+      const edits = tabs.unsavedWorkspace(activeOwner)
+      await client.saveEdits(edits)
+      if (client !== workspace)
+        return
+      if (JSON.stringify(edits) !== JSON.stringify(tabs.unsavedWorkspace(activeOwner)))
+        throw new Error('changed')
+      lock(false)
+    })
   }
   const inspect = () =>
     run(async (client) => {
@@ -154,15 +182,21 @@ export const useSyncSession = defineStore('workspaceSession', () => {
   }
   const sync = () => run(refresh)
   const resume = () => {
-    if (!needsRejoin.value && view.value && !busy.value && document.visibilityState === 'visible')
-      void sync()
+    if (!needsRejoin.value && view.value && !busy.value && !background && document.visibilityState === 'visible') {
+      const task = run(refresh, true).finally(() => {
+        if (task === background)
+          background = undefined
+      })
+      background = task
+    }
   }
   const unlock = (input: string, create: boolean, mode: 'code' | 'device' | 'claim' = 'code') =>
     run(async (client) => {
       const owner = account.userId
+      const wrapped = await client.remembered()
       const code
         = mode === 'device'
-          ? await keyAction('unwrap', await client.remembered(), owner)
+          ? await keyAction('unwrap', wrapped, owner)
           : mode === 'claim'
             ? await client.pairing(input, 'claim')
             : input
@@ -175,6 +209,10 @@ export const useSyncSession = defineStore('workspaceSession', () => {
       else await client.unlock(code)
       if (workspace !== client)
         return
+      const trusted = !!(await client.remembered())
+      if (workspace !== client)
+        return
+      remembered.value = trusted
       activeOwner = account.userId
       copy.value = true
       await update(client)
@@ -182,6 +220,8 @@ export const useSyncSession = defineStore('workspaceSession', () => {
         return
       touch()
       timer = window.setInterval(resume, 20000)
+      if (wrapped && !trusted)
+        await keyAction('remove', '', owner)
       await refresh(client)
     })
   const change = (work: (client: Workspace) => Promise<unknown>) =>
@@ -199,13 +239,14 @@ export const useSyncSession = defineStore('workspaceSession', () => {
         await client.remember(code => keyAction('wrap', code, owner))
       }
       else {
-        await keyAction('remove')
         await client.untrust()
       }
       if (workspace === client) {
         remembered.value = enable
         touch()
       }
+      if (!enable)
+        await keyAction('remove', '', owner)
     })
   const replaceKey = (code: string, rejoin = false) =>
     change(async (client) => {
@@ -215,10 +256,11 @@ export const useSyncSession = defineStore('workspaceSession', () => {
       if (workspace !== client)
         return
       needsRejoin.value = false
-      if (remembered.value)
-        await keyAction('remove').catch(() => {})
+      const remove = remembered.value
       remembered.value = false
       touch()
+      if (remove)
+        await keyAction('remove')
     })
   const prepareClear = (remote: boolean) => {
     const reviewed = workspace
@@ -234,11 +276,17 @@ export const useSyncSession = defineStore('workspaceSession', () => {
           await client.clear(cursor)
         else await client.forget()
         if (workspace === client) {
-          const remove = remembered.value
-            ? keyAction('remove')
-            : undefined
-          lock()
-          await remove
+          let failed = false
+          try {
+            if (remembered.value)
+              await keyAction('remove')
+          }
+          catch { failed = true }
+          if (workspace === client) {
+            lock(false)
+            if (failed)
+              error.value = 'storage'
+          }
         }
       })
   }
@@ -259,7 +307,12 @@ export const useSyncSession = defineStore('workspaceSession', () => {
     error,
     needsRejoin,
     generation,
-    lock,
+    lock: lockSafely,
+    forceLock: () => lock(false),
+    purgeHistory: () => run(async (client) => {
+      await client.purgeHistory()
+      await update(client)
+    }),
     inspect,
     sync,
     run,

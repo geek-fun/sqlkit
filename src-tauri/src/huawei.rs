@@ -140,6 +140,7 @@ async fn recover(port: &impl Port, explicit: bool) -> Result<Value, String> {
                 match receipt(raw) {
                     Ok(proof) => match reconcile(port, proof).await {
                         Ok(valid) => active |= valid,
+                        Err(e) if e.contains("SESSION_REJECTED") => return Err(e),
                         Err(e) => failure = Some(e),
                     },
                     Err(e) => failure = Some(e),
@@ -151,10 +152,19 @@ async fn recover(port: &impl Port, explicit: bool) -> Result<Value, String> {
             }
         }
     }
-    if let Some(e) = failure {
-        return Err(e);
+    if !active {
+        if let Some(e) = failure {
+            return Err(e);
+        }
     }
     Ok(json!({"state":if active {"verified"} else if seen.is_empty() {"empty"} else {"inactive"}}))
+}
+
+async fn prepare(port: &impl Port, body: Value) -> Result<Value, String> {
+    match port.api("prepare", body.clone()).await {
+        Err(e) if e == "network" => port.api("prepare", body).await,
+        other => other,
+    }
 }
 
 async fn run(port: &impl Port, request: Request) -> Result<Value, String> {
@@ -176,10 +186,7 @@ async fn run(port: &impl Port, request: Request) -> Result<Value, String> {
             let id = uuid::Uuid::new_v4().to_string();
             let selection = |action: &str| json!({"region":"CN","checkout":{"action":action,"requestId":id,"sku":sku}});
             // A lost reply may have reserved the checkout already. Never retry the cashier.
-            let prepared = match port.api("prepare", selection("reserve")).await {
-                Err(e) if e == "network" => port.api("prepare", selection("reserve")).await?,
-                other => other?,
-            };
+            let prepared = prepare(port, selection("reserve")).await?;
             let token = prepared["accountToken"]
                 .as_str()
                 .filter(|t| !t.is_empty())
@@ -189,21 +196,33 @@ async fn run(port: &impl Port, request: Request) -> Result<Value, String> {
                 .as_ref()
                 .is_ok_and(|items| items.iter().any(|p| p["sku"] == sku))
             {
-                port.api("prepare", selection("cancel")).await?;
+                prepare(port, selection("cancel")).await?;
                 return Err(checked.err().unwrap_or_else(|| "price".into()));
             }
             let outcome = port
                 .store(json!({"action":"buy","id":sku,"payload":token}))
                 .await;
             if outcome.as_ref().is_ok_and(|v| v["cancelled"] == true) {
-                port.api("prepare", selection("cancel")).await?;
+                prepare(port, selection("cancel")).await?;
                 return Ok(json!({"state":"cancelled"}));
             }
-            // A timeout or missing receipt is not proof of cancellation.
-            if matches!(port.api("prepare", selection("pending")).await, Err(e) if e == "network") {
-                let _ = port.api("prepare", selection("pending")).await;
+            if outcome.as_ref().is_ok_and(|v| v["rejected"] == true) {
+                prepare(port, selection("cancel")).await?;
+                return Err("blocked".into());
             }
-            let response = outcome.map_err(|_| "pending")?;
+            // A timeout or missing receipt is not proof of cancellation.
+            if let Err(e) = prepare(port, selection("pending")).await {
+                if e.contains("SESSION_REJECTED") {
+                    return Err(e);
+                }
+            }
+            let response = outcome.map_err(|e| {
+                if e.contains("SESSION_REJECTED") {
+                    e
+                } else {
+                    "pending".into()
+                }
+            })?;
             let data =
                 receipt(response["record"].as_str().ok_or("pending")?).map_err(|_| "pending")?;
             let valid = reconcile(port, data).await?;
@@ -430,6 +449,39 @@ mod tests {
                 calls[0][1]["checkout"]["requestId"],
                 calls[3][1]["checkout"]["requestId"]
             );
+        }
+    }
+    #[tokio::test]
+    async fn retries_definitive_rejection_without_reopening_the_cashier() {
+        let p = Mock::new(vec![
+            prepared(),
+            catalog(),
+            json!({"rejected":true}),
+            Value::Null,
+            json!({}),
+        ]);
+        assert_eq!(run(&p, buy()).await.unwrap_err(), "blocked");
+        let calls = p.calls.borrow();
+        assert_eq!(calls[3], calls[4]);
+        assert_eq!(calls[4][1]["checkout"]["action"], "cancel");
+    }
+    #[tokio::test]
+    async fn verified_restore_survives_unrelated_orders_but_not_session_loss() {
+        for reason in ["5102", "SESSION_REJECTED"] {
+            let p = Mock::new(vec![
+                json!({"records":["a.b.c","d.e.f"]}),
+                json!({"state":"active"}),
+                Value::Null,
+                json!({"records":[]}),
+            ]);
+            p.replies.borrow_mut()[2] = Err(reason.into());
+            let result = run(&p, Request::Restore).await;
+            if reason == "5102" {
+                assert_eq!(result.unwrap()["state"], "verified");
+            } else {
+                assert_eq!(result.unwrap_err(), reason);
+                assert_eq!(p.calls.borrow().len(), 3);
+            }
         }
     }
     #[tokio::test]

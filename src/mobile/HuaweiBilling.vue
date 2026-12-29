@@ -11,7 +11,7 @@ const { t } = useI18n()
 <template>
   <section class="pt-3 border-t gap-2 grid min-w-0" :aria-busy="!!billing.pending">
     <strong>GEEKFUN Data Studio Ultimate</strong>
-    <fieldset :disabled="!!billing.pending" class="gap-2 grid min-w-0">
+    <fieldset :disabled="billing.accountBusy || !!billing.pending" class="gap-2 grid min-w-0">
       <Button v-if="!billing.products.length" variant="outline" @click="billing.run('products')">
         {{ t('huawei.plans') }}
       </Button>

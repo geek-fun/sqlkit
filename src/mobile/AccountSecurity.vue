@@ -12,13 +12,19 @@ import { useEntitlementStore } from '@/store/entitlementStore'
 import { purgeWorkspace, useSyncSession, WorkspaceSync } from '@/sync'
 import AccountDevices from './AccountDevices.vue'
 import { changeFields, credential, linked, security, socialMethods, usableMethods } from './accountSecurity'
+import { useHuaweiBilling } from './huaweiBilling'
 import HuaweiBilling from './HuaweiBilling.vue'
 import MergeReview from './MergeReview.vue'
 import VerifyIdentity from './VerifyIdentity.vue'
 
 const props = defineProps<{ providers: MobileProviders }>()
 const emit = defineEmits<{ dismiss: [], refreshProviders: [], signedOut: [message: string] }>()
-const busy = defineModel<boolean>('busy', { required: true })
+const parentBusy = defineModel<boolean>('busy', { required: true })
+const billing = useHuaweiBilling()
+const busy = computed(() => billing.accountBusy || !!billing.pending)
+watch(busy, (value) => {
+  parentBusy.value = value
+}, { flush: 'sync', immediate: true })
 const { t } = useI18n()
 const label = (key: string) => t(`accountSecurity.${key}`)
 const plan = useEntitlementStore()
@@ -225,7 +231,7 @@ const load = async () => {
 const run = async (fn: () => Promise<void>) => {
   if (busy.value || !current())
     return
-  busy.value = true
+  billing.accountBusy = true
   failure.value = ''
   notice.value = ''
   try {
@@ -234,7 +240,7 @@ const run = async (fn: () => Promise<void>) => {
   catch (e) { await reportError(e) }
   finally {
     if (mounted)
-      busy.value = false
+      billing.accountBusy = false
   }
 }
 const back = () => run(async () => {
@@ -296,17 +302,21 @@ const submit = () => run(async () => {
     throw new Error()
   reset()
   if (result.signOut) {
+    let storageError = !!result.storageError
     if (operation.kind === 'delete') {
-      syncSession.lock()
+      syncSession.forceLock()
       await purgeWorkspace(userId).catch(() => {
-        syncSession.error = 'storage'
+        storageError = true
       })
     }
     await plan.clearSessionState()
     if (mounted && !account.isLoggedIn) {
-      emit('signedOut', label(operation.kind === 'delete'
+      const message = label(operation.kind === 'delete'
         ? 'deleted'
-        : 'changed'))
+        : 'changed')
+      emit('signedOut', storageError
+        ? `${message} ${t('workspaceSync.full')}`
+        : message)
     }
     return
   }
@@ -344,7 +354,7 @@ watch(failure, (value) => {
 onMounted(load)
 onBeforeUnmount(() => {
   mounted = false
-  busy.value = false
+  billing.accountBusy = false
   void cancelPreview().catch(() => {})
   reset()
 })

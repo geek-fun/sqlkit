@@ -1,6 +1,6 @@
 import type { ServerConnection } from '@/store/connectionStore'
 import type { SslMode } from '@/types/connection'
-import { SSL_MODES } from '@/types/connection'
+import { isCqlDatabase, SSL_MODES } from '@/types/connection'
 import { DatabaseType } from '@/types/databaseType'
 
 type Profile = {
@@ -30,9 +30,19 @@ const fileTypes = new Set([
   DatabaseType.ACCESS,
 ])
 export const localFile = (type: DatabaseType) => fileTypes.has(type)
-const secret = /(?:password|passwd|pwd|api[-_ ]?key|secret|token|authorization|cookie|private[-_ ]?key)["'\x60]?\s*[:=]|\b(?:basic|bearer|identified\s+by|password)\s+['"\w]|-----BEGIN [^-]*PRIVATE KEY|[\w+.-]+:\/\/[^\s/]*@|\bAKIA[A-Z0-9]{16}\b|\bjdbc:|(?:postgres(?:ql)?|mysql|mariadb|sqlserver|oracle|mongodb|redis):\/\/|\/Users\/|\/home\/|[a-z]:\\|file:\/\//i
+const secret = /(?:password|passwd|pwd|api[-_ ]?key|secret|token|authorization|cookie|private[-_ ]?key)["'\x60]?\s*[:=](?!\s*(?::\w+|\?|\$\d+)(?:[\s,;)]|$))|\b(?:bearer|identified\s+by)\s+['"\w]|\bpassword\s+(?!(?:from|as|is|and|or|where|like|in|desc|asc)\b)['"\w]|-----BEGIN [^-]*PRIVATE KEY|[\w+.-]+:\/\/[^\s/]*@|\bAKIA[A-Z0-9]{16}\b|\bjdbc:|(?:postgres(?:ql)?|mysql|mariadb|sqlserver|oracle|mongodb|redis):\/\/|\/Users\/|\/home\/|[a-z]:\\|file:\/\//i
+const hasBasicCredentials = (value: string) => {
+  for (const [,token] of value.matchAll(/\bbasic\s+([a-z0-9+/]+={0,2})/gi)) {
+    try {
+      if (atob(token).includes(':'))
+        return true
+    }
+    catch { continue }
+  }
+  return false
+}
 const safe = (value: string, max: number) => {
-  if (typeof value !== 'string' || value.length > max || value.includes(String.fromCharCode(0)) || secret.test(value))
+  if (typeof value !== 'string' || value.length > max || value.includes(String.fromCharCode(0)) || secret.test(value) || hasBasicCredentials(value))
     throw new Error('unsafe')
   return value
 }
@@ -76,7 +86,11 @@ export function portable(item: WorkspaceRecord): WorkspaceRecord {
   const name = identifier(item.name, 160)
   if (!name)
     throw new Error('unsafe')
-  const database = identifier(item.database)
+  const cql = item.kind === 'connection' && isCqlDatabase(item.engine)
+    && /^[\w.-]+\?localdatacenter=[\w.-]+$/.test(item.database)
+  const database = cql
+    ? safe(item.database, 256)
+    : identifier(item.database)
   if (item.kind === 'connection') {
     const { engine, port, ssl, readOnly } = item
     const host = safe(item.host, 300).trim()
@@ -145,8 +159,15 @@ export function readRecord(value: unknown): WorkspaceRecord | null {
   }
   if (data.kind === 'connection' && (!engines.has(data.engine) || !SSL_MODES.includes(data.ssl)))
     return null
-  const item = portable(data)
-  return Object.keys(data).every(field => Object.keys(item).includes(field))
-    ? item
-    : null
+  try {
+    const item = portable(data)
+    return Object.keys(data).every(field => Object.keys(item).includes(field))
+      ? item
+      : null
+  }
+  catch (error) {
+    if (error instanceof Error && error.message === 'unsafe')
+      return null
+    throw error
+  }
 }

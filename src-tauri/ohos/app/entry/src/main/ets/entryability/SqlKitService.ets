@@ -58,7 +58,7 @@ async function archive(context: common.UIAbilityContext, data?: string): Promise
       if (!size || size > 128 * 1024 * 1024) throw new Error('Invalid archive size')
       const buffer = new ArrayBuffer(size)
       if (await fs.read(file.fd, buffer) !== size) throw new Error('Incomplete archive')
-      return JSON.stringify({ value: new util.TextDecoder().decodeToString(new Uint8Array(buffer)) })
+      return JSON.stringify({ value: util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(buffer)) })
     } finally {
       await fs.close(file)
     }
@@ -82,9 +82,15 @@ async function store(context: common.UIAbilityContext, op: Operation): Promise<s
         })
         return JSON.stringify({ record: result.purchaseData })
       } catch (e) {
-        if ((e as BusinessError).code === iap.IAPErrorCode.USER_CANCELED) {
-          return JSON.stringify({ cancelled: true })
-        }
+        const code = (e as BusinessError).code
+        if (code === iap.IAPErrorCode.USER_CANCELED) return JSON.stringify({ cancelled: true })
+        const rejected: number[] = [
+          iap.IAPErrorCode.ACCOUNT_NOT_LOGGED_IN, iap.IAPErrorCode.PRODUCT_OWNED,
+          iap.IAPErrorCode.ACCOUNT_TERRITORY_NOT_SUPPORTED, iap.IAPErrorCode.PRODUCT_TERRITORY_NOT_SUPPORTED,
+          iap.IAPErrorCode.INVALID_PRODUCT, iap.IAPErrorCode.APP_NOT_AUTHORIZED, iap.IAPErrorCode.USER_NOT_ALLOWED,
+          iap.IAPErrorCode.APP_NOT_DEBUG, iap.IAPErrorCode.ACCOUNT_NOT_TEST
+        ]
+        if (rejected.includes(code)) return JSON.stringify({ rejected: true })
         throw new Error('Unknown purchase outcome')
       }
     }
@@ -95,7 +101,7 @@ async function store(context: common.UIAbilityContext, op: Operation): Promise<s
       }
       if (op.cursor) param.continuationToken = op.cursor
       const result = await iap.queryPurchases(context, param)
-      return JSON.stringify({ records: result.purchaseDataList, cursor: result.continuationToken })
+      return JSON.stringify({ records: result.purchaseDataList ?? [], cursor: result.continuationToken })
     }
     if (op.action === 'products' && op.ids) {
       await iap.queryEnvironmentStatus(context)
@@ -107,10 +113,10 @@ async function store(context: common.UIAbilityContext, op: Operation): Promise<s
           (product.status !== undefined && product.status !== iap.ProductStatus.VALID)) continue
         const period = info.periodUnit === iap.PeriodUnit.MONTH ? 'month' :
           (info.periodUnit === iap.PeriodUnit.YEAR ? 'year' : '')
-        if (!period || product.microPrice !== product.originalMicroPrice) continue
+        if (!period || info.introductoryOffer !== undefined) continue
         offers.push({
           id: product.id, currency: product.currency, period: period, microPrice: product.microPrice,
-          price: product.localPrice ?? product.originalLocalPrice
+          price: product.localPrice ?? product.price
         })
       }
       return JSON.stringify({ products: offers })
@@ -124,17 +130,17 @@ async function store(context: common.UIAbilityContext, op: Operation): Promise<s
 export async function service(context: common.UIAbilityContext, request: string): Promise<string> {
   const op = JSON.parse(request) as Operation
   if (op.action === 'import' || op.action === 'export') return archive(context, op.value)
-  if (!handheld()) {
-    if (op.action !== 'workspaceKey' || !op.owner) throw new Error('Unsupported operation')
+  if (op.action === 'workspaceKey' && op.owner) {
     const name = 'sqlkit.workspace.v1.' + op.owner
     if (op.value === '') return JSON.stringify({ value: await sessionAsset('clear', name) })
     let key = await sessionAsset('read', name)
     if (!key && op.value) {
       await sessionAsset(op.value, name)
-      key = op.value
+      key = await sessionAsset('read', name)
     }
     return JSON.stringify({ value: key })
   }
+  if (!handheld()) throw new Error('Unsupported operation')
   if (op.action === 'readSession') return JSON.stringify({ value: await sessionAsset('read', vault) })
   if (op.action === 'writeSession' && op.value) {
     await sessionAsset(op.value, vault)

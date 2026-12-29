@@ -90,7 +90,23 @@ async fn read() -> Result<Vault, String> {
         save(&vault).await?;
         return Ok(vault);
     }
-    serde_json::from_str(value).map_err(|_| "account_storage".into())
+    let vault: Vault = serde_json::from_str(value).map_err(|_| "account_storage")?;
+    #[cfg(target_env = "ohos")]
+    let vault = {
+        let mut vault = vault;
+        if !vault.workspace_keys.is_empty() {
+            for (owner, secret) in &vault.workspace_keys {
+                let stored = crate::workspace::ohos_secret(owner, Some(secret)).await?;
+                if stored != *secret {
+                    return Err("account_storage".into());
+                }
+            }
+            vault.workspace_keys.clear();
+            save(&vault).await?;
+        }
+        vault
+    };
+    Ok(vault)
 }
 
 async fn save(vault: &Vault) -> Result<(), String> {
@@ -122,6 +138,9 @@ fn expired() -> String {
 
 fn checked_tokens(data: Value) -> Result<Tokens, String> {
     let tokens: Tokens = serde_json::from_value(data).map_err(|_| "invalid_response")?;
+    if tokens.access_token.starts_with("mp1.") && tokens.refresh_token.starts_with("mq1.") {
+        return Err("5041".into());
+    }
     if tokens.account.is_empty()
         || !tokens.access_token.starts_with("ma1.")
         || !tokens.refresh_token.starts_with("mr1.")
@@ -609,6 +628,7 @@ pub async fn mobile_account(request: Request) -> Result<Value, String> {
     finish(&mut vault, email, result).await
 }
 
+#[cfg(mobile_account)]
 impl Vault {
     pub(super) fn workspace_secret(
         &mut self,
@@ -640,6 +660,17 @@ impl Vault {
     }
 }
 
+#[cfg(target_env = "ohos")]
+pub(crate) async fn workspace_secret(owner: &str, new_key: Option<&str>) -> Result<String, String> {
+    let _guard = LOCK.lock().await;
+    let data = read().await?;
+    if data.session.as_ref().map(|s| s.tokens.account.as_str()) != Some(owner) {
+        return Err("locked".into());
+    }
+    crate::workspace::ohos_secret(owner, new_key).await
+}
+
+#[cfg(mobile_account)]
 pub(crate) async fn workspace_secret(owner: &str, new_key: Option<&str>) -> Result<String, String> {
     let _guard = LOCK.lock().await;
     let mut data = read().await?;

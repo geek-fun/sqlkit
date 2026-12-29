@@ -221,15 +221,23 @@ pub async fn run(vault: &Vault, handle: &str, change: Change) -> Result<Value, S
     }
     if let Some(sign_out) = response["signOut"].as_bool() {
         clear(handle).await;
+        #[cfg(target_env = "ohos")]
+        let mut result = json!({"signOut":sign_out});
+        #[cfg(not(target_env = "ohos"))]
+        let result = json!({"signOut":sign_out});
         if sign_out {
             if body["action"] == "delete" {
                 let id = owner.tokens.account.clone();
+                #[cfg(target_env = "ohos")]
+                if crate::workspace::ohos_secret(&id, Some("")).await.is_err() {
+                    result["storageError"] = json!(true);
+                }
                 vault.workspace_keys.remove(&id);
             }
             vault.session = None;
             save(&vault).await?;
         }
-        return Ok(json!({"signOut":sign_out}));
+        return Ok(result);
     }
     let field = match body["action"].as_str() {
         Some("email") => "challenge",

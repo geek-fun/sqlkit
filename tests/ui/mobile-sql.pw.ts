@@ -843,12 +843,16 @@ for (const tablet of [false, true]) {
     const { sheet, tap } = await openSecurity(page, tauri, () => null, accountSummary(), true)
     await expect(page.locator('html')).toHaveClass(/touch-app/)
     await expect(page.locator('html')).toHaveClass(/ohos-app/)
+    const bar = page.locator('.app-main-bar').first()
+    await expect(bar).toBeAttached()
+    expect(await bar.evaluate(node => Number.parseFloat(getComputedStyle(node).paddingInlineEnd))).toBeLessThan(48)
     await tap('View subscriptions')
     await expect(sheet.getByText(/Renews automatically/)).toBeVisible()
     await tap('¥19.90 per month')
     await expect(sheet.getByText('Purchase canceled.')).toBeVisible()
     tauri.handle('refresh_entitlement', () => ({
       ultimateActive: true,
+      cloudExpiresAt: '2099-01-01',
       cached: false,
       sessionPhase: 'signedIn',
       fetchedAtMs: Date.now(),
@@ -860,6 +864,17 @@ for (const tablet of [false, true]) {
   })
 }
 
+test('HarmonyOS phone uses the touch query toolbar without desktop window controls', async ({ page, tauri }) => {
+  tauri.handle('ohos_handheld', () => true)
+  tauri.handle('set_ohos_window_theme', () => null)
+  tauri.handle('huawei_billing', () => ({ state: 'empty' }))
+  await page.goto('/connections?ohos')
+  await page.getByRole('heading', { name: warehouse.name }).tap()
+  const toolbar = page.locator('.query-command-row')
+  await expect(toolbar).toBeVisible()
+  await expect(toolbar).not.toHaveClass(/query-command-row--ohos/)
+  await expect(page.locator('.query-tabs')).toBeVisible()
+})
 test('mobile workspace previews a profile, syncs ciphertext and unlocks the local cache', async ({ page, tauri }) => {
   let space: Record<string, unknown> | null = null
   const records: Record<string, unknown>[] = []

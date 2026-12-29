@@ -28,7 +28,7 @@ const lastSeen = (time: string | null) => time && Number.isFinite(Date.parse(tim
         <div class="gap-1 grid min-w-0">
           <strong class="font-medium">{{ t(`accountSecurity.${kind}`) }}</strong>
           <template v-if="profile.access.mobile[kind]">
-            <span class="break-words">{{ profile.access.mobile[kind].model }} · {{ profile.access.mobile[kind].platform === 'ios' ? (kind === 'phone' ? 'iOS' : 'iPadOS') : 'Android' }}</span>
+            <span class="break-words">{{ profile.access.mobile[kind].model }} · {{ profile.access.mobile[kind].platform === 'ios' ? (kind === 'phone' ? 'iOS' : 'iPadOS') : profile.access.mobile[kind].platform === 'ohos' ? 'HarmonyOS' : 'Android' }}</span>
             <span class="text-xs text-muted-foreground">{{ lastSeen(profile.access.mobile[kind].lastSeenAt) }}</span>
           </template>
           <span v-else class="text-muted-foreground">{{ t('accountSecurity.empty') }}</span>

@@ -39,6 +39,7 @@ import { isCqlDatabase } from '@/types/connection'
 defineOptions({ name: 'QueriesPage' })
 
 const { t } = useI18n()
+const ohosDesktop = isOhos && !isMobile
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
@@ -1447,7 +1448,7 @@ function closeResultPanel() {
 
         <!-- Editor area -->
         <div v-show="!compactTree || !showTree" class="flex flex-1 flex-col overflow-hidden">
-          <div v-if="!isOhos || workspaceTabs.length" class="query-command-row" :class="{ 'query-command-row--ohos': isOhos }">
+          <div v-if="!ohosDesktop || workspaceTabs.length" class="query-command-row" :class="{ 'query-command-row--ohos': ohosDesktop }">
             <QueryTabs
               ref="queryTabsRef"
               :tabs="workspaceTabs"
@@ -1459,7 +1460,7 @@ function closeResultPanel() {
               @new="handleNewTab"
             />
             <TableViewTabs
-              v-if="isOhos && activeViewKind === 'table' && activeTab?.tableView"
+              v-if="ohosDesktop && activeViewKind === 'table' && activeTab?.tableView"
               :active="activeTab.tableView.subPage ?? 'data'"
               @select="updateTableSubPage(activeTab.id, $event)"
             />
@@ -1551,7 +1552,7 @@ function closeResultPanel() {
               </TooltipProvider>
 
               <div
-                v-if="isOhos"
+                v-if="ohosDesktop"
                 class="query-target text-xs text-muted-foreground ml-1 flex gap-1 min-w-0 items-center"
                 :title="[activeConnection?.name, activeDatabase, activeSchema].filter(Boolean).join(' / ')"
               >
@@ -1577,7 +1578,7 @@ function closeResultPanel() {
                 :database="activeTab.tableView.database"
                 :schema="activeTab.tableView.schema"
                 :table-name="activeTab.tableView.tableName"
-                :external-tabs="isOhos"
+                :external-tabs="ohosDesktop"
                 :initial-sub-page="activeTab.tableView.subPage ?? 'data'"
                 class="flex-1"
                 @update:sub-page="(page) => activeTab && updateTableSubPage(activeTab.id, page)"
