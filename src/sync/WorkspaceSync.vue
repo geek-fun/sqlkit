@@ -72,6 +72,7 @@ const canQuery = computed(() => {
 
 const error = computed(() => {
   const labels: Record<string, string> = {
+    account_storage: 'full',
     4002: 'auth',
     5042: 'auth',
     5201: 'auth',
@@ -92,6 +93,10 @@ const error = computed(() => {
     changed: 'changed',
     5202: 'changed',
   }
+  if (sync.error === '4290')
+    return t('mobileAccount.slow')
+  if (sync.error === 'locked')
+    return t('mobileAccount.storage')
   return sync.error
     ? label(labels[sync.error] ?? 'offline')
     : ''
@@ -140,6 +145,8 @@ function begin() {
   }
 }
 async function unlock() {
+  if (!(generated.value || code.value).trim())
+    return
   const create = !!generated.value
   await sync.unlock((generated.value || code.value).trim(), create)
   if (sync.view)
@@ -168,7 +175,7 @@ function importRecord(record: WorkspaceRecord, local?: string) {
             ? connection.value
             : connections.connections.find(c => c.id === tabs.activeTab?.connectionId)
       const link = con?.id !== undefined
-        ? await client.linked(`connection/${con.id}`)
+        ? await client.linked(`connection/${con.id}`, true)
         : undefined
       if (version !== sync.generation)
         return
@@ -263,7 +270,17 @@ function versions(id: string, before = 0) {
     const page = await client.history(id, before)
     if (sync.generation !== version)
       return
-    history.value = { id, ...page }
+    const previous = before && history.value?.id === id
+      ? history.value.entries
+      : []
+    history.value = {
+      id,
+      ...page,
+      entries: [
+        ...previous,
+        ...page.entries,
+      ],
+    }
   })
 }
 function openLocal(row: Entry) {
@@ -469,6 +486,9 @@ function accept() {
               class="p-2 border rounded-md bg-background min-w-0 w-full"
               :aria-label="label('historyNote')"
             >
+              <option value="" disabled>
+                {{ label('historyNote') }}
+              </option>
               <option
                 v-for="h in historyStore.sortedEntries"
 
@@ -485,7 +505,7 @@ function accept() {
           <Button
             v-if="sync.view.entries.some(e => e.item?.kind === 'history')"
             variant="ghost"
-            @click="ask(label('purge'), () => sync.change(c => c.purgeHistory()))"
+            @click="ask(label('purge'), sync.purgeHistory)"
           >
             {{ label('purge') }}
           </Button>
@@ -645,7 +665,7 @@ function accept() {
             </small>
             <div class="flex flex-wrap gap-2">
               <template v-if="row.item">
-                <Button variant="outline" size="sm" @click="edit(row)">
+                <Button variant="outline" size="sm" :disabled="row.pending" @click="edit(row)">
                   {{ t('common.buttons.edit') }}
                 </Button>
                 <Button
@@ -659,6 +679,7 @@ function accept() {
                 <Button
                   variant="ghost"
                   size="sm"
+                  :disabled="row.pending"
                   @click="
                     ask(`${t('common.buttons.delete')} · ${row.item?.name}`, () =>
                       sync.change(client => client.save(null, row)),

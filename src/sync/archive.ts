@@ -44,14 +44,12 @@ export const unpack = async (
       : null
     if (item && (item.kind === 'history') !== !!row.temporary)
       throw new Error('invalid')
-    if (!item && !row.deleted)
-      throw new Error('unknown')
     const entry = {
       item,
       id: row.objectId,
       version: 'cursor' in row
         ? Number(row.cursor)
-        : 0,
+        : row.baseVersion,
       time: 'createdAt' in row
         ? String(row.createdAt)
         : '',
@@ -59,6 +57,14 @@ export const unpack = async (
       deleted: row.deleted,
     }
     const previous = latest.get(row.objectId)
+    const stale = 'cursor' in row
+      ? previous && previous.version >= entry.version
+      : (previous?.version ?? 0) !== row.baseVersion || previous?.deleted
+    if (stale || (!item && !row.deleted && !('cursor' in row))) {
+      if (entry.item)
+        older.push(entry)
+      continue
+    }
     if (previous?.item)
       older.push(previous)
     latest.set(entry.id, entry)
@@ -70,6 +76,21 @@ export const unpack = async (
     ].filter(e => !!e.item),
     older,
   }
+}
+
+// A connection omitted from a snapshot cannot be restored. Keep its SQL unbound.
+export const restorable = (items: Entry[]) => {
+  const connections = new Set(items.filter(row => row.item?.kind === 'connection').map(row => row.id))
+  return items.filter(row => row.item).map((row) => {
+    const item = row.item
+    if (item && item.kind !== 'connection' && item.connectionId && !connections.has(item.connectionId)) {
+      return {
+        ...row,
+        item: { ...item, connectionId: undefined },
+      }
+    }
+    return row
+  })
 }
 
 export const selectCopies = (items: Entry[], existing: Entry[]) => {

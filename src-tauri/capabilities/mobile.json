@@ -12,6 +12,7 @@
     "os:default",
     "store:default",
     "dialog:default",
+    "fs:allow-stat",
     "fs:allow-read-text-file",
     "fs:allow-write-text-file",
     "deep-link:default",

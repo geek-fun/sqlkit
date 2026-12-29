@@ -590,18 +590,25 @@ export const useTabStore = defineStore('tabs', {
       'workspaceTabs',
     ],
     serializer: {
-      serialize: (data: Partial<TabStoreState>) => JSON.stringify({
-        ...data,
-        tabs: data.tabs?.filter(tab => !tab.syncOwner).map(tab => ({
-          ...tab,
-          isExecuting: false,
-          outputView: undefined,
-          panelHeight: undefined,
-          explainPlan: undefined,
-          explainError: undefined,
-          isExplaining: false,
-        })),
-      }),
+      serialize: (data: Partial<TabStoreState>) => {
+        const excluded = new Set(data.tabs?.filter(tab => tab.syncOwner).map(tab => tab.id))
+        return JSON.stringify({
+          ...data,
+          activeTabId: data.activeTabId && excluded.has(data.activeTabId)
+            ? null
+            : data.activeTabId,
+          workspaceTabs: Object.fromEntries(Object.entries(data.workspaceTabs ?? {}).filter(([,id]) => !excluded.has(id))),
+          tabs: data.tabs?.filter(tab => !tab.syncOwner).map(tab => ({
+            ...tab,
+            isExecuting: false,
+            outputView: undefined,
+            panelHeight: undefined,
+            explainPlan: undefined,
+            explainError: undefined,
+            isExplaining: false,
+          })),
+        })
+      },
       deserialize: (text: string) => {
         const data = JSON.parse(text) as Partial<TabStoreState>
         return {

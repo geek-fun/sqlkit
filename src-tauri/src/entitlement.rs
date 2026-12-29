@@ -139,6 +139,8 @@ pub fn now_unix_ms() -> i64 {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SubscriptionCache {
     pub fetched_at_ms: i64,
+    #[serde(rename = "cloudExpiresAt", default)]
+    pub cloud_expires_at: Option<String>,
     #[serde(rename = "ultimateExpiresAt")]
     pub ultimate_expires_at: Option<String>,
     #[serde(rename = "versionLockHorizon")]
@@ -171,6 +173,7 @@ pub struct EntitlementView {
     /// `ultimateActive || versionLocked` — the gate for local features.
     pub local_ultimate: bool,
     pub app_release_date: &'static str,
+    pub cloud_expires_at: Option<String>,
     pub ultimate_expires_at: Option<String>,
     pub version_lock_horizon: Option<String>,
     pub cancel_scheduled_at: Option<String>,
@@ -267,6 +270,7 @@ impl EntitlementState {
             version_locked: decision.version_locked,
             local_ultimate: decision.local_ultimate,
             app_release_date: APP_RELEASE_DATE,
+            cloud_expires_at: binding.as_ref().and_then(|c| c.cloud_expires_at.clone()),
             ultimate_expires_at: binding.as_ref().and_then(|c| c.ultimate_expires_at.clone()),
             version_lock_horizon: binding
                 .as_ref()
@@ -422,6 +426,7 @@ async fn fetch_subscriptions(token: &str) -> Result<SubscriptionCache, Subscript
     };
     Ok(SubscriptionCache {
         fetched_at_ms: now_unix_ms(),
+        cloud_expires_at: field("cloudExpiresAt"),
         ultimate_expires_at: field("ultimateExpiresAt"),
         version_lock_horizon: field("versionLockHorizon"),
         cancel_scheduled_at: payload
@@ -589,6 +594,7 @@ fn seed_cache(
     if ultimate_expires_at.is_some() || version_lock_horizon.is_some() {
         state.set_cache(SubscriptionCache {
             fetched_at_ms: now_unix_ms(),
+            cloud_expires_at: None,
             ultimate_expires_at,
             version_lock_horizon,
             cancel_scheduled_at,
@@ -617,6 +623,7 @@ mod tests {
     fn cache(ultimate: Option<&str>, horizon: Option<&str>) -> Option<SubscriptionCache> {
         Some(SubscriptionCache {
             fetched_at_ms: NOW,
+            cloud_expires_at: None,
             ultimate_expires_at: ultimate.map(str::to_string),
             version_lock_horizon: horizon.map(str::to_string),
             cancel_scheduled_at: None,

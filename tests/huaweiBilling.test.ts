@@ -76,7 +76,7 @@ it.each([
   [true, true, 'pending'],
 ] as const)('checks current online entitlement (active %s, cached %s)', async (ultimateActive, cached, expected) => {
   const { billing, plan, refresh } = setup()
-  plan.view = { ultimateActive, cached } as NonNullable<typeof plan.view>
+  plan.view = { cloudExpiresAt: '2099-01-01', ultimateActive, cached } as NonNullable<typeof plan.view>
   call.mockResolvedValueOnce({ state: 'verified' })
   await billing.run('restore')
   expect(refresh).toHaveBeenCalledWith(true)
@@ -84,9 +84,9 @@ it.each([
 })
 
 it('retries an uncertain transaction without opening another cashier', async () => {
-  const { billing } = setup()
+  const { billing, plan, refresh } = setup()
   billing.products = [product]
-  call.mockRejectedValueOnce('network').mockResolvedValueOnce({ state: 'empty' })
+  call.mockRejectedValueOnce('network').mockRejectedValueOnce('network').mockResolvedValueOnce({ state: 'empty' })
   await billing.run('buy', product.sku)
   expect(billing.message).toBe('pending')
   await jest.advanceTimersByTimeAsync(15000)
@@ -96,6 +96,11 @@ it('retries an uncertain transaction without opening another cashier', async () 
     request: { action: 'resume' },
   })
   expect(billing.message).toBe('pending')
+  expect(billing.failed).toBe(false)
+  plan.view = { cloudExpiresAt: '2099-01-01', ultimateActive: true, cached: false } as NonNullable<typeof plan.view>
+  await jest.advanceTimersByTimeAsync(30000)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(billing.message).toBe('active')
 })
 it.each([
   ['price', 'price'],
@@ -106,7 +111,7 @@ it.each([
   const { billing } = setup()
   call.mockRejectedValueOnce(code)
   await billing.run('restore')
-  expect(billing.failed).toBe(true)
+  expect(billing.failed).toBe(message !== 'pending')
   expect(billing.message).toBe(message)
 })
 
@@ -115,7 +120,7 @@ it('rechecks shared access if delivery has finished before a failed refresh is r
   call.mockResolvedValueOnce({ state: 'verified' }).mockResolvedValueOnce({ state: 'empty' })
   await billing.run('restore')
   expect(billing.message).toBe('pending')
-  plan.view = { ultimateActive: true, cached: false } as NonNullable<typeof plan.view>
+  plan.view = { cloudExpiresAt: '2099-01-01', ultimateActive: true, cached: false } as NonNullable<typeof plan.view>
   await jest.advanceTimersByTimeAsync(15000)
   expect(refresh).toHaveBeenCalledTimes(2)
   expect(billing.message).toBe('active')
@@ -124,7 +129,7 @@ it('rechecks shared access if delivery has finished before a failed refresh is r
 
 it('never counts a stale entitlement as an online purchase when plans are blocked', async () => {
   const { billing, plan } = setup()
-  plan.view = { ultimateActive: true, cached: true } as NonNullable<typeof plan.view>
+  plan.view = { cloudExpiresAt: '2099-01-01', ultimateActive: true, cached: true } as NonNullable<typeof plan.view>
   call.mockResolvedValueOnce({ products: [] })
   await billing.run('products')
   expect(billing.message).toBe('blocked')
@@ -135,4 +140,45 @@ it('does not accept a desktop entitlement handoff on a handheld', async () => {
   await plan.seedFromHandoff({ ultimateExpiresAt: '2099-01-01' })
   expect(call).not.toHaveBeenCalled()
   expect(plan.view).toBeNull()
+})
+
+it('keeps offers on idle network failures and respects an active security operation', async () => {
+  const { billing } = setup()
+  billing.products = [product]
+  call.mockRejectedValueOnce('network')
+  await billing.run('resume')
+  expect(billing.products).toEqual([product])
+  expect(billing.message).toBe('')
+  billing.accountBusy = true
+  await billing.run('buy', product.sku)
+  expect(call).toHaveBeenCalledTimes(1)
+})
+
+it('revokes rejected handheld credentials even if the secure store is locked', async () => {
+  const { account, billing, plan } = setup()
+  call.mockRejectedValueOnce('SESSION_REJECTED').mockRejectedValueOnce('account_storage').mockResolvedValueOnce(null)
+  await billing.run('resume')
+  expect(account.isLoggedIn).toBe(false)
+  expect(plan.sessionRemovalFailed).toBe(true)
+  expect(plan.sessionLostNotice).toBeGreaterThan(0)
+})
+it.each(['inactive', 'empty'] as const)('does not describe %s purchases as active during a trial', async (state) => {
+  const { billing, plan } = setup()
+  plan.view = { ultimateActive: true, cloudExpiresAt: null, cached: false } as NonNullable<typeof plan.view>
+  call.mockResolvedValueOnce({ state })
+  await billing.run('restore')
+  expect(billing.message).toBe(state)
+})
+it('does not let an older login refresh replace a newer purchase refresh', async () => {
+  const { plan, refresh } = setup()
+  refresh.mockRestore()
+  let finish!: (value: unknown) => void
+  call.mockImplementationOnce(() => new Promise((resolve) => {
+    finish = resolve
+  })).mockResolvedValueOnce({ ultimateActive: true })
+  const login = plan.refreshEntitlement()
+  await plan.refreshEntitlement(true)
+  finish({ ultimateActive: false })
+  await login
+  expect(plan.view?.ultimateActive).toBe(true)
 })

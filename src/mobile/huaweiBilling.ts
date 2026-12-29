@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { defineStore } from 'pinia'
 import { onScopeDispose, ref, watch } from 'vue'
+import { isSessionRejected } from '@/common/entitlement'
 import { useAccountStore } from '@/store/accountStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { isMobile, isOhos } from './platform'
@@ -16,11 +17,13 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
   const pending = ref<Action>()
   const message = ref('')
   const failed = ref(false)
+  const accountBusy = ref(false)
   let listening = false
   let retry: number | undefined
   let attempts = 0
   let awaitingRefresh = false
   const onlineAccess = () => !!plan.view?.ultimateActive && !plan.view.lastError && !plan.view.cached
+    && Date.parse(plan.view.cloudExpiresAt ?? '') > Date.now()
   function reset() {
     products.value = []
     message.value = ''
@@ -34,7 +37,7 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
       void run('resume')
   }
   async function run(action: Action, sku?: string) {
-    if (!isOhos || !isMobile || pending.value || !account.isLoggedIn || !account.refreshToken)
+    if (!isOhos || !isMobile || accountBusy.value || pending.value || !account.isLoggedIn || !account.refreshToken)
       return
     if (action === 'buy' && !products.value.some(p => p.sku === sku))
       return
@@ -101,17 +104,23 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
       const code = error instanceof Error
         ? error.message
         : String(error)
-      if (action === 'resume' && !['pending', 'network', '5110'].includes(code))
+      if (isSessionRejected(error)) {
+        await plan.handleSessionLoss()
         return
-      failed.value = true
+      }
+      if (action === 'resume' && !['pending', '5110'].includes(code) && !(awaitingRefresh && code === 'network'))
+        return
+      if (action === 'buy' && ['network', 'pending'].includes(code))
+        awaitingRefresh = true
       products.value = []
       message.value = code === 'price'
         ? 'price'
-        : code === '5110' || code === 'pending' || (action === 'buy' && code === 'network')
+        : code === '5110' || code === 'pending' || (awaitingRefresh && code === 'network')
           ? 'pending'
           : code === 'blocked' || code === '4003'
             ? 'blocked'
             : 'failed'
+      failed.value = message.value !== 'pending'
       if (message.value === 'pending' && attempts++ < 3) {
         window.clearTimeout(retry)
         retry = window.setTimeout(resume, 15000 * attempts)
@@ -145,6 +154,7 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
     window.clearTimeout(retry)
   })
   return {
+    accountBusy,
     products,
     pending,
     message,

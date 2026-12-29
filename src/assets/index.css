@@ -248,16 +248,16 @@ button, [role='button'], [role='tab'], [role='separator'], input, textarea, sele
 }
 
 /* HarmonyOS draws its system buttons above the trailing edge of the WebView. */
-html.ohos-app .app-shell {
+html.ohos-app:not(.touch-app) .app-shell {
   --window-controls-inset: calc(var(--ohos-controls-width, 140px) + 8px);
 }
 
-html.ohos-app .app-shell :is(.app-main-bar, .app-utility-pane-header) {
+html.ohos-app:not(.touch-app) .app-shell :is(.app-main-bar, .app-utility-pane-header) {
   min-height: max(40px, var(--ohos-controls-height, 0px));
 }
 
-html.ohos-app .app-shell:not(.app-shell--pane-open) .app-main-bar:not(.app-main-bar--split),
-html.ohos-app .app-shell:not(.app-shell--pane-open) .app-main-bar-main,
-html.ohos-app .app-utility-pane .app-utility-pane-header {
+html.ohos-app:not(.touch-app) .app-shell:not(.app-shell--pane-open) .app-main-bar:not(.app-main-bar--split),
+html.ohos-app:not(.touch-app) .app-shell:not(.app-shell--pane-open) .app-main-bar-main,
+html.ohos-app:not(.touch-app) .app-utility-pane .app-utility-pane-header {
   padding-inline-end: var(--window-controls-inset);
 }

@@ -107,14 +107,20 @@ async fn secret(owner: &str, new_key: Option<&str>) -> Result<String, String> {
     if crate::ohos_window::handheld() {
         return crate::mobile_account::workspace_secret(owner, new_key).await;
     }
+    ohos_secret(owner, new_key).await
+}
+
+#[cfg(target_env = "ohos")]
+pub(crate) async fn ohos_secret(owner: &str, new_key: Option<&str>) -> Result<String, String> {
     let result = crate::ohos_window::service(
         serde_json::json!({"action":"workspaceKey","owner":owner,"value":new_key}),
     )
     .await?;
-    result["value"]
-        .as_str()
-        .map(str::to_owned)
-        .ok_or("storage".into())
+    let value = result["value"].as_str().ok_or("storage")?;
+    if value.is_empty() && new_key != Some("") {
+        return Err("locked".into());
+    }
+    Ok(value.to_string())
 }
 
 fn transform(owner: &str, raw: &str, value: &str, wrap: bool) -> Result<String, String> {

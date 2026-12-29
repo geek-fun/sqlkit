@@ -199,6 +199,10 @@ fn parse_avatar_envelope(raw: serde_json::Value) -> Result<AvatarRefresh, String
 #[cfg(not(mobile_account))]
 #[tauri::command]
 pub async fn refresh_avatar(token: String, user_id: String) -> Result<AvatarRefresh, String> {
+    #[cfg(target_env = "ohos")]
+    if crate::ohos_window::handheld() {
+        return Err("unavailable".into());
+    }
     let token = token.trim();
     let user_id = user_id.trim();
     if token.is_empty() || user_id.is_empty() {

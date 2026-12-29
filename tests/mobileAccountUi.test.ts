@@ -4,9 +4,11 @@
  */
 import type { App } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
+import { createPinia } from 'pinia'
 import { createApp, nextTick, reactive } from 'vue'
 import { accountPage, openAccount } from '@/mobile/account'
 import MobileAccount from '@/mobile/MobileAccount.vue'
+import { purgeWorkspace } from '@/sync'
 
 const identity = { handle: 'local-ref', accountId: 'owner', email: 'owner@example.com' }
 const mockUser = reactive({
@@ -34,7 +36,7 @@ jest.mock('@/sync', () => ({
     render: () => null,
   },
   useSyncSession: () => ({
-    lock: jest.fn(),
+    forceLock: jest.fn(),
   }),
   purgeWorkspace: jest.fn().mockResolvedValue(undefined),
 }))
@@ -178,7 +180,7 @@ beforeEach(() => {
     port2 = {}
   } })
   accountPage.value = null
-  app = createApp(MobileAccount)
+  app = createApp(MobileAccount).use(createPinia())
   app.mount(document.body.appendChild(document.createElement('div')))
 })
 afterEach(() => {
@@ -283,6 +285,22 @@ it('uses only the active login method and ignores a late verification after canc
     email: identity.email,
     verification: 'proof',
   })
+})
+
+it('labels a HarmonyOS phone independently of Android', async () => {
+  await manage({
+    ...profile,
+    access: {
+      ...profile.access,
+      mobile: {
+        ...profile.access.mobile,
+        phone: { ...profile.access.mobile.phone, platform: 'ohos' },
+      },
+    },
+  })
+  await click('accountSecurity.devices')
+  expect(document.body.textContent).toContain('HarmonyOS')
+  expect(document.body.textContent).not.toContain('Android')
 })
 
 it('loads the correct remote device and revokes only its activation', async () => {
@@ -537,7 +555,9 @@ it('sends only the selected desktop revision and keeps logout-others separate fr
   expect(accountPage.value).toBeNull()
 })
 
-it('requires confirmation for deletion and returns to login after clearing the session', async () => {
+it.each([false, true])('requires confirmation and reports cleanup errors after deletion (failed %s)', async (failed) => {
+  if (failed)
+    jest.mocked(purgeWorkspace).mockRejectedValueOnce(new Error('storage'))
   await manage()
   await click('mobileAccount.delete')
   await click('Apple')
@@ -553,6 +573,7 @@ it('requires confirmation for deletion and returns to login after clearing the s
   expect(mockPlan.clearSessionState).toHaveBeenCalledTimes(1)
   expect(accountPage.value).toBe('login')
   expect(document.body.textContent).toContain('accountSecurity.deleted')
+  expect(document.body.textContent?.includes('workspaceSync.full')).toBe(failed)
 })
 
 const side = {

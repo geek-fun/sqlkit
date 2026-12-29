@@ -226,6 +226,10 @@ pub async fn activate_device(
     session_state: State<'_, SessionState>,
     app: AppHandle,
 ) -> Result<ActivatedResult, String> {
+    #[cfg(target_env = "ohos")]
+    if crate::ohos_window::handheld() {
+        return Err("unavailable".into());
+    }
     let token = token.trim().to_string();
     if token.is_empty() {
         return Err("not logged in".to_string());

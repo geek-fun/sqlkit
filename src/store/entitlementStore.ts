@@ -46,11 +46,13 @@ export const useEntitlementStore = defineStore('entitlement', {
     sessionRemovalFailed: boolean
     // Consecutive deliberate rejections before the session is torn down.
     sessionRejections: number
+    refreshSequence: number
   } => ({
     view: null,
     sessionLostNotice: 0,
     sessionRemovalFailed: false,
     sessionRejections: 0,
+    refreshSequence: 0,
   }),
   getters: {
     isLocalUltimate: (state): boolean => state.view?.localUltimate ?? false,
@@ -99,8 +101,19 @@ export const useEntitlementStore = defineStore('entitlement', {
         } while (clearing !== accountStore.refreshToken)
       }
       const lease = accountStore.refreshToken || null
+      let removalError: unknown
       if (isMobile && lease) {
-        await invoke('revoke_session', { refreshToken: lease })
+        try {
+          await invoke('revoke_session', { refreshToken: lease })
+        }
+        catch (e) {
+          if (reason !== 'expired' || !isOhos || (e instanceof Error
+            ? e.message
+            : e) !== 'account_storage') {
+            throw e
+          }
+          removalError = e
+        }
         if (accountStore.refreshToken !== lease)
           return
       }
@@ -117,6 +130,8 @@ export const useEntitlementStore = defineStore('entitlement', {
         this.clearCachedEntitlement(),
         removal,
       ])
+      if (removalError)
+        throw removalError
     },
     async handleSessionLoss(): Promise<void> {
       const accountStore = useAccountStore()
@@ -227,8 +242,9 @@ export const useEntitlementStore = defineStore('entitlement', {
         await this.clearCachedEntitlement()
         return 'ok'
       }
+      const sequence = ++this.refreshSequence
       for (let attempt = 0; ; attempt += 1) {
-        if (accountStore.sessionRevision !== revision)
+        if (accountStore.sessionRevision !== revision || sequence !== this.refreshSequence)
           return 'ok'
         const lease = accountStore.refreshToken
         try {
@@ -247,6 +263,8 @@ export const useEntitlementStore = defineStore('entitlement', {
               rotated.refresh_token,
             )
           }
+          if (sequence !== this.refreshSequence)
+            return 'ok'
           if (
             view.sessionPhase === 'expired'
             && accountStore.refreshToken !== lease
@@ -260,7 +278,7 @@ export const useEntitlementStore = defineStore('entitlement', {
           return 'ok'
         }
         catch (e) {
-          if (accountStore.sessionRevision !== revision)
+          if (accountStore.sessionRevision !== revision || sequence !== this.refreshSequence)
             return 'ok'
           if (isSessionRejected(e)) {
             if (accountStore.refreshToken !== lease)

@@ -264,7 +264,7 @@ const savePrompt = (value: string) => {
 }
 const { platform } = usePlatform()
 
-watch(() => props.open, (open) => {
+const initializeForm = (open: boolean) => {
   if (open) {
     localDatacenter.value = 'datacenter1'
     if (props.connection) {
@@ -323,7 +323,7 @@ watch(() => props.open, (open) => {
       s.error = undefined
     })
   }
-})
+}
 
 // Watch for SQLite tab changes to preserve file path
 watch(sqliteTab, (tab) => {
@@ -891,6 +891,7 @@ function handleSave() {
   })
   isOpen.value = false
 }
+watch(() => props.open, initializeForm, { immediate: true })
 </script>
 
 <template>
