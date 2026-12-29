@@ -29,6 +29,15 @@ const mockReset = jest.fn()
 jest.mock('@tauri-apps/api/core', () => ({
   invoke: jest.fn(),
 }))
+jest.mock('@/sync', () => ({
+  WorkspaceSync: {
+    render: () => null,
+  },
+  useSyncSession: () => ({
+    lock: jest.fn(),
+  }),
+  purgeWorkspace: jest.fn().mockResolvedValue(undefined),
+}))
 jest.mock('@/store/accountStore', () => ({
   useAccountStore: () => mockUser,
 }))

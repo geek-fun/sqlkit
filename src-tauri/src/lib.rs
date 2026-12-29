@@ -29,9 +29,11 @@ mod desktop;
 pub mod device_activation;
 pub mod device_identity;
 pub mod entitlement;
+#[cfg(any(target_env = "ohos", test))]
+mod huawei;
 mod legal;
 pub mod mcp_bridge;
-#[cfg(mobile_account)]
+#[cfg(any(mobile_account, target_env = "ohos"))]
 mod mobile_account;
 #[cfg(all(test, desktop))]
 #[path = "mobile_account/pending.rs"]
@@ -41,6 +43,7 @@ mod ohos_account;
 #[cfg(target_env = "ohos")]
 mod ohos_window;
 pub mod session;
+mod workspace;
 
 use std::sync::Arc;
 use std::sync::OnceLock;
@@ -194,6 +197,7 @@ pub fn run() {
     #[cfg(not(target_env = "ohos"))]
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_clipboard_manager::init());
     builder
@@ -475,15 +479,23 @@ pub fn run() {
             commands::auto_map_migration_columns,
             commands::generate_ddl_for_objects,
             commands::execute_sql_content,
-            #[cfg(mobile_account)]
+            #[cfg(any(mobile_account, target_env = "ohos"))]
             crate::mobile_account::mobile_account,
+            #[cfg(target_env = "ohos")]
+            ohos_window::ohos_handheld,
+            #[cfg(target_env = "ohos")]
+            huawei::huawei_billing,
+            #[cfg(target_env = "ohos")]
+            ohos_window::workspace_file,
             crate::legal::open_legal_document,
             crate::consume_pending_auth,
             crate::entitlement::refresh_entitlement,
             crate::entitlement::get_entitlement,
-            #[cfg(not(mobile_account))]
+            #[cfg(desktop)]
             crate::entitlement::seed_entitlement,
             crate::entitlement::clear_entitlement,
+            workspace::workspace_sync,
+            workspace::workspace_key,
             crate::session::rotate_session_now,
             crate::session::revoke_session,
             #[cfg(not(mobile_account))]

@@ -1,4 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { useHistoryStore } from '@/store/historyStore'
 import { useTabStore } from '@/store/tabStore'
 
 jest.mock('@tauri-apps/api/core', () => ({
@@ -26,6 +27,42 @@ describe('tabStore', () => {
     jest.clearAllMocks()
     let counter = 0
     ;(crypto.randomUUID as jest.Mock).mockImplementation(() => `uuid-${++counter}`)
+  })
+
+  it('opens scoped private tabs without execution and only suspends the owner’s dirty tabs', () => {
+    const tabs = useTabStore()
+    const normal = tabs.createTab('one')
+    tabs.openSyncedQuery('one', 'select 42', 'alice', 'inventory')
+    const privateId = tabs.activeTabId!
+    expect(tabs.activeTab).toMatchObject({ database: 'inventory', content: 'select 42', syncOwner: 'alice' })
+    expect(tabs.unsavedWorkspace('alice')).toEqual([])
+    tabs.updateTabContent(privateId, 'select 44')
+    tabs.openSyncedQuery('two', 'select 99', 'bob')
+    expect(tabs.unsavedWorkspace('alice')).toEqual(['select 44'])
+    tabs.detachWorkspace('alice')
+    expect(tabs.tabs.map(tab => tab.content)).toEqual(['', 'select 99'])
+    expect(tabs.activeWorkspaceId).toBe('two')
+    expect(tabs.activeTab?.content).toBe('select 99')
+    expect(tabs.tabs[0].id).toBe(normal.id)
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('keeps encrypted SQL out of local history on execution (success %s)', async (success) => {
+    const tabs = useTabStore()
+    const history = jest.spyOn(useHistoryStore(), 'addEntry')
+    tabs.openSyncedQuery('one', 'SELECT 99', 'alice', 'db')
+    if (success) {
+      invoke.mockResolvedValueOnce({
+        status: 'success',
+        data: { rows: [], columns: [] },
+      })
+    }
+    else {
+      invoke.mockRejectedValueOnce(new Error('disconnected'))
+    }
+    await tabs.executeQuery(tabs.activeTabId!)
+    expect(invoke).toHaveBeenCalledWith('execute_query', { connectionId: 'one', sql: 'SELECT 99', database: 'db' })
+    expect(history).not.toHaveBeenCalled()
   })
 
   describe('initial state', () => {

@@ -3,9 +3,11 @@ import { window } from '@kit.ArkUI'
 import { hilog } from '@kit.PerformanceAnalysisKit'
 import { NativeAbility } from '@ohos-rs/ability'
 
+import { handheld, service } from './SqlKitService'
 import { sessionAsset } from './SessionAsset'
 
 interface WindowBridge {
+  setServiceCallback(handheld: boolean, callback: ((request: string) => Promise<string>) | null): void
   setSessionCallback(callback: ((operation: string) => Promise<string>) | null): void
   setExternalLinkCallback(callback: ((url: string) => Promise<boolean>) | null): void
   setTitleButtonArea(width: number, height: number): void
@@ -63,6 +65,7 @@ export default class EntryAbility extends NativeAbility {
       const libraryName = `lib${this.moduleName}.so`
       const library: ESObject = await import(libraryName)
       this.bridge = (library.default ?? library) as WindowBridge
+      this.bridge.setServiceCallback(handheld(), async (request: string): Promise<string> => service(this.context, request))
       this.bridge.setSessionCallback(sessionAsset)
       this.bridge.setExternalLinkCallback(this.openExternalLink)
     } catch {
@@ -73,7 +76,7 @@ export default class EntryAbility extends NativeAbility {
     } catch (error) {
       throw new Error(`Failed to load the SqlKit workspace: ${String(error)}`)
     }
-    await this.configureWindow(stage)
+    if (!handheld()) await this.configureWindow(stage)
   }
 
   private async configureWindow(stage: window.WindowStage): Promise<void> {
@@ -104,6 +107,7 @@ export default class EntryAbility extends NativeAbility {
   }
 
   onWindowStageDestroy(): void {
+    this.bridge?.setServiceCallback(handheld(), null)
     this.bridge?.setSessionCallback(null)
     this.bridge?.setExternalLinkCallback(null)
     this.stopTrackingButtons()

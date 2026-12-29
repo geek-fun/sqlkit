@@ -1,4 +1,4 @@
-import { isTauri } from '@tauri-apps/api/core'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import { platform } from '@tauri-apps/plugin-os'
 import { isOhosHost } from './mobile/ohos'
 import 'virtual:uno.css'
@@ -28,6 +28,10 @@ const start = async () => {
   }
   else if (isOhosHost(target, navigator.userAgent)) {
     document.documentElement.classList.add('ohos-app')
+    if (await invoke<boolean>('ohos_handheld').catch(() => false)) {
+      const { prepareTouch } = await import('./mobile')
+      prepareTouch()
+    }
   }
   await import('./desktop')
 }

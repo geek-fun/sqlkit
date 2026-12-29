@@ -21,7 +21,9 @@ export const openAccount = (page: AccountPage = 'manage') => {
 }
 
 export const accountRequest = <T>(action: string, fields: Record<string, unknown> = {}) =>
-  invoke<T>(isOhos ? 'ohos_account' : 'mobile_account', {
+  invoke<T>(isOhos && !isMobile
+    ? 'ohos_account'
+    : 'mobile_account', {
     request: { action, ...fields },
   })
 
@@ -38,7 +40,7 @@ export const restoreMobile = async () => {
 }
 
 export const openPlan = (desktop: () => unknown) => {
-  if (isOhos)
+  if (isOhos && !isMobile)
     return openOhosLink('pricing')
   if (isMobile)
     openAccount()

@@ -135,6 +135,9 @@ pub async fn ohos_account(
     identity: tauri::State<'_, crate::device_activation::DeviceIdentityState>,
 ) -> Result<Value, String> {
     use crate::common::console;
+    if crate::ohos_window::ohos_handheld().await? {
+        return Err("invalid_device".into());
+    }
     let (route, body) = build_request(request, || json!(identity.payload()))?;
     let res = console::client()
         .post(format!("{}{route}", console::api_base_url()))

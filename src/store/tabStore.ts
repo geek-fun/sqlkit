@@ -43,6 +43,9 @@ export type QueryTab = {
   id: string
   name: string
   content: string
+  /** Decrypted workspace tabs must not be serialized by Pinia. */
+  syncOwner?: string
+  syncSource?: { id: string, operation: string }
   /** Saved connection that owns this tab. */
   connectionId?: string
   database?: string
@@ -180,11 +183,23 @@ export const useTabStore = defineStore('tabs', {
         this.restoreWorkspaceTab(this.activeWorkspaceId)
     },
 
-    createTab(connectionId?: string, database?: string, schema?: string): QueryTab {
+    unsavedWorkspace(owner: string) {
+      return this.tabs.filter(tab => tab.syncOwner === owner && tab.hasUnsavedChanges).map(tab => tab.content)
+    },
+    detachWorkspace(owner: string) {
+      for (const tab of this.tabs.filter(tab => tab.syncOwner === owner))
+        this.closeTab(tab.id)
+    },
+    openSyncedQuery(connectionId: string, content: string, owner: string, database?: string, source?: QueryTab['syncSource']) {
+      this.openWorkspace(connectionId)
+      this.createTab(connectionId, database, undefined, { content, syncOwner: owner, syncSource: source })
+    },
+    createTab(connectionId?: string, database?: string, schema?: string, synced?: Pick<QueryTab, 'content' | 'syncOwner' | 'syncSource'>): QueryTab {
       const tab: QueryTab = {
         id: generateId(),
         name: `Query ${this.tabs.length + 1}`,
         content: '',
+        ...synced,
         connectionId,
         database,
         schema,
@@ -394,15 +409,17 @@ export const useTabStore = defineStore('tabs', {
         if (isApiSuccess(response!)) {
           tab.results = response!.data
           tab.executionTime = actualExecutionTime
-          historyStore.addEntry({
-            sql,
-            connectionId: activeConnectionId,
-            connectionName: connection?.name ?? activeConnectionId,
-            database: tab.database,
-            timestamp: Date.now(),
-            executionTime: actualExecutionTime,
-            status: 'success',
-          })
+          if (!tab.syncOwner) {
+            historyStore.addEntry({
+              sql,
+              connectionId: activeConnectionId,
+              connectionName: connection?.name ?? activeConnectionId,
+              database: tab.database,
+              timestamp: Date.now(),
+              executionTime: actualExecutionTime,
+              status: 'success',
+            })
+          }
         }
         else if (isApiError(response!)) {
           const err = response!.error
@@ -419,6 +436,24 @@ export const useTabStore = defineStore('tabs', {
             err.details = `in database: "${tab.database}"`
           }
           tab.error = err
+          if (!tab.syncOwner) {
+            historyStore.addEntry({
+              sql,
+              connectionId: activeConnectionId,
+              connectionName: connection?.name ?? activeConnectionId,
+              database: tab.database,
+              timestamp: Date.now(),
+              executionTime: actualExecutionTime,
+              status: 'error',
+              errorMessage: response!.error.message,
+            })
+          }
+        }
+      }
+      catch (error) {
+        actualExecutionTime = Date.now() - queryStartTime
+        tab.error = String(error)
+        if (!tab.syncOwner) {
           historyStore.addEntry({
             sql,
             connectionId: activeConnectionId,
@@ -427,23 +462,9 @@ export const useTabStore = defineStore('tabs', {
             timestamp: Date.now(),
             executionTime: actualExecutionTime,
             status: 'error',
-            errorMessage: response!.error.message,
+            errorMessage: String(error),
           })
         }
-      }
-      catch (error) {
-        actualExecutionTime = Date.now() - queryStartTime
-        tab.error = String(error)
-        historyStore.addEntry({
-          sql,
-          connectionId: activeConnectionId,
-          connectionName: connection?.name ?? activeConnectionId,
-          database: tab.database,
-          timestamp: Date.now(),
-          executionTime: actualExecutionTime,
-          status: 'error',
-          errorMessage: String(error),
-        })
       }
       finally {
         tab.isExecuting = false
@@ -571,7 +592,7 @@ export const useTabStore = defineStore('tabs', {
     serializer: {
       serialize: (data: Partial<TabStoreState>) => JSON.stringify({
         ...data,
-        tabs: data.tabs?.map(tab => ({
+        tabs: data.tabs?.filter(tab => !tab.syncOwner).map(tab => ({
           ...tab,
           isExecuting: false,
           outputView: undefined,

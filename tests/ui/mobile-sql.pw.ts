@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { TauriMock } from './fixtures/app'
+import { openKey, recoveryCode, vault } from '../../src/sync/crypto'
 import { expect, test } from './fixtures/app'
 import { ledger, setupConnections, warehouse } from './fixtures/connections'
 
@@ -17,7 +18,9 @@ test.beforeEach(async ({ page, tauri }) => {
       __TAURI_OS_PLUGIN_INTERNALS__: {
         platform: location.search === '?android'
           ? 'android'
-          : 'ios',
+          : location.search === '?ohos'
+            ? 'ohos'
+            : 'ios',
       },
     })
   })
@@ -322,7 +325,7 @@ const accountSummary = () => ({
 })
 
 type Change = { kind: string, code?: string }
-const openSecurity = async (page: Page, tauri: TauriMock, respond: (change: Change) => unknown, summary = accountSummary()) => {
+const openSecurity = async (page: Page, tauri: TauriMock, respond: (change: Change) => unknown, summary = accountSummary(), ohos = false) => {
   const email = 'sample@example.com'
   tauri.handle('mobile_account', ({ request }) => {
     const { action, change } = request as { action: string, change: Change }
@@ -351,12 +354,15 @@ const openSecurity = async (page: Page, tauri: TauriMock, respond: (change: Chan
     sessionPhase: 'signedIn',
     fetchedAtMs: Date.now(),
   }))
-  await page.goto('/connections')
+  await page.goto(ohos ? '/connections?ohos' : '/connections')
+  const chinese = await page.evaluate(() => navigator.language === 'zh-CN')
   await page.getByTitle(email).tap()
   await expect.poll(() => hydrated).toBe(true)
-  await page.getByRole('menuitem', { name: 'GEEKFUN account' }).tap()
+  await page.getByRole('menuitem', {
+    name: chinese ? 'GEEKFUN 账号' : 'GEEKFUN account',
+  }).tap()
   const sheet = page.locator('.account-sheet')
-  await expect(sheet.getByText('Manage devices')).toBeVisible()
+  await expect(sheet.getByText(chinese ? '设备管理' : 'Manage devices')).toBeVisible()
   return {
     sheet,
     tap: (text: string) => sheet.getByText(text, { exact: true }).first().tap(),
@@ -367,6 +373,11 @@ const openSecurity = async (page: Page, tauri: TauriMock, respond: (change: Chan
 
 test('mobile account registration, recovery and deletion stay in the app', async ({ page, tauri }) => {
   const actions: string[] = []
+  let removed: unknown
+  tauri.handle('workspace_key', (args) => {
+    removed = args
+    return ''
+  })
   let documents: Record<string, unknown>[] = []
   tauri.handle('open_legal_document', (args) => {
     documents = [...documents, args]
@@ -436,6 +447,7 @@ test('mobile account registration, recovery and deletion stay in the app', async
   await sheet.getByRole('checkbox').check()
   await submit.tap()
   await expect(sheet.getByRole('status')).toContainText('Account deleted')
+  expect(removed).toEqual({ owner: 'user', action: 'remove', value: '' })
   await expect(page.getByTitle('Log in with Geekfun')).toBeVisible()
   expect(actions).toEqual(expect.arrayContaining([
     'restore',
@@ -799,3 +811,222 @@ test('a long press extends across tokens and executes only the dragged text', as
     await session.detach()
   }
 })
+
+for (const tablet of [false, true]) {
+  test(`HarmonyOS ${tablet ? 'tablet' : 'phone'} uses mobile checkout and restores shared access`, async ({ page, tauri }) => {
+    if (tablet)
+      await resizeTablet(page)
+    tauri.handle('ohos_handheld', () => true)
+    tauri.handle('set_ohos_window_theme', () => null)
+    const actions: string[] = []
+    tauri.handle('huawei_billing', ({ request, handle }) => {
+      expect(handle).toBe('local-reference')
+      const { action, sku } = request as { action: string, sku?: string }
+      actions.push(action)
+      if (action === 'products') {
+        return {
+          products: [
+            { sku: 'month', period: 'month', price: '¥19.90' },
+          ],
+        }
+      }
+      if (action === 'buy') {
+        expect(sku).toBe('month')
+        return { state: 'cancelled' }
+      }
+      return {
+        state: action === 'restore'
+          ? 'verified'
+          : 'empty',
+      }
+    })
+    const { sheet, tap } = await openSecurity(page, tauri, () => null, accountSummary(), true)
+    await expect(page.locator('html')).toHaveClass(/touch-app/)
+    await expect(page.locator('html')).toHaveClass(/ohos-app/)
+    await tap('View subscriptions')
+    await expect(sheet.getByText(/Renews automatically/)).toBeVisible()
+    await tap('¥19.90 per month')
+    await expect(sheet.getByText('Purchase canceled.')).toBeVisible()
+    tauri.handle('refresh_entitlement', () => ({
+      ultimateActive: true,
+      cached: false,
+      sessionPhase: 'signedIn',
+      fetchedAtMs: Date.now(),
+    }))
+    await tap('Restore purchases')
+    await expect(sheet.getByText('Ultimate is active.')).toBeVisible()
+    expect(actions).toEqual(expect.arrayContaining(['resume', 'products', 'buy', 'restore']))
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('local-reference')
+  })
+}
+
+test('mobile workspace previews a profile, syncs ciphertext and unlocks the local cache', async ({ page, tauri }) => {
+  let space: Record<string, unknown> | null = null
+  const records: Record<string, unknown>[] = []
+  tauri.handle('workspace_sync', ({ payload, refresh, access }) => {
+    expect([access, refresh]).toEqual(['local-reference', 'local-reference'])
+    const p = payload as Record<string, unknown>
+    if (p.action === 'status')
+      return { space, cloudExpiresAt: 'active' }
+    if (p.action === 'create') {
+      space = { keyCheck: p.keyCheck, spaceId: p.spaceId, cursor: 0 }
+      return { space }
+    }
+    if (p.action === 'put') {
+      for (const change of p.changes as Record<string, unknown>[]) {
+        records.push({
+          ...change,
+          cursor: records.length + 1,
+          createdAt: new Date().toISOString(),
+        })
+      }
+      return {}
+    }
+    if (p.action === 'pull') {
+      return {
+        cursor: records.length,
+        records: records.slice(Number(p.cursor)),
+        more: false,
+        reset: false,
+      }
+    }
+    throw new Error('unexpected workspace action')
+  })
+  const { sheet, tap } = await openSecurity(page, tauri, () => null)
+  const sync = sheet.locator('.workspace-sync')
+  await expect(sheet.getByText('Restore purchases')).toHaveCount(0)
+  await tap('Encrypted workspace')
+  await tap('Set up sync')
+  const code = await sync.locator('textarea[readonly]').inputValue()
+  expect(code).toHaveLength(43)
+  await tap('I saved the code. Enable sync')
+  await sync.getByRole('combobox', { name: 'Choose a local connection' }).selectOption(warehouse.id!)
+  await tap('Preview connection')
+  await expect(sync.locator('input').filter({ visible: true }).first()).toHaveValue(warehouse.name)
+  expect(records).toHaveLength(0)
+  await sync.getByRole('button', { name: 'Save', exact: true }).tap()
+  await expect.poll(() => records.length).toBe(1)
+  for (const secret of [warehouse.name, warehouse.host, code])
+    expect(JSON.stringify(records)).not.toContain(secret)
+  await expect(sync.getByText('Configure a local copy')).toBeVisible()
+  await tap('Pause and lock')
+  await expect(sync.getByText('Configure a local copy')).toHaveCount(0)
+  await tap('Encrypted workspace')
+  await sync.locator('input[type=password]').fill(code)
+  await tap('Unlock')
+  await expect(sync.getByText('Configure a local copy')).toBeVisible()
+  expect(records).toHaveLength(1)
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(code)
+  await tap('Configure a local copy')
+  const form = page.getByRole('dialog').filter({
+    has: page.getByRole('tab', { name: 'Advanced' }),
+  }).last()
+  await expect(form).toBeVisible()
+  await expect.poll(() => form.locator('input').evaluateAll(inputs => inputs.map(input => input.value))).toEqual(expect.arrayContaining([warehouse.name, warehouse.host]))
+  await expect(form.locator('input[type=password]').first()).toHaveValue('')
+  await form.getByRole('tab', { name: 'Advanced' }).tap()
+  await expect(form).toContainText('SSH')
+  await form.locator('.dialog-close-button').last().tap()
+  await expect(form).toBeHidden()
+})
+
+test('opens a recovered query as a private Monaco tab and removes it on lock', async ({ page, tauri }) => {
+  const code = recoveryCode()
+  const spaceId = crypto.randomUUID()
+  const cipher = vault(await openKey(code), 'user', spaceId)
+  const keyCheck = await cipher.seal(recoveryCode())
+  const header = {
+    operationId: crypto.randomUUID(),
+    objectId: crypto.randomUUID(),
+    baseVersion: 0,
+    deleted: false,
+  }
+  const text = 'SELECT 84132;'
+  const item = {
+    kind: 'query',
+    name: 'Saved SQL',
+    database: 'inventory',
+    text,
+  }
+  const box = await cipher.seal({ schema: 1, item }, header)
+  const row = {
+    ...header,
+    box,
+    cursor: 1,
+    createdAt: new Date().toISOString(),
+  }
+  tauri.handle('workspace_sync', ({ payload }) => {
+    const { action, cursor } = payload as { action: string, cursor: number }
+    if (action === 'status') {
+      return {
+        space: { spaceId, keyCheck, cursor: 1 },
+        cloudExpiresAt: 'active',
+      }
+    }
+    if (action === 'pull') {
+      return {
+        cursor: 1,
+        records: cursor === 0
+          ? [row]
+          : [],
+        more: false,
+        reset: false,
+      }
+    }
+    throw new Error('unexpected sync')
+  })
+  const { sheet, tap } = await openSecurity(page, tauri, () => null)
+  const sync = sheet.locator('.workspace-sync')
+  await tap('Encrypted workspace')
+  await sync.locator('input[type=password]').fill(code)
+  await tap('Unlock')
+  await sync.getByRole('combobox', { name: 'Choose a local connection' }).selectOption(warehouse.id!)
+  await tap('Open a new tab on the selected connection')
+  await expect(sheet).toBeHidden()
+  const editor = page.locator('.sql-editor-container .view-line')
+  await expect(editor).toHaveText(text)
+  await expect(page.getByRole('tab', { name: warehouse.name, exact: true })).toBeVisible()
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('84132')
+  await page.getByTitle('sample@example.com').tap()
+  await page.getByRole('menuitem', { name: 'GEEKFUN account' }).tap()
+  await tap('Encrypted workspace')
+  await tap('Pause and lock')
+  await expect(editor).toHaveCount(0)
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('84132')
+})
+
+for (const chinese of [false, true]) {
+  test.describe(chinese ? 'Chinese dark account' : 'English light account', () => {
+    test.use({
+      locale: chinese ? 'zh-CN' : 'en-US',
+      colorScheme: chinese ? 'dark' : 'light',
+    })
+    test('subscription and workspace actions fit a narrow phone', async ({ page, tauri }, info) => {
+      tauri.handle('ohos_handheld', () => true)
+      tauri.handle('set_ohos_window_theme', () => null)
+      tauri.handle('huawei_billing', ({ request }) => (request as { action: string }).action === 'products'
+        ? {
+            products: [
+              { sku: 'month', period: 'month', price: '¥19.90' },
+              { sku: 'year', period: 'year', price: '¥199.00' },
+            ],
+          }
+        : { state: 'empty' })
+      tauri.handle('workspace_sync', () => ({ space: null, cloudExpiresAt: 'active' }))
+      const { sheet, tap } = await openSecurity(page, tauri, () => null, accountSummary(), true)
+      await tap(chinese ? '查看订阅方案' : 'View subscriptions')
+      await tap(chinese ? '加密工作区' : 'Encrypted workspace')
+      await expect(sheet.getByText(chinese ? '设置同步' : 'Set up sync')).toBeVisible()
+      await expect(sheet.getByText(/199.00/)).toBeVisible()
+      await expect(sheet.getByText('Apple', { exact: true })).toHaveCount(0)
+      await expect.poll(() => sheet.evaluate(panel => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(1)
+      await sheet.evaluate((panel) => {
+        panel.scrollTop = 0
+      })
+      await page.screenshot({
+        animations: 'disabled',
+        path: info.outputPath('account.png'),
+      })
+    })
+  })
+}

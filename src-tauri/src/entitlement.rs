@@ -365,18 +365,29 @@ pub(crate) fn gate_ssh_tunnel() -> Result<(), String> {
 }
 
 async fn fetch_subscriptions(token: &str) -> Result<SubscriptionCache, SubscriptionsError> {
+    #[cfg(target_env = "ohos")]
+    let handheld = crate::ohos_window::handheld();
     #[cfg(mobile_account)]
-    let (url, token) = (
-        format!("{}/api/v1/entitlements", console::api_base_url()),
-        crate::mobile_account::access(token).await.map_err(|err| {
-            if err.contains(crate::session::SESSION_REJECTED_ERROR_TYPE) {
-                SubscriptionsError::Unauthorized
-            } else {
-                SubscriptionsError::Other("Device storage unavailable".into())
-            }
-        })?,
-    );
-    #[cfg(not(mobile_account))]
+    let handheld = true;
+    #[cfg(any(mobile_account, target_env = "ohos"))]
+    let (url, token) = if handheld {
+        (
+            format!("{}/api/v1/entitlements", console::api_base_url()),
+            crate::mobile_account::access(token).await.map_err(|err| {
+                if err.contains(crate::session::SESSION_REJECTED_ERROR_TYPE) {
+                    SubscriptionsError::Unauthorized
+                } else {
+                    SubscriptionsError::Other("Device storage unavailable".into())
+                }
+            })?,
+        )
+    } else {
+        (
+            format!("{}/api/v1/subscriptions", console::api_base_url()),
+            token.to_owned(),
+        )
+    };
+    #[cfg(desktop)]
     let url = format!("{}/api/v1/subscriptions", console::api_base_url());
     let response = console::client()
         .get(url)

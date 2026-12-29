@@ -14,6 +14,7 @@ import { hasDesktopShell, isMobile, isOhos } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
 import { useDeviceStore } from '@/store/deviceStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
+import { WorkspaceSync } from '@/sync'
 import { openLoginUrl, openRegisterUrl } from '@/utils/authService'
 
 const { t } = useI18n()
@@ -244,6 +245,7 @@ const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionS
       </div>
 
       <SettingsFeedback v-bind="accountFeedback" />
+      <WorkspaceSync v-if="accountStore.isLoggedIn && !isMobile" />
       <div class="compare-wrap">
         <div class="compare-grid">
           <div class="compare-head compare-cell">

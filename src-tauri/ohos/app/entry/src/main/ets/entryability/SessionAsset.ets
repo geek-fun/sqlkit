@@ -2,20 +2,20 @@ import { asset } from '@kit.AssetStoreKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { util } from '@kit.ArkTS'
 
-const alias = new util.TextEncoder().encodeInto('sqlkit.pc.session.v1')
+const pcSession = 'sqlkit.pc.session.v1'
 
 // A bridge timeout does not cancel an Asset Store write. Keep later clears behind it.
 let pending: Promise<void> = Promise.resolve()
-export function sessionAsset(operation: string): Promise<string> {
-  const task = pending.then(() => accessAsset(operation))
+export function sessionAsset(operation: string, name: string = pcSession): Promise<string> {
+  const task = pending.then(() => accessAsset(operation, name))
   pending = task.then(() => {}, () => {})
   return task
 }
 
-// Only the device lease and account summary survive a restart.
-async function accessAsset(operation: string): Promise<string> {
+// Keep credentials and wrapping keys in distinct device-unlocked assets.
+async function accessAsset(operation: string, name: string): Promise<string> {
   const attributes: asset.AssetMap = new Map()
-  attributes.set(asset.Tag.ALIAS, alias)
+  attributes.set(asset.Tag.ALIAS, new util.TextEncoder().encodeInto(name))
   try {
     if (operation === 'read') {
       attributes.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL)

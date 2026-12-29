@@ -81,6 +81,10 @@ pub async fn rotate_session(
     }
     #[cfg(not(mobile_account))]
     {
+        #[cfg(target_env = "ohos")]
+        if crate::ohos_window::handheld() {
+            return crate::mobile_account::rotate(refresh_token).await;
+        }
         let mut rotations = state.rotations.lock().await;
         if let Some(cached) = rotations
             .iter()
@@ -235,6 +239,10 @@ pub async fn revoke_session(refresh_token: Option<String>) -> Result<(), String>
     }
     #[cfg(not(mobile_account))]
     {
+        #[cfg(target_env = "ohos")]
+        if crate::ohos_window::handheld() {
+            return crate::mobile_account::revoke(lease).await;
+        }
         let response = console::client()
             .post(format!("{}/api/v1/auth/logout", console::api_base_url()))
             .json(&json!({ "refresh_token": lease }))

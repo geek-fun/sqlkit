@@ -87,7 +87,7 @@ export const useEntitlementStore = defineStore('entitlement', {
   actions: {
     async clearSessionState(reason: 'logout' | 'expired' = 'logout'): Promise<void> {
       const accountStore = useAccountStore()
-      if (isOhos && reason === 'logout') {
+      if (isOhos && !isMobile && reason === 'logout') {
         const revision = accountStore.sessionRevision
         // A rotation can enqueue another save during removal. Never erase a newer login.
         let clearing: string
@@ -105,7 +105,7 @@ export const useEntitlementStore = defineStore('entitlement', {
           return
       }
       // Rejected credentials must lose access even if the device is locked.
-      const removal = isOhos && reason === 'expired'
+      const removal = isOhos && !isMobile && reason === 'expired'
         ? clearPcSession()
         : undefined
       accountStore.clearAuth()
@@ -190,7 +190,7 @@ export const useEntitlementStore = defineStore('entitlement', {
       const revision = useAccountStore().sessionRevision
       const { ultimateExpiresAt, versionLockHorizon, cancelScheduledAt }
         = payload
-      if (!ultimateExpiresAt && !versionLockHorizon)
+      if (isMobile || isOhos || (!ultimateExpiresAt && !versionLockHorizon))
         return
       try {
         const seeded = await invoke<EntitlementView>('seed_entitlement', {

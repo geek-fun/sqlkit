@@ -10,7 +10,25 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+#[cfg(mobile_account)]
 use tauri_plugin_mobile_account::native;
+#[cfg(target_env = "ohos")]
+async fn native(_: &tauri::AppHandle, action: &str, args: Value) -> Result<Value, String> {
+    use sha2::{Digest, Sha256};
+    if !crate::ohos_window::handheld() {
+        return Err("account_storage".into());
+    }
+    let mut data =
+        crate::ohos_window::service(json!({"action":action,"value":args["value"]})).await?;
+    if action == "device" {
+        let id = text(&data, "odid")?;
+        data["deviceKey"] = json!(Sha256::digest(id.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>());
+    }
+    Ok(data)
+}
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
@@ -21,6 +39,8 @@ static LOCK: Mutex<()> = Mutex::const_new(());
 #[derive(Serialize, Deserialize)]
 struct Vault {
     installation: String,
+    #[serde(default)]
+    workspace_keys: std::collections::BTreeMap<String, String>,
     session: Option<Session>,
 }
 
@@ -64,6 +84,7 @@ async fn read() -> Result<Vault, String> {
         let installation = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
         let vault = Vault {
             installation,
+            workspace_keys: Default::default(),
             session: None,
         };
         save(&vault).await?;
@@ -84,7 +105,11 @@ async fn device(vault: &Vault, full: bool) -> Result<Value, String> {
         "app": APP, "deviceKey": device["deviceKey"], "installationKey": vault.installation
     });
     if full {
-        proof["platform"] = json!(std::env::consts::OS);
+        proof["platform"] = json!(if cfg!(target_env = "ohos") {
+            "ohos"
+        } else {
+            std::env::consts::OS
+        });
         proof["model"] = device["model"].clone();
         proof["brand"] = device["brand"].clone();
     }
@@ -106,7 +131,7 @@ fn checked_tokens(data: Value) -> Result<Tokens, String> {
     Ok(tokens)
 }
 
-async fn post(path: &str, body: Value, access: Option<&str>) -> Result<Value, String> {
+pub(crate) async fn post(path: &str, body: Value, access: Option<&str>) -> Result<Value, String> {
     let request = console::client()
         .post(format!("{}{path}", console::api_base_url()))
         .json(&body);
@@ -235,6 +260,11 @@ async fn get(path: &str, token: Option<&str>) -> Result<Value, String> {
     Ok(body["data"].take())
 }
 
+#[cfg(target_env = "ohos")]
+async fn providers() -> Result<Value, String> {
+    Ok(json!({"apple":false,"google":false}))
+}
+#[cfg(mobile_account)]
 async fn providers() -> Result<Value, String> {
     let config = get(
         &format!(
@@ -278,7 +308,7 @@ async fn google(client: &str) -> Result<String, String> {
     if response["cancelled"] == true {
         return Err("cancelled".into());
     }
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_env = "ohos"))]
     return Ok(text(&response, "idToken")?.to_owned());
     #[cfg(target_os = "ios")]
     {
@@ -403,6 +433,7 @@ async fn finish(vault: &mut Vault, email: String, result: Value) -> Result<Value
     {
         return Err(expired());
     }
+    vault.workspace_keys = latest.workspace_keys;
     vault.session = Some(session);
     save(vault).await?;
     if let Some(previous) = latest.session {
@@ -576,4 +607,45 @@ pub async fn mobile_account(request: Request) -> Result<Value, String> {
         }
     };
     finish(&mut vault, email, result).await
+}
+
+impl Vault {
+    pub(super) fn workspace_secret(
+        &mut self,
+        owner: &str,
+        new_key: Option<&str>,
+    ) -> Result<(String, bool), String> {
+        if new_key == Some("") && !self.workspace_keys.contains_key(owner) {
+            return Ok((String::new(), false));
+        }
+        if self.session.as_ref().map(|s| s.tokens.account.as_str()) != Some(owner) {
+            return Err("locked".into());
+        }
+        match new_key {
+            Some("") => {
+                self.workspace_keys.remove(owner);
+                Ok((String::new(), true))
+            }
+            Some(value) if !self.workspace_keys.contains_key(owner) => {
+                self.workspace_keys.insert(owner.into(), value.into());
+                Ok((value.into(), true))
+            }
+            _ => self
+                .workspace_keys
+                .get(owner)
+                .cloned()
+                .map(|v| (v, false))
+                .ok_or_else(|| "locked".into()),
+        }
+    }
+}
+
+pub(crate) async fn workspace_secret(owner: &str, new_key: Option<&str>) -> Result<String, String> {
+    let _guard = LOCK.lock().await;
+    let mut data = read().await?;
+    let (value, changed) = data.workspace_secret(owner, new_key)?;
+    if changed {
+        save(&data).await?;
+    }
+    Ok(value)
 }

@@ -95,6 +95,13 @@ pub enum LinkTarget {
 // Keep the IPC surface limited to the same destinations as the desktop UI.
 #[tauri::command]
 pub async fn open_ohos_link(target: LinkTarget) -> Result<(), String> {
+    if matches!(
+        target,
+        LinkTarget::Account | LinkTarget::Subscription | LinkTarget::Pricing
+    ) && ohos_handheld().await?
+    {
+        return Err("unavailable".into());
+    }
     let url = match target {
         LinkTarget::Account => "https://console.geekfun.club",
         LinkTarget::Subscription => "https://console.geekfun.club/subscribe",
@@ -156,6 +163,9 @@ pub enum SessionAction {
 
 #[tauri::command]
 pub async fn ohos_session(request: SessionAction) -> Result<Option<SavedSession>, String> {
+    if ohos_handheld().await? {
+        return Err("unavailable".into());
+    }
     let operation = match request {
         SessionAction::Read => "read".to_owned(),
         SessionAction::Clear => "clear".to_owned(),
@@ -186,4 +196,74 @@ pub async fn ohos_session(request: SessionAction) -> Result<Option<SavedSession>
     tokio::time::timeout(std::time::Duration::from_secs(5), task)
         .await
         .map_err(|_| "account_storage")?
+}
+
+static HANDHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+static SERVICE: Mutex<Option<std::sync::Arc<SessionCallback>>> = Mutex::new(None);
+
+#[napi_derive_ohos::napi]
+pub fn set_service_callback(is_handheld: bool, callback: Option<SessionCallback>) {
+    if let Ok(mut slot) = SERVICE.lock() {
+        *slot = callback.map(std::sync::Arc::new);
+        let _ = HANDHELD.set(is_handheld);
+    }
+}
+
+pub fn handheld() -> bool {
+    HANDHELD.get().copied().unwrap_or(false)
+}
+
+#[tauri::command]
+pub async fn ohos_handheld() -> Result<bool, String> {
+    for _ in 0..100 {
+        if let Some(value) = HANDHELD.get() {
+            return Ok(*value);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    Err("account_storage".into())
+}
+
+pub async fn service(request: serde_json::Value) -> Result<serde_json::Value, String> {
+    let callback = SERVICE
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .ok_or("account_storage")?;
+    let task = async {
+        let promise = callback
+            .call_async(request.to_string())
+            .await
+            .map_err(|_| "account_storage")?;
+        let response = promise.await.map_err(|_| "account_storage")?;
+        serde_json::from_str(&response).map_err(|_| "invalid_response".to_string())
+    };
+    let seconds = match request["action"].as_str() {
+        Some("buy" | "manage" | "export" | "import") => 540,
+        Some("products" | "purchases") => 60,
+        _ => 10,
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(seconds), task)
+        .await
+        .map_err(|_| "network")?
+}
+
+#[tauri::command]
+pub async fn workspace_file(data: Option<String>) -> Result<Option<String>, String> {
+    use serde_json::json;
+    if data
+        .as_ref()
+        .is_some_and(|text| text.len() > 128 * 1024 * 1024 || !text.starts_with("{\"payload\":"))
+    {
+        return Err("invalid".into());
+    }
+    let result = service(match data {
+        Some(text) => json!({"action":"export","value":text}),
+        None => json!({"action":"import"}),
+    })
+    .await?;
+    if result["error"].is_string() {
+        return Err("storage".into());
+    }
+    Ok(result["value"].as_str().map(str::to_owned))
 }

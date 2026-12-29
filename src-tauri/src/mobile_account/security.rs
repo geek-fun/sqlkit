@@ -222,6 +222,10 @@ pub async fn run(vault: &Vault, handle: &str, change: Change) -> Result<Value, S
     if let Some(sign_out) = response["signOut"].as_bool() {
         clear(handle).await;
         if sign_out {
+            if body["action"] == "delete" {
+                let id = owner.tokens.account.clone();
+                vault.workspace_keys.remove(&id);
+            }
             vault.session = None;
             save(&vault).await?;
         }

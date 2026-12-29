@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { StatementToExecute } from '@/composables/useSqlStatements'
 import type { SavedQueryMetadata } from '@/datasources/fileApi'
+import type { DatabaseType } from '@/store/connectionStore'
 import type { TableInfo } from '@/store/databaseStore'
 import type { QueryTab, TableViewSubPage } from '@/store/tabStore'
 import type { ApiResponse } from '@/types/api'
@@ -11,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { isSshTunnelStrippedError, shouldStripSshTunnel } from '@/common'
 import { formatEditorSql } from '@/common/formatSql'
+import { buildSelectTopN, quoteIdentifier } from '@/common/selectQuery'
 import { DataTableView, QueryResultPanel, QueryTabs, TableViewTabs } from '@/components/database-browser'
 import ListingTab from '@/components/database-browser/ListingTab.vue'
 import ErDiagramView from '@/components/er-diagram/ErDiagramView.vue'
@@ -30,7 +32,6 @@ import { useSqlFormatter } from '@/composables/useSqlFormatter'
 import { browseApi, loadQueryFile, saveQueryFile, saveQueryFileAs, saveQueryMetadata } from '@/datasources'
 import { isMobile, isOhos } from '@/mobile/platform'
 import { ConnectionStatus, useAppStore, useConnectionStore, useDatabaseStore, useTabStore } from '@/store'
-import { DatabaseType } from '@/store/connectionStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { isApiSuccess } from '@/types/api'
 import { isCqlDatabase } from '@/types/connection'
@@ -639,43 +640,6 @@ CREATE TABLE ${schemaPrefix}"${table.name}" (
     tabStore.updateTabContent(tab.id, script)
     tabStore.updateTabName(tab.id, `CREATE_${table.name}.sql`)
   }
-}
-
-// Databases speaking the MySQL dialect quote identifiers with backticks.
-const MYSQL_LIKE_DB_TYPES = new Set<DatabaseType>([
-  DatabaseType.MYSQL,
-  DatabaseType.MARIADB,
-  DatabaseType.TIDB,
-  DatabaseType.OCEANBASE,
-  DatabaseType.TDSQL,
-  DatabaseType.POLARDB,
-  DatabaseType.DORIS,
-  DatabaseType.SELECTDB,
-  DatabaseType.STARROCKS,
-  DatabaseType.DATABEND,
-  DatabaseType.GOLDENDB,
-  DatabaseType.MANTICORESEARCH,
-  DatabaseType.SINGLESTOREMEMSQL,
-  DatabaseType.CLOUDSQLMYSQL,
-])
-
-function quoteIdentifier(name: string, dbType: DatabaseType | undefined): string {
-  if (dbType === DatabaseType.SQLSERVER)
-    return `[${name.replace(/\]/g, ']]')}]`
-  if (dbType && MYSQL_LIKE_DB_TYPES.has(dbType))
-    return `\`${name.replace(/`/g, '``')}\``
-  return `"${name.replace(/"/g, '""')}"`
-}
-
-function buildSelectTopN(table: TableInfo, schema: string | undefined, n: number, dbType: DatabaseType | undefined): string {
-  const tableRef = schema
-    ? `${quoteIdentifier(schema, dbType)}.${quoteIdentifier(table.name, dbType)}`
-    : quoteIdentifier(table.name, dbType)
-  if (dbType === DatabaseType.SQLSERVER)
-    return `SELECT TOP ${n} * FROM ${tableRef};`
-  if (dbType === DatabaseType.ORACLE || dbType === DatabaseType.OCEANBASE_ORACLE)
-    return `SELECT * FROM ${tableRef} FETCH FIRST ${n} ROWS ONLY;`
-  return `SELECT * FROM ${tableRef} LIMIT ${n};`
 }
 
 function handleSelectTopN(table: TableInfo, database: string, schema?: string, n = 100) {

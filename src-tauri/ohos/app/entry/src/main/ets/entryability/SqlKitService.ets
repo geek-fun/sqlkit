@@ -1,0 +1,147 @@
+import { util } from '@kit.ArkTS'
+import { common } from '@kit.AbilityKit'
+import { deviceInfo, BusinessError } from '@kit.BasicServicesKit'
+import { fileIo as fs, picker } from '@kit.CoreFileKit'
+import { iap } from '@kit.IAPKit'
+import { sessionAsset } from './SessionAsset'
+
+interface Operation {
+  action: string
+  value?: string
+  owner?: string
+  id?: string
+  ids?: string[]
+  payload?: string
+  current?: boolean
+  cursor?: string
+}
+
+interface Offer {
+  id: string
+  currency: string
+  microPrice: number
+  price: string
+  period: string
+}
+
+const vault = 'sqlkit.mobile.session.v1'
+const subscription = iap.ProductType.AUTORENEWABLE
+
+export function handheld(): boolean {
+  return deviceInfo.deviceType === 'phone' || deviceInfo.deviceType === 'tablet'
+}
+
+async function archive(context: common.UIAbilityContext, data?: string): Promise<string> {
+  try {
+    const dialog = new picker.DocumentViewPicker(context)
+    if (data !== undefined) {
+      const options = new picker.DocumentSaveOptions()
+      options.newFileNames = ['SqlKit-' + Date.now() + '.sqlkit-backup']
+      const paths = await dialog.save(options)
+      if (!paths.length) return '{}'
+      const file = await fs.open(paths[0], fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
+      try {
+        const bytes = new util.TextEncoder().encodeInto(data)
+        if (await fs.write(file.fd, bytes.buffer) !== bytes.byteLength) throw new Error('Incomplete archive')
+      } finally {
+        await fs.close(file)
+      }
+      return '{}'
+    }
+    const options = new picker.DocumentSelectOptions()
+    options.maxSelectNumber = 1
+    const paths = await dialog.select(options)
+    if (!paths.length) return '{}'
+    const file = await fs.open(paths[0], fs.OpenMode.READ_ONLY)
+    try {
+      const size = (await fs.stat(file.fd)).size
+      if (!size || size > 128 * 1024 * 1024) throw new Error('Invalid archive size')
+      const buffer = new ArrayBuffer(size)
+      if (await fs.read(file.fd, buffer) !== size) throw new Error('Incomplete archive')
+      return JSON.stringify({ value: new util.TextDecoder().decodeToString(new Uint8Array(buffer)) })
+    } finally {
+      await fs.close(file)
+    }
+  } catch {
+    return JSON.stringify({ error: 'storage' })
+  }
+}
+
+async function store(context: common.UIAbilityContext, op: Operation): Promise<string> {
+  try {
+    if (op.action === 'manage') {
+      await iap.showManagedSubscriptions(context, { windowScreenMode: iap.WindowScreenMode.FULLSCREEN })
+      return '{}'
+    }
+    if (op.action === 'buy' && op.id && op.payload) {
+      try {
+        const result = await iap.createPurchase(context, {
+          productId: op.id,
+          productType: subscription,
+          developerPayload: op.payload
+        })
+        return JSON.stringify({ record: result.purchaseData })
+      } catch (e) {
+        if ((e as BusinessError).code === iap.IAPErrorCode.USER_CANCELED) {
+          return JSON.stringify({ cancelled: true })
+        }
+        throw new Error('Unknown purchase outcome')
+      }
+    }
+    if (op.action === 'purchases') {
+      const param: iap.QueryPurchasesParameter = {
+        productType: subscription,
+        queryType: op.current ? iap.PurchaseQueryType.CURRENT_ENTITLEMENT : iap.PurchaseQueryType.UNFINISHED
+      }
+      if (op.cursor) param.continuationToken = op.cursor
+      const result = await iap.queryPurchases(context, param)
+      return JSON.stringify({ records: result.purchaseDataList, cursor: result.continuationToken })
+    }
+    if (op.action === 'products' && op.ids) {
+      await iap.queryEnvironmentStatus(context)
+      const products = await iap.queryProducts(context, { productType: subscription, productIds: op.ids })
+      const offers: Offer[] = []
+      for (const product of products) {
+        const info = product.subscriptionInfo
+        if (!info || product.type !== subscription || info.periodCount !== 1 ||
+          (product.status !== undefined && product.status !== iap.ProductStatus.VALID)) continue
+        const period = info.periodUnit === iap.PeriodUnit.MONTH ? 'month' :
+          (info.periodUnit === iap.PeriodUnit.YEAR ? 'year' : '')
+        if (!period || product.microPrice !== product.originalMicroPrice) continue
+        offers.push({
+          id: product.id, currency: product.currency, period: period, microPrice: product.microPrice,
+          price: product.localPrice ?? product.originalLocalPrice
+        })
+      }
+      return JSON.stringify({ products: offers })
+    }
+    throw new Error('Unsupported operation')
+  } catch {
+    return JSON.stringify({ error: 'unavailable' })
+  }
+}
+
+export async function service(context: common.UIAbilityContext, request: string): Promise<string> {
+  const op = JSON.parse(request) as Operation
+  if (op.action === 'import' || op.action === 'export') return archive(context, op.value)
+  if (!handheld()) {
+    if (op.action !== 'workspaceKey' || !op.owner) throw new Error('Unsupported operation')
+    const name = 'sqlkit.workspace.v1.' + op.owner
+    if (op.value === '') return JSON.stringify({ value: await sessionAsset('clear', name) })
+    let key = await sessionAsset('read', name)
+    if (!key && op.value) {
+      await sessionAsset(op.value, name)
+      key = op.value
+    }
+    return JSON.stringify({ value: key })
+  }
+  if (op.action === 'readSession') return JSON.stringify({ value: await sessionAsset('read', vault) })
+  if (op.action === 'writeSession' && op.value) {
+    await sessionAsset(op.value, vault)
+    return '{}'
+  }
+  if (op.action === 'device') {
+    return JSON.stringify({ model: deviceInfo.productModel, brand: deviceInfo.brand, odid: deviceInfo.ODID })
+  }
+  return store(context, op)
+}
