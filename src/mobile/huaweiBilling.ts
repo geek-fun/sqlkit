@@ -1,7 +1,11 @@
 import { invoke } from '@tauri-apps/api/core'
 import { defineStore } from 'pinia'
 import { onScopeDispose, ref, watch } from 'vue'
-import { isSessionRejected } from '@/common/entitlement'
+import {
+  ENTITLEMENT_RETRY_THROTTLE_MS,
+  isEntitlementViewStale,
+  isSessionRejected,
+} from '@/common/entitlement'
 import { useAccountStore } from '@/store/accountStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { isMobile, isOhos } from './platform'
@@ -22,14 +26,18 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
   let retry: number | undefined
   let attempts = 0
   let awaitingRefresh = false
-  const onlineAccess = () => !!plan.view?.ultimateActive && !plan.view.lastError && !plan.view.cached
-    && Date.parse(plan.view.cloudExpiresAt ?? '') > Date.now()
+  let lastResumeRefresh: { session: number, at: number } | undefined
+  const onlineAccess = () => Boolean(plan.view?.cloudActive ?? plan.view?.ultimateActive)
+    && !plan.view?.lastError
+    && !plan.view?.cached
+    && Date.parse(plan.view?.cloudExpiresAt ?? '') > Date.now()
   function reset() {
     products.value = []
     message.value = ''
     failed.value = false
     attempts = 0
     awaitingRefresh = false
+    lastResumeRefresh = undefined
     window.clearTimeout(retry)
   }
   const resume = () => {
@@ -75,8 +83,16 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
         message.value = 'cancelled'
         return
       }
-      if (reply.state === 'empty' && action === 'resume' && !awaitingRefresh)
+      if (reply.state === 'empty' && action === 'resume' && !awaitingRefresh) {
+        const now = Date.now()
+        const throttled = lastResumeRefresh?.session === revision
+          && now - lastResumeRefresh.at < ENTITLEMENT_RETRY_THROTTLE_MS
+        if (!throttled && isEntitlementViewStale(plan.view, now)) {
+          lastResumeRefresh = { session: revision, at: now }
+          await plan.refreshEntitlement(true)
+        }
         return
+      }
       products.value = []
       // The server may have finished delivery before the next unfinished-order check.
       if (reply.state === 'verified')

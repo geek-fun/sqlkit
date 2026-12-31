@@ -25,6 +25,8 @@ function unknownView(
 ): EntitlementView {
   return {
     ultimateActive: false,
+    cloudActive: false,
+    cloudExpiresAt: null,
     versionLocked: false,
     localUltimate: false,
     appReleaseDate: '',
@@ -56,7 +58,7 @@ export const useEntitlementStore = defineStore('entitlement', {
   }),
   getters: {
     isLocalUltimate: (state): boolean => state.view?.localUltimate ?? false,
-    isCloudUltimate: (state): boolean => state.view?.ultimateActive ?? false,
+    isCloudUltimate: (state): boolean => state.view?.cloudActive ?? false,
     // 'community' is only claimed when the server answered; a failed or
     // missing check must never masquerade as a confirmed plan.
     planState: (state): PlanState => {

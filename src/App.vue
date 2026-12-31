@@ -18,6 +18,7 @@ import AppNotifications from '@/components/ui/notification/AppNotifications.vue'
 import UpdateNotification from '@/components/UpdateNotification.vue'
 import UpgradeDialog from '@/components/upgrade/UpgradeDialog.vue'
 import { openUpgradeDialog } from '@/components/upgrade/upgradeDialogService'
+import { useEntitlementRefresh } from '@/composables'
 import { disposeAgentRuntime } from '@/composables/agentRuntime'
 import { useAppUpdater } from '@/composables/useAppUpdater'
 import { toast } from '@/composables/useNotifications'
@@ -40,6 +41,7 @@ if (isOhos && isMobile) {
   useHuaweiBilling().listen()
 }
 const entitlementStore = useEntitlementStore()
+useEntitlementRefresh()
 const deviceStore = useDeviceStore()
 const { checkForUpdates } = useAppUpdater()
 

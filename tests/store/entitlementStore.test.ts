@@ -44,6 +44,8 @@ jest.mock('@/store/accountStore', () => ({
 function view(overrides: Partial<EntitlementView> = {}): EntitlementView {
   return {
     ultimateActive: false,
+    cloudActive: false,
+    cloudExpiresAt: null,
     versionLocked: false,
     localUltimate: false,
     appReleaseDate: '2026-09-11',
@@ -254,7 +256,12 @@ describe('entitlementStore', () => {
       jest.useFakeTimers()
       mockInvoke
         .mockRejectedValueOnce('network error: timeout')
-        .mockResolvedValueOnce(view({ ultimateActive: true, localUltimate: true, sessionPhase: 'signed-in' }))
+        .mockResolvedValueOnce(view({
+          ultimateActive: true,
+          cloudActive: true,
+          localUltimate: true,
+          sessionPhase: 'signed-in',
+        }))
       const store = useEntitlementStore()
 
       const pending = store.refreshEntitlement(false)
@@ -264,6 +271,33 @@ describe('entitlementStore', () => {
       expect(mockInvoke).toHaveBeenCalledTimes(2)
       expect(store.isCloudUltimate).toBe(true)
       expect(store.planState).toBe('ultimate')
+    })
+
+    it('distinguishes cloud eligibility from trial or version-locked local access', () => {
+      const store = useEntitlementStore()
+      store.$patch({
+        view: view({
+          ultimateActive: true,
+          cloudActive: false,
+          cloudExpiresAt: null,
+          localUltimate: true,
+          versionLocked: false,
+        }),
+      })
+      expect(store.isLocalUltimate).toBe(true)
+      expect(store.isCloudUltimate).toBe(false)
+
+      store.$patch({
+        view: view({
+          ultimateActive: false,
+          cloudActive: false,
+          cloudExpiresAt: '2020-01-01T00:00:00.000Z',
+          localUltimate: true,
+          versionLocked: true,
+        }),
+      })
+      expect(store.isLocalUltimate).toBe(true)
+      expect(store.isCloudUltimate).toBe(false)
     })
 
     it('lands on Unknown after persistent non-entitlement failures', async () => {
