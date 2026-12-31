@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { saveAiPermissions } from '@/common'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useTaskDraft } from '@/composables/useTaskDraft'
 import { agentApi } from '@/datasources/agentApi'
 import { useConnectionStore, useEntitlementStore } from '@/store'
 import { useDataStudioStore } from '@/store/dataStudioStore'
@@ -67,12 +68,14 @@ const removeRule = async () => {
     saving.value = false
   }
 }
+
+const taskDirty = useTaskDraft(() => props.open && !!editor.value?.ready, () => rules.value)
 </script>
 
 <template>
   <ModifySourceModal v-if="reviewConversation" :open="open" :session-id="sessionId" :source-id="reviewConversation.sourceId" @update:open="emit('update:open', $event)" />
   <Dialog v-else :open="open" @update:open="emit('update:open', $event)">
-    <DialogContent class="max-h-[85vh] max-w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-xl">
+    <DialogContent mobile="page" :dirty="taskDirty" :busy="saving" class="max-h-[85vh] max-w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-xl">
       <DialogHeader>
         <DialogTitle>{{ t('dataStudio.agent.message.reviewPermissions') }}</DialogTitle>
         <DialogDescription>{{ t(reviewConnection ? 'dataStudio.agent.message.reviewConnectionHelp' : 'dataStudio.agent.message.reviewHelp') }}</DialogDescription>
@@ -101,7 +104,7 @@ const removeRule = async () => {
         {{ t('dataStudio.agent.message.connectionUnavailable') }}
       </p>
       <DialogFooter class="pt-4 border-t border-border">
-        <Button type="button" variant="outline" :disabled="saving" @click="emit('update:open', false)">
+        <Button type="button" variant="outline" :disabled="saving" data-task-cancel @click="emit('update:open', false)">
           {{ t('dataStudio.agent.message.backToChat') }}
         </Button>
         <Button v-if="denial.source === 'rule' && !ruleRemoved" type="button" :disabled="saving" @click="removeRule">

@@ -56,7 +56,7 @@ function handleConfirm() {
 
 <template>
   <Dialog :open="open" @update:open="(v: boolean) => emit('update:open', v)">
-    <DialogContent class="sm:max-w-[400px]">
+    <DialogContent mobile="sheet" class="sm:max-w-[400px]">
       <DialogHeader>
         <DialogTitle>{{ t('sidebar.savedQueries.connectionDialog.title') }}</DialogTitle>
         <DialogDescription>{{ t('sidebar.savedQueries.connectionDialog.label') }}</DialogDescription>

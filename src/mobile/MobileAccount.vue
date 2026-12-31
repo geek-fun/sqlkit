@@ -35,8 +35,21 @@ const cooldown = ref(0)
 const providers = ref<MobileProviders>({ apple: false, google: false })
 const pending = ref<{ confirmation: string, model: string, deviceClass: 'phone' | 'tablet' }>()
 const registration = ref('')
-const guest = computed(() => page.value === 'login' || page.value === 'register')
-const signUp = computed(() => page.value === 'register')
+// Keep the outgoing view mounted until Radix finishes the mobile exit animation.
+const displayPage = computed<AccountPage | null>(previous => page.value ?? (isMobile
+  ? previous ?? null
+  : null))
+const guest = computed(() => displayPage.value === 'login' || displayPage.value === 'register')
+const signUp = computed(() => displayPage.value === 'register')
+const accountForm = ref<HTMLFormElement>()
+watch([page, byCode], ([next], [previous]) => {
+  if (!isMobile || !previous || !next || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    return
+  accountForm.value?.animate?.([
+    { opacity: 0 },
+    { opacity: 1 },
+  ], { duration: 150, easing: 'ease-out' })
+}, { flush: 'post' })
 const needsCode = computed(() => signUp.value || byCode.value)
 const locked = computed(() => verifying.value || busy.value)
 let interval: number | undefined
@@ -100,6 +113,20 @@ const navigate = (next: AccountPage | null) => {
   page.value = next
 }
 
+const security = ref<InstanceType<typeof AccountSecurity>>()
+const mobileBack = () => {
+  if (verifying.value) {
+    verifying.value = false
+    return true
+  }
+  if (page.value === 'manage')
+    return security.value?.backToParent() ?? false
+  if (page.value === 'reset' || page.value === 'consent' || page.value === 'replace') {
+    navigate('login')
+    return true
+  }
+  return false
+}
 const showError = (e: unknown) => {
   const reason = e instanceof Error
     ? e.message
@@ -281,22 +308,28 @@ onBeforeUnmount(() => {
 
 <template>
   <Dialog :open="Boolean(page)" @update:open="value => !value && navigate(null)">
-    <DialogContent v-if="page" class="account-sheet p-5 rounded-xl gap-3" :class="[{ pc: isOhos && !isMobile }, page === 'manage' ? 'max-w-[440px]' : 'max-w-[400px]']" :show-close="!busy">
-      <DialogTitle v-if="page !== 'manage'" class="text-base font-semibold pr-7">
-        {{ label(guest ? 'manage' : page) }}
+    <DialogContent
+      v-if="displayPage"
+      mobile="page"
+      :mobile-back="mobileBack"
+      :dirty="security?.hasDraft || (signUp && !verifying && !!(email || code || password || consent))"
+      class="account-sheet p-5 rounded-xl gap-3" :class="[{ pc: isOhos && !isMobile }, displayPage === 'manage' ? 'max-w-[440px]' : 'max-w-[400px]']" :show-close="!busy"
+    >
+      <DialogTitle v-if="displayPage !== 'manage'" class="text-base font-semibold pr-7">
+        {{ label(guest ? 'manage' : displayPage) }}
       </DialogTitle>
-      <AccountSecurity v-if="page === 'manage'" v-model:busy="busy" :providers="providers" @refresh-providers="refreshProviders" @dismiss="page = null" @signed-out="signedOut" />
-      <form v-else class="gap-3 grid" @submit.prevent="submit">
+      <AccountSecurity v-if="displayPage === 'manage'" ref="security" v-model:busy="busy" :providers="providers" @refresh-providers="refreshProviders" @dismiss="page = null" @signed-out="signedOut" />
+      <form v-else ref="accountForm" class="gap-3 grid" @submit.prevent="submit">
         <div v-if="guest" class="p-1 rounded-lg bg-muted grid grid-cols-2">
           <button
             v-for="mode in (['login', 'register'] as const)" :key="mode" type="button" :disabled="locked"
-            class="font-medium rounded-md" :class="page === mode ? 'bg-background shadow-sm' : 'text-muted-foreground'"
-            :aria-pressed="page === mode" @click="navigate(mode)"
+            class="font-medium rounded-md" :class="displayPage === mode ? 'bg-background shadow-sm' : 'text-muted-foreground'"
+            :aria-pressed="displayPage === mode" @click="navigate(mode)"
           >
             {{ label(mode) }}
           </button>
         </div>
-        <label v-if="guest || page === 'reset'" class="gap-1.5 grid">
+        <label v-if="guest || displayPage === 'reset'" class="gap-1.5 grid">
           {{ label('email') }}
           <Input v-model="email" type="email" inputmode="email" name="email" autocomplete="username" required :disabled="locked" autocorrect="off" :spellcheck="false" />
         </label>
@@ -313,10 +346,10 @@ onBeforeUnmount(() => {
           <Input v-model="password" name="password" type="password" :autocomplete="signUp ? 'new-password' : 'current-password'" :minlength="signUp ? 8 : 1" maxlength="1024" required :disabled="locked" />
           <span v-if="signUp" class="text-xs text-muted-foreground">{{ label('minimum') }}</span>
         </label>
-        <p v-if="page === 'replace' && pending">
+        <p v-if="displayPage === 'replace' && pending">
           {{ t('mobileAccount.replaceHint', { model: pending.model }) }}
         </p>
-        <label v-if="signUp || page === 'consent'" class="flex gap-2 items-center">
+        <label v-if="signUp || displayPage === 'consent'" class="flex gap-2 items-center">
           <input v-model="consent" type="checkbox" class="shrink-0 h-5 w-5" required :disabled="locked">
           {{ label('agree') }}
         </label>
@@ -329,14 +362,14 @@ onBeforeUnmount(() => {
         </p>
         <Button
           v-if="!verifying" class="w-full" type="submit"
-          :disabled="busy || ((signUp || page === 'consent') && !consent)"
+          :disabled="busy || ((signUp || displayPage === 'consent') && !consent)"
         >
-          {{ busy ? label('wait') : label(page === 'reset' ? 'sendReset' : page) }}
+          {{ busy ? label('wait') : label(displayPage === 'reset' ? 'sendReset' : displayPage) }}
         </Button>
         <Button v-else type="button" variant="outline" @click="verifying = false">
           {{ label('cancel') }}
         </Button>
-        <div v-if="page === 'login'" class="flex flex-wrap gap-x-3 justify-between">
+        <div v-if="displayPage === 'login'" class="flex flex-wrap gap-x-3 justify-between">
           <button type="button" class="text-primary-text underline" :disabled="locked" @click="toggleMethod">
             {{ label(byCode ? 'usePassword' : 'useCode') }}
           </button>

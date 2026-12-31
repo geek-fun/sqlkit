@@ -401,6 +401,14 @@ export const zhCN = {
     filePicker: '当前鸿蒙版本暂不支持文件选择。',
   },
   common: {
+    task: {
+      back: '返回',
+      close: '关闭',
+      discardTitle: '放弃修改？',
+      discardDescription: '当前表单中未保存的修改将丢失。',
+      keepEditing: '继续编辑',
+      discard: '放弃修改',
+    },
     actionsFor: '{name}的操作',
     resize: {
       decrease: '缩小',
@@ -1500,6 +1508,8 @@ export const zhCN = {
       },
       placeholders: {
         connectionName: '我的数据库',
+        searchType: '搜索数据库类型…',
+        noMatchingType: '没有匹配的数据库类型',
         selectType: '选择数据库类型',
         host: 'localhost',
         filePath: '/path/to/database.db',
@@ -1922,6 +1932,7 @@ export const zhCN = {
       appName: 'SQLKit',
     },
     sqlEditor: {
+      placeholder: '在此输入 SQL，按 {shortcut} 执行',
       execute: '执行',
       explain: '解释',
       format: '格式化',
@@ -2292,6 +2303,10 @@ export const zhCN = {
           engine: '引擎',
           columns: '列',
           addColumn: '添加列',
+          moveUp: '上移字段',
+          moveDown: '下移字段',
+          removeColumn: '移除字段',
+          autoIncrement: '自增',
           colName: '名称',
           colType: '类型',
           colLength: '长度',

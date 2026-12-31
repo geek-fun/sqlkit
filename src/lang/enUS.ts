@@ -406,6 +406,14 @@ export const enUS = {
     filePicker: 'File selection is not available in this HarmonyOS build.',
   },
   common: {
+    task: {
+      back: 'Back',
+      close: 'Close',
+      discardTitle: 'Discard changes?',
+      discardDescription: 'Your changes to this form will be lost.',
+      keepEditing: 'Keep editing',
+      discard: 'Discard',
+    },
     actionsFor: 'Actions for {name}',
     resize: {
       decrease: 'Decrease',
@@ -1505,6 +1513,8 @@ export const enUS = {
       },
       placeholders: {
         connectionName: 'My Database',
+        searchType: 'Search database types…',
+        noMatchingType: 'No matching database types',
         selectType: 'Select database type',
         host: 'localhost',
         filePath: '/path/to/database.db',
@@ -1988,6 +1998,7 @@ export const enUS = {
       appName: 'SQLKit',
     },
     sqlEditor: {
+      placeholder: 'Write SQL here. Press {shortcut} to run.',
       execute: 'Execute',
       explain: 'Explain',
       format: 'Format',
@@ -2297,6 +2308,10 @@ export const enUS = {
           engine: 'Engine',
           columns: 'Columns',
           addColumn: 'Add Column',
+          moveUp: 'Move column up',
+          moveDown: 'Move column down',
+          removeColumn: 'Remove column',
+          autoIncrement: 'Auto increment',
           colName: 'Name',
           colType: 'Type',
           colLength: 'Length',

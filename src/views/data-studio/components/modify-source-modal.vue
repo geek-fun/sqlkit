@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { useTaskDraft } from '@/composables/useTaskDraft'
 import { useDataStudioStore } from '@/store/dataStudioStore'
 
 type SourceMode = 'inherit' | 'custom'
@@ -118,11 +119,13 @@ const retry = () => failedAction.value === 'load'
   : failedAction.value === 'save'
     ? save()
     : detach()
+
+const taskDirty = useTaskDraft(() => props.open && loaded.value, () => [mode.value, local.value])
 </script>
 
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)">
-    <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-[480px]">
+    <DialogContent mobile="page" :dirty="taskDirty" :busy="saving" class="max-h-[90vh] overflow-y-auto sm:max-w-[480px]">
       <DialogHeader>
         <div class="flex gap-3 items-center">
           <div class="border border-border rounded-xl bg-muted flex shrink-0 h-10 w-10 items-center justify-center">
@@ -219,7 +222,7 @@ const retry = () => failedAction.value === 'load'
             <span class="i-lucide-unlink mr-1.5 h-4 w-4" />
             {{ t('dataStudio.detachSource.title') }}
           </Button>
-          <Button type="button" variant="outline" :disabled="saving" @click="emit('update:open', false)">
+          <Button type="button" variant="outline" :disabled="saving" data-task-cancel @click="emit('update:open', false)">
             {{ t('common.buttons.cancel') }}
           </Button>
           <Button type="button" :disabled="loading || saving || !loaded" @click="save">

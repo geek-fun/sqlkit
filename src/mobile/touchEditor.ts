@@ -157,7 +157,7 @@ export const bindTouchEditor = (instance: Editor, commands?: Commands, readOnly 
     if (!line || target.type !== GUTTER_LINE_DECORATIONS)
       return
     return instance.getLineDecorations(line)?.some(decoration =>
-      decoration.options.linesDecorationsClassName === commands.gutterClass && decoration.range.startLineNumber === line)
+      decoration.options.firstLineDecorationClassName === commands.gutterClass && decoration.range.startLineNumber === line)
       ? line
       : undefined
   }

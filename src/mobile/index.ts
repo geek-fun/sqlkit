@@ -1,4 +1,4 @@
-import { bindAndroidBack } from './back'
+import { bindMobileBack } from './back'
 import './touch.css'
 
 export const prepareTouch = (android = false) => {
@@ -24,8 +24,9 @@ export const prepareTouch = (android = false) => {
     root.style.setProperty('--touch-height', `${height}px`)
     root.style.setProperty('--touch-top', `${viewport?.offsetTop ?? 0}px`)
   }
-  const stopBack = android
-    ? bindAndroidBack()
+  const ohos = root.classList.contains('ohos-app')
+  const stopBack = android || ohos
+    ? bindMobileBack(ohos)
     : undefined
   resize()
   viewport?.addEventListener('resize', resize)

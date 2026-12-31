@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useTaskDraft } from '@/composables/useTaskDraft'
 import { DatabaseType } from '@/store/connectionStore'
 
 const props = withDefaults(defineProps<Props>(), {
@@ -156,11 +157,19 @@ function handleConfirm() {
       : undefined,
   })
 }
+
+const taskDirty = useTaskDraft(() => props.open, () => [
+  objectName.value,
+  charset.value,
+  collation.value,
+  encoding.value,
+  locale.value,
+])
 </script>
 
 <template>
   <Dialog :open="open" @update:open="(v: boolean) => emit('update:open', v)">
-    <DialogContent class="sm:max-w-[420px]">
+    <DialogContent mobile="page" :dirty="taskDirty" class="sm:max-w-[420px]">
       <DialogHeader>
         <DialogTitle>{{ t('sidebar.databases.actions.createDatabase.title') }}</DialogTitle>
       </DialogHeader>
@@ -230,7 +239,7 @@ function handleConfirm() {
       </div>
 
       <DialogFooter>
-        <Button variant="outline" size="sm" @click="emit('update:open', false)">
+        <Button variant="outline" size="sm" data-task-cancel @click="emit('update:open', false)">
           {{ t('sidebar.databases.actions.createDatabase.cancel') }}
         </Button>
         <Button size="sm" :disabled="!objectName.trim()" @click="handleConfirm">

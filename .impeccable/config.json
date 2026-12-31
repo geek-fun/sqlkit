@@ -20,6 +20,24 @@
         ],
         "createdAt": "2026-10-27T07:14:06.764Z",
         "reason": "Agent review: the existing typing dots pulse from scale 0 to 1 with ease-in-out; there is no bounce, overshoot, or elastic easing."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "src/App.vue"
+        ],
+        "createdAt": "2026-12-26T14:54:48.564Z",
+        "reason": "Codex verified the only img token in App.vue is in a source comment describing avatar error handling. The component has no image element."
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "animate-bounce",
+        "files": [
+          "src/assets/index.css"
+        ],
+        "createdAt": "2026-12-26T15:04:52.982Z",
+        "reason": "Codex verified that the only occurrence is a selector under prefers-reduced-motion: reduce that disables animations with animation: none !important."
       }
     ]
   }

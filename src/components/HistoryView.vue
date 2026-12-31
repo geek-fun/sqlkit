@@ -183,8 +183,8 @@ function handleToggleFavorite(id: string) {
       </div>
 
       <!-- Table -->
-      <div class="border rounded-md flex-1 overflow-auto">
-        <Table>
+      <div class="history-table border rounded-md flex-1 overflow-auto">
+        <Table class="whitespace-nowrap">
           <TableHeader>
             <TableRow>
               <TableHead class="w-8" />
@@ -204,7 +204,7 @@ function handleToggleFavorite(id: string) {
               <TableHead class="w-24">
                 {{ t('pages.history.columns.executionTime') }}
               </TableHead>
-              <TableHead class="text-right w-28">
+              <TableHead class="history-actions text-right w-28">
                 {{ t('pages.history.columns.actions') }}
               </TableHead>
             </TableRow>
@@ -249,7 +249,7 @@ function handleToggleFavorite(id: string) {
                 </TableCell>
 
                 <!-- SQL -->
-                <TableCell class="history-sql text-xs font-mono max-w-xs">
+                <TableCell class="history-sql text-xs font-mono">
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger as-child>
@@ -263,12 +263,12 @@ function handleToggleFavorite(id: string) {
                 </TableCell>
 
                 <!-- Connection -->
-                <TableCell class="history-connection text-sm max-w-[9rem] truncate">
+                <TableCell class="history-connection text-sm max-w-[9rem] truncate" :title="entry.connectionName">
                   {{ entry.connectionName }}
                 </TableCell>
 
                 <!-- Database -->
-                <TableCell class="history-database text-sm max-w-[8rem] truncate">
+                <TableCell class="history-database text-sm max-w-[8rem] truncate" :title="entry.database ?? undefined">
                   {{ entry.database ?? '-' }}
                 </TableCell>
 
@@ -390,3 +390,69 @@ function handleToggleFavorite(id: string) {
     </AlertDialog>
   </div>
 </template>
+
+<style scoped>
+.history-table {
+  container-type: inline-size;
+}
+
+.history-table :deep(th),
+.history-table :deep(td) {
+  padding-inline: 0.5rem;
+}
+
+.history-table :deep(.history-sql) {
+  min-width: 8rem;
+  max-width: 0;
+}
+
+.history-table :deep(.history-actions) {
+  position: sticky;
+  right: 0;
+  background-color: hsl(var(--background));
+}
+
+@container (width < 48rem) {
+  .history-table :deep(thead) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .history-table :deep(table),
+  .history-table :deep(tbody) {
+    display: block;
+  }
+
+  .history-table :deep(.history-entry) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "pin sql sql status actions"
+      "connection connection database time duration";
+    align-items: center;
+    padding-block: 0.375rem;
+  }
+
+  .history-table :deep(td) {
+    min-width: 0;
+    max-width: none;
+    padding-block: 0.125rem;
+  }
+
+  .history-table :deep(.history-pin) { grid-area: pin; }
+  .history-table :deep(.history-sql) { grid-area: sql; }
+  .history-table :deep(.history-connection) { grid-area: connection; }
+  .history-table :deep(.history-database) { grid-area: database; }
+  .history-table :deep(.history-status) { grid-area: status; justify-self: end; }
+  .history-table :deep(.history-time) { grid-area: time; justify-self: end; }
+  .history-table :deep(.history-duration) { grid-area: duration; justify-self: end; }
+  .history-table :deep(.history-actions) {
+    grid-area: actions;
+    position: static;
+    background-color: transparent;
+  }
+}
+</style>

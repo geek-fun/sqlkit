@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { ProBadge } from '@/components/upgrade'
 import { isMobile, isOhos } from '@/mobile/platform'
 import { ConnectionStatus, formatConnectionUrl, formatServerVersion, getConnectionStrategy, useEntitlementStore } from '@/store'
+import { hasSslConfigured } from '@/types/connection'
 import ConnectionIdentity from './ConnectionIdentity.vue'
 
 const props = defineProps<{
@@ -207,7 +208,7 @@ const handleTap = (event: MouseEvent) => {
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        <Badge v-if="connection.ssl" variant="outline" class="text-xs">
+        <Badge v-if="hasSslConfigured(connection)" variant="outline" class="text-xs">
           SSL
         </Badge>
         <TooltipProvider v-if="connection.sshTunnel?.enabled">

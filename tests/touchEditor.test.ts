@@ -39,7 +39,7 @@ const mount = (mobile = true, executable = true, readOnly = false) => {
     getLineDecorations: (line: number) => line === 2
       ? [
           {
-            options: { linesDecorationsClassName: 'run' },
+            options: { firstLineDecorationClassName: 'run' },
             range: { startLineNumber: 2 },
           },
         ]

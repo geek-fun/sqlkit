@@ -21,6 +21,7 @@ import {
 } from './useSqlStatements'
 
 // The standalone API needs editor widgets and commands registered explicitly.
+import 'monaco-editor/editor/contrib/placeholderText/browser/placeholderText.contribution.js'
 import 'monaco-editor/editor/contrib/suggest/browser/suggestController.js'
 import 'monaco-editor/editor/contrib/comment/browser/comment.js'
 import 'monaco-editor/editor/contrib/contextmenu/browser/contextmenu.js'
@@ -46,6 +47,7 @@ export type MonacoEditorOptions = {
   language?: SQLDialect
   isCql?: () => boolean
   readOnly?: boolean
+  placeholder?: string
   minimap?: boolean
   fontSize?: number
   tabSize?: number
@@ -141,6 +143,7 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
 
     editor = monaco.editor.create(containerRef.value, {
       value: initialValue.value,
+      placeholder: options.placeholder,
       language: resolveEditorLanguage(options.language || 'sql'),
       theme: applyEditorTheme(monaco, appStore.uiThemeType === ThemeType.DARK),
       automaticLayout: true,
@@ -265,6 +268,7 @@ export function useMonacoEditor(containerRef: Ref<HTMLElement | null>, initialVa
       ...(newOpts.showLineNumbers !== undefined && {
         lineNumbers: newOpts.showLineNumbers ? 'on' : 'off',
       }),
+      ...(newOpts.placeholder !== undefined && { placeholder: newOpts.placeholder }),
       ...(newOpts.fontSize !== undefined && { fontSize: newOpts.fontSize }),
       ...(newOpts.tabSize !== undefined && { tabSize: newOpts.tabSize }),
       ...(newOpts.minimap !== undefined && {

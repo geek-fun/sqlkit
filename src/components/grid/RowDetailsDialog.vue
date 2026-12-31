@@ -47,9 +47,9 @@ const isNull = (v: unknown): boolean => v === null || v === undefined
 
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)">
-    <DialogContent class="flex flex-col max-h-[80vh] max-w-2xl overflow-hidden">
+    <DialogContent mobile="page" class="flex flex-col max-h-[80vh] max-w-2xl overflow-hidden">
       <DialogTitle>{{ t('components.dataGrid.details.title') }}</DialogTitle>
-      <div class="mt-4 flex-1 overflow-y-auto space-y-0 divide-border/30 divide-y">
+      <div data-task-body class="mt-4 flex-1 overflow-y-auto space-y-0 divide-border/30 divide-y">
         <div
           v-for="col in columns"
           :key="col"

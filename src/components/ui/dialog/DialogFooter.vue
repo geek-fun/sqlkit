@@ -7,6 +7,7 @@ const props = defineProps<{ class?: HTMLAttributes['class'] }>()
 
 <template>
   <div
+    data-task-footer
     :class="cn('flex flex-row justify-end gap-x-2', props.class)"
   >
     <slot />

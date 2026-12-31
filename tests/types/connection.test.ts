@@ -1,5 +1,6 @@
 import type { SslConfig } from '@/types/connection'
 import {
+  hasSslConfigured,
   hasSslValidationErrors,
   isValidSslMode,
   needsCertFields,
@@ -10,6 +11,38 @@ import {
 } from '@/types/connection'
 
 describe('connection types', () => {
+  it('only labels connections with a supported, configured SSL mode', () => {
+    expect(hasSslConfigured({ type: 'MySQL' })).toBe(false)
+    expect(hasSslConfigured({
+      type: 'MySQL',
+      ssl: { mode: 'disable' },
+    })).toBe(false)
+    expect(hasSslConfigured({
+      type: 'PostgreSQL',
+      ssl: { mode: 'verify-full' },
+    })).toBe(true)
+    expect(hasSslConfigured({
+      type: 'MySQL',
+      ssl: { mode: 'prefer' },
+    })).toBe(true)
+    expect(hasSslConfigured({
+      type: 'Cassandra',
+      ssl: { mode: 'prefer' },
+    })).toBe(false)
+    expect(hasSslConfigured({
+      type: 'Cassandra',
+      ssl: { mode: 'require' },
+    })).toBe(true)
+    expect(hasSslConfigured({
+      type: 'SQLite',
+      ssl: { mode: 'prefer' },
+    })).toBe(false)
+    expect(hasSslConfigured({
+      type: 'DuckDB',
+      ssl: { mode: 'require' },
+    })).toBe(false)
+  })
+
   describe('isValidSslMode', () => {
     it('returns true for valid SSL modes', () => {
       expect(isValidSslMode('disable')).toBe(true)

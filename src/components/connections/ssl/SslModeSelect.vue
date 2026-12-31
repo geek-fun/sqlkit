@@ -46,12 +46,13 @@ function selectMode(mode: SslMode) {
         <span class="i-carbon-certificate text-muted-foreground shrink-0 h-4 w-4" />
         {{ t('ssl.mode.label') }}
       </Label>
-      <div class="p-0.5 border border-border rounded-md bg-muted/40 inline-flex gap-px">
+      <div class="ssl-mode-options p-0.5 border border-border rounded-md bg-muted/40 inline-flex gap-px">
         <button
           v-for="mode in modes"
           :key="mode"
           type="button"
           :title="getDescription(mode)"
+          :aria-pressed="modelValue === mode"
           class="text-xs leading-none px-2.5 py-1.5 rounded-sm cursor-pointer transition-colors" :class="[
             modelValue === mode
               ? 'bg-background text-primary-text shadow-sm font-medium'

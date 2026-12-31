@@ -89,7 +89,12 @@ for (const size of ['phone', 'tablet']) {
     await expect(add).toBeInViewport()
     await add.tap()
     const form = page.getByRole('dialog')
-    const close = form.locator('.dialog-close-button')
+    const close = form.getByRole('button', {
+      name: size === 'tablet'
+        ? 'Close'
+        : 'Back',
+      exact: true,
+    })
     await expect(form).toBeVisible()
     await expect(close).toBeInViewport()
     await expect(close).not.toBeFocused()
@@ -102,6 +107,165 @@ for (const size of ['phone', 'tablet']) {
     await expect(page.getByRole('tab', { name: 'LLMs' })).toHaveAttribute('aria-selected', 'true')
   })
 }
+
+test('connection editing retains one title and the draft across rotation, resize and cancelled Back', async ({ page }, testInfo) => {
+  await page.goto('/connections')
+  const add = page.getByRole('button', { name: 'Add New Connection', exact: true })
+  await add.tap()
+  const form = page.getByRole('dialog')
+  const field = form.locator('#name')
+  await field.fill('Draft connection')
+  const title = (await form.getByRole('heading').first().textContent())?.trim() ?? ''
+  expect(title).toBeTruthy()
+  for (const viewport of [
+    { width: 844, height: 390 },
+    { width: 1024, height: 768 },
+    { width: 360, height: 740 },
+    { width: 360, height: 420 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await expect(field).toHaveValue('Draft connection')
+    await expect(form.getByRole('heading', { name: title, exact: true })).toHaveCount(1)
+    if (viewport.width === 1024) {
+      await expect(form.locator('.mobile-task-bar')).toHaveCount(0)
+      await expect(form.getByRole('button', { name: 'Close', exact: true })).toBeVisible()
+      continue
+    }
+    await expect(form.locator('.mobile-task-bar').getByRole('heading')).toHaveText(title)
+    await expect.poll(() => form.boundingBox()).toEqual({ x: 0, y: 0, ...viewport })
+    expect(await form.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await page.screenshot({
+      path: testInfo.outputPath(`connection-${viewport.height}.png`),
+    })
+  }
+  const back = form.getByRole('button', { name: 'Back', exact: true })
+  await back.tap()
+  const confirmation = page.getByRole('alertdialog')
+  await expect(confirmation.getByRole('button', { name: 'Keep editing' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(confirmation).toBeHidden()
+  await expect(field).toHaveValue('Draft connection')
+  await page.keyboard.press('Escape')
+  await confirmation.getByRole('button', { name: 'Discard', exact: true }).tap()
+  await expect(form).toBeHidden()
+  await add.tap()
+  await expect(field).not.toHaveValue('Draft connection')
+  await back.tap()
+  await expect(form).toBeHidden()
+})
+
+const newUltimateConnection = async (page: Page, tauri: TauriMock) => {
+  const access = {
+    localUltimate: true,
+    ultimateActive: true,
+    sessionPhase: 'signedIn',
+    fetchedAtMs: Date.now(),
+  }
+  tauri.handle('mobile_account', ({ request }) => (request as { action: string }).action === 'restore'
+    ? { handle: 'test-reference', accountId: 'user', email: 'test@example.com' }
+    : null)
+  tauri.handle('get_entitlement', () => access)
+  tauri.handle('refresh_entitlement', () => access)
+  await page.goto('/connections')
+  await page.getByTitle('test@example.com').waitFor()
+  await page.getByRole('button', { name: 'Add New Connection', exact: true }).tap()
+  return page.getByRole('dialog', { name: 'New Connection' })
+}
+
+test('async permissions load cleanly and preserve subsequent edits between tabs', async ({ page, tauri }, testInfo) => {
+  const parent = await newUltimateConnection(page, tauri)
+  const advanced = parent.getByRole('tab', { name: 'Advanced' })
+  const basic = parent.getByRole('tab', { name: 'Basic' })
+  const back = parent.getByRole('button', { name: 'Back' })
+  const permissions = parent.locator('summary').filter({ hasText: 'AI permissions' })
+  await advanced.tap()
+  await permissions.tap()
+  const none = parent.getByRole('radio', { name: 'No access' })
+  await none.tap()
+  await expect(none).toBeChecked()
+  const mark = (await none.boundingBox())!
+  expect(mark.height).toBe(mark.width)
+  expect((await none.locator('xpath=ancestor::label').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await basic.tap()
+  await advanced.tap()
+  await expect(permissions).toContainText('No access')
+  await permissions.tap()
+  await expect(none).toBeChecked()
+  await page.screenshot({
+    animations: 'disabled',
+    path: testInfo.outputPath('permission-draft.png'),
+  })
+  await back.tap()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).tap()
+  await parent.getByRole('radio', { name: 'Use system default' }).tap()
+  await back.tap()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(parent).toBeHidden()
+})
+
+test('closing an agent prompt restores the connection draft, scroll position and focus', async ({ page, tauri }, testInfo) => {
+  const parent = await newUltimateConnection(page, tauri)
+  await page.setViewportSize({ width: 340, height: 380 })
+  await parent.locator('#name').fill('Draft')
+  await parent.getByRole('tab', { name: 'Advanced' }).tap()
+  const add = parent.getByRole('button', { name: 'Add', exact: true })
+  await add.scrollIntoViewIfNeeded()
+  const before = await parent.evaluate(el => el.scrollTop)
+  expect(before).toBeGreaterThan(0)
+  expect(await parent.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await page.screenshot({
+    path: testInfo.outputPath('connection-advanced.png'),
+  })
+  await add.focus()
+  await page.keyboard.press('Enter')
+  const child = page.getByRole('dialog', { name: 'Agent Prompt' })
+  const prompt = child.getByRole('textbox')
+  await prompt.fill('Draft prompt')
+  const compactHeight = (await prompt.boundingBox())!.height
+  await page.setViewportSize({ width: 340, height: 740 })
+  await expect.poll(async () => (await prompt.boundingBox())!.height).toBeGreaterThan(compactHeight + 300)
+  await page.setViewportSize({ width: 340, height: 380 })
+  await expect(child.getByRole('button', { name: 'Save Prompt' })).toBeInViewport()
+  await page.keyboard.press('Escape')
+  const confirm = page.getByRole('alertdialog')
+  await confirm.getByRole('button', { name: 'Keep editing' }).tap()
+  await expect(child.getByRole('textbox')).toHaveValue('Draft prompt')
+  await child.getByRole('button', { name: 'Back' }).tap()
+  await confirm.getByRole('button', { name: 'Discard', exact: true }).tap()
+  await expect(child).toBeHidden()
+  await expect(add).toBeFocused()
+  expect(await parent.evaluate(el => el.scrollTop)).toBe(before)
+  await parent.getByRole('tab', { name: 'Basic' }).tap()
+  await expect(parent.locator('#name')).toHaveValue('Draft')
+  await parent.locator('#name').fill('')
+  await parent.getByRole('button', { name: 'Back' }).tap()
+  await expect(parent).toBeHidden()
+  await expect(confirm).toHaveCount(0)
+})
+
+test('changing a saved query target opens a bottom sheet and dismisses the picker first', async ({ page }, testInfo) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'Database Browser', exact: true }).tap()
+  await page.getByRole('button', { name: 'Saved Queries', exact: true }).tap()
+  await page.getByRole('button', { name: 'inventory.sql', exact: true }).tap()
+  await page.getByRole('menuitem', { name: 'Change Target Connection' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Change Target Connection' })
+  await expect(sheet).toHaveAttribute('data-mobile-surface', 'sheet')
+  await expect(page.locator('[role=menu]')).toHaveCount(0)
+  const bounds = await sheet.boundingBox()
+  expect(bounds!.y).toBeGreaterThan(0)
+  expect(bounds!.y + bounds!.height).toBeCloseTo(844, 0)
+  await page.screenshot({
+    path: testInfo.outputPath('target-sheet.png'),
+  })
+  await sheet.getByRole('combobox').tap()
+  await expect(page.getByRole('listbox')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('listbox')).toBeHidden()
+  await expect(sheet).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+})
 
 test('Data Studio uses native agent sessions without activating a desktop device', async ({ page, tauri }) => {
   tauri.handle('mobile_account', ({ request }) => (request as { action: string }).action === 'restore'
@@ -129,6 +293,29 @@ test('Data Studio uses native agent sessions without activating a desktop device
   await expect(chat).toBeInViewport()
   await resizeTablet(page)
   await expect(chat).toBeInViewport()
+})
+
+test('table column fields reflow on phones without hiding column actions', async ({ page }, testInfo) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'Database Browser', exact: true }).tap()
+  await page.getByRole('button', { name: 'Database actions', exact: true }).tap()
+  await page.getByRole('menuitem', { name: 'New Table' }).tap()
+  const form = page.getByRole('dialog', { name: 'Create Table' })
+  await form.getByLabel('Table Name').fill('orders')
+  await form.getByLabel('Name', { exact: true }).fill('id')
+  await form.getByRole('combobox', { name: 'Type', exact: true }).selectOption('INTEGER')
+  await form.getByLabel('PK', { exact: true }).check()
+  await form.getByRole('button', { name: 'Add Column' }).tap()
+  await form.getByLabel('Name', { exact: true }).last().fill('note')
+  await form.getByRole('button', { name: 'Move column up' }).last().tap()
+  await expect(form.getByLabel('Name', { exact: true }).first()).toHaveValue('note')
+  await expect(form.getByLabel('PK', { exact: true }).last()).toBeChecked()
+  expect(await form.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await page.screenshot({
+    path: testInfo.outputPath('table-form.png'),
+  })
+  await form.getByRole('button', { name: 'Remove column' }).first().tap()
+  await expect(form.getByLabel('Name', { exact: true })).toHaveValue('id')
 })
 
 test('phone object browser shows the standard groups, icons and one-line table rows', async ({ page }) => {
@@ -371,6 +558,73 @@ const openSecurity = async (page: Page, tauri: TauriMock, respond: (change: Chan
   }
 }
 
+const accountWidths = [390, 840]
+accountWidths.forEach((width) => {
+  test(`HarmonyOS account fades in and out at ${width}px and respects reduced motion`, async ({ page, tauri }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.emulateMedia({
+      colorScheme: width === 390
+        ? 'light'
+        : 'dark',
+    })
+    tauri.handle('ohos_handheld', () => true)
+    tauri.handle('set_ohos_window_theme', () => null)
+    tauri.handle('set_ohos_back_enabled', () => null)
+    tauri.handle('huawei_billing', () => ({ state: 'empty' }))
+    await page.goto('/connections?ohos')
+    await page.evaluate(() => {
+      document.addEventListener('animationstart', (event) => {
+        if (event.target instanceof Element && event.target.matches('.account-sheet')) {
+          const root = document.documentElement
+          root.dataset.transitions = [root.dataset.transitions, event.animationName].filter(Boolean).join(' ')
+        }
+      })
+    })
+    const sheet = page.locator('.account-sheet')
+    const openLogin = async () => {
+      await page.getByTitle('Log in with Geekfun').tap()
+      await page.getByRole('menuitem', { name: 'Log in', exact: true }).tap()
+      await expect(sheet.locator('input[name=password]')).toBeVisible()
+    }
+    await openLogin()
+    await expect(page.locator('html')).toHaveAttribute('data-transitions', 'task-enter')
+    await sheet.getByText('Use email code').tap()
+    await expect(sheet.locator('input[name=code]')).toBeVisible()
+    await page.evaluate(() => window.dispatchEvent(new Event('sqlkit-back')))
+    await expect(sheet).toHaveCount(0)
+    await expect(page.locator('html')).toHaveAttribute('data-transitions', 'task-enter task-leave')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openLogin()
+    await expect(sheet).toHaveCSS('animation-name', 'none')
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+    await expect(page.locator('html')).toHaveAttribute('data-transitions', 'task-enter task-leave')
+  })
+})
+
+test('HarmonyOS system Back unwinds child pages before returning control to the OS', async ({ page, tauri }) => {
+  let enabled = false
+  tauri.handle('ohos_handheld', () => true)
+  tauri.handle('set_ohos_window_theme', () => null)
+  tauri.handle('set_ohos_back_enabled', (args) => {
+    enabled = args.enabled === true
+    return null
+  })
+  tauri.handle('huawei_billing', () => ({ state: 'empty' }))
+  const { sheet, tap } = await openSecurity(page, tauri, () => null, accountSummary(), true)
+  const back = () => page.evaluate(() => window.dispatchEvent(new Event('sqlkit-back')))
+  await expect.poll(() => enabled).toBe(true)
+  await tap('Manage devices')
+  await expect(sheet.getByText('This device')).toBeVisible()
+  await expect(sheet.getByRole('heading', { level: 2 })).toHaveCount(1)
+  await back()
+  await expect(sheet.getByText('Manage devices')).toBeVisible()
+  await expect(sheet.getByText('This device')).toBeHidden()
+  await back()
+  await expect(sheet).toBeHidden()
+  await expect.poll(() => enabled).toBe(false)
+})
+
 test('mobile account registration, recovery and deletion stay in the app', async ({ page, tauri }) => {
   const actions: string[] = []
   let removed: unknown
@@ -486,7 +740,7 @@ test('mobile account device controls never revoke this device or release seats o
     },
     { kind: 'logout-others', proof },
   ])
-  await tap('Back to account')
+  await sheet.getByRole('button', { name: 'Back', exact: true }).tap()
   await expect(sheet.getByText('sample@example.com')).toBeVisible()
 })
 
@@ -684,7 +938,7 @@ test('mobile account shows the replacement device after stale selection and requ
   await fill('password')
   await submit.tap()
   await expect(sheet.getByRole('alert')).toContainText('device list changed')
-  await tap('Cancel')
+  await sheet.getByRole('button', { name: 'Back', exact: true }).tap()
   await expect(sheet.getByText(/Replacement/)).toBeVisible()
   await tap('Log out')
   await expect(sheet.locator('input[name=password]')).toHaveValue('')
@@ -941,7 +1195,7 @@ test('mobile workspace previews a profile, syncs ciphertext and unlocks the loca
   await expect(form.locator('input[type=password]').first()).toHaveValue('')
   await form.getByRole('tab', { name: 'Advanced' }).tap()
   await expect(form).toContainText('SSH')
-  await form.locator('.dialog-close-button').last().tap()
+  await form.getByRole('button', { name: 'Back', exact: true }).tap()
   await expect(form).toBeHidden()
 })
 

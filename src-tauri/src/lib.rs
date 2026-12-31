@@ -484,6 +484,8 @@ pub fn run() {
             #[cfg(target_env = "ohos")]
             ohos_window::ohos_handheld,
             #[cfg(target_env = "ohos")]
+            ohos_window::set_ohos_back_enabled,
+            #[cfg(target_env = "ohos")]
             huawei::huawei_billing,
             #[cfg(target_env = "ohos")]
             ohos_window::workspace_file,

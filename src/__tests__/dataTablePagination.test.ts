@@ -175,7 +175,8 @@ describe('table browsing with shared pagination', () => {
     await flushPromises()
     expect(controls.props('pageCount')).toBe(1)
     expect(controls.props('currentPage')).toBe(1)
-    expect(wrapper.get('[role="status"]').text()).toContain('"start":0,"end":0,"total":"0"')
+    expect(wrapper.get('[role="status"]').text()).toContain('components.dataTableView.noRows')
+    expect(controls.get('[role="status"]').text()).toContain('"start":0,"end":0,"total":"0"')
     wrapper.unmount()
   })
 

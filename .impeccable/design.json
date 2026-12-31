@@ -23,15 +23,19 @@
       "DESIGN.md defines the complete constraints; this file only supplements information its frontmatter cannot express.",
       "Preserve the existing blue theme and light/dark modes, prioritizing neutral work surfaces.",
       "Primary actions and actual status have fixed color semantics; secondary toolbar actions remain neutral.",
+      "Apply DESIGN.md#mobile-task-navigation to every new or changed flow. On compact touch screens, substantial tasks use a full page, short choices use a sheet or picker, and single confirmations use a small dialog. Keep desktop interactions on PCs.",
       "On HarmonyOS PC, share the workspace title row with the native window buttons. Reserve their reported bounds in the rightmost header and match their colors to the effective app theme."
     ],
     "dos": [
       "Prioritize connection context, SQL, and data.",
+      "Use shared task components with one title, a visible Back button and keyboard-safe actions. Restore parent drafts, focus, scroll and the query target after nested tasks.",
+      "Check phone portrait and landscape, keyboard resize, tablet and desktop. Exercise system Back, unsaved edits and pending submissions.",
       "Keep HarmonyOS query tabs and actions together when space allows. Preserve the active database and schema when actions wrap.",
       "Share the HarmonyOS tab row with table view switches. Use the available pane width to wrap search fields and settings choices. Keep the shared floating New Connection button and desktop creation cards on HarmonyOS PC.",
       "Reuse semantic tokens and shared components; verify light/dark themes and keyboard access."
     ],
     "donts": [
+      "Do not stack headers or leave a desktop dialog floating inside a phone task page.",
       "Do not introduce a second decorative accent, rainbow toolbars, or a separate AI palette.",
       "Do not describe migration targets as implemented behavior."
     ]
