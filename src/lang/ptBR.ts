@@ -74,6 +74,7 @@ export const ptBR = {
     full: 'Armazenamento indisponível. Preserve os dados locais.',
   },
   huawei: {
+    shared: 'Use a mesma conta GEEKFUN no SqlKit e no DocKit para compartilhar a assinatura e o limite de dispositivos.',
     plans: 'Ver assinaturas',
     month: '{price} por mês',
     year: '{price} por ano',
@@ -271,6 +272,7 @@ export const ptBR = {
     pricing: 'Ultimate $9,9/mês · $99/ano · 7 dias de teste gratuito',
     state: {
       ultimate: 'Ultimate',
+      localOnly: 'Ultimate · Apenas local',
       community: 'Community',
       unknown: 'Desconhecido',
       checking: 'Verificando…',

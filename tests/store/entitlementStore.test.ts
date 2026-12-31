@@ -75,6 +75,18 @@ describe('entitlementStore', () => {
     })
   })
 
+  it('distinguishes a retained version from an active subscription without changing access', () => {
+    const store = useEntitlementStore()
+    store.view = view({ localUltimate: true, versionLocked: true, ultimateActive: true })
+    expect(store.planLabel).toBe('ultimate')
+    store.view = view({ localUltimate: true, versionLocked: true })
+    expect(store.planState).toBe('ultimate')
+    expect(store.planLabel).toBe('localOnly')
+    expect(store.isCloudUltimate).toBe(false)
+    store.view = view()
+    expect(store.planLabel).toBe('community')
+  })
+
   it('reports a native revoke failure once without claiming sign-out or retrying the session', async () => {
     mockMobile = true
     mockInvoke.mockResolvedValueOnce(view({ sessionPhase: 'expired' })).mockRejectedValueOnce(new Error('storage'))

@@ -11,11 +11,14 @@ const { t } = useI18n()
 <template>
   <section class="pt-3 border-t gap-2 grid min-w-0" :aria-busy="!!billing.pending">
     <strong>GEEKFUN Data Studio Ultimate</strong>
+    <p class="text-xs text-muted-foreground">
+      {{ t('huawei.shared') }}
+    </p>
     <fieldset :disabled="billing.accountBusy || !!billing.pending" class="gap-2 grid min-w-0">
-      <Button v-if="!billing.products.length" variant="outline" @click="billing.run('products')">
+      <Button v-if="!billing.hasSubscription && !billing.products.length" variant="outline" @click="billing.run('products')">
         {{ t('huawei.plans') }}
       </Button>
-      <template v-else>
+      <template v-else-if="!billing.hasSubscription">
         <p class="text-xs text-muted-foreground">
           {{ t('huawei.notice') }}
         </p>

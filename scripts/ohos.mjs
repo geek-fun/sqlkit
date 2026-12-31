@@ -1,15 +1,34 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { launcherLayers } from './ohos-icon.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const native = join(root, 'src-tauri')
 const project = join(native, 'ohos')
 const mode = process.argv[2] ?? 'check'
-if (!['check', 'build', 'hap', 'lock'].includes(mode))
-  throw new Error('Usage: npm run ohos -- [check|build|hap|lock]')
+if (![
+  'check',
+  'build',
+  'hap',
+  'sandbox',
+  'app',
+  'lock',
+].includes(mode)) {
+  throw new Error('Usage: npm run ohos -- [check|build|hap|sandbox|app|lock]')
+}
+
+const sandbox = mode === 'sandbox'
+const localId = join(homedir(), '.ohos', 'config', 'sqlkit', 'client-id')
+const clientId = (process.env.SQLKIT_HUAWEI_CLIENT_ID
+  ?? (existsSync(localId)
+    ? readFileSync(localId, 'utf8')
+    : '')).trim()
+if ((sandbox || mode === 'app' || clientId) && !/^\d{1,32}$/.test(clientId))
+  throw new Error('Set SQLKIT_HUAWEI_CLIENT_ID to the numeric Huawei client ID')
 
 const generate = (name, content) => {
   const path = join(project, name)
@@ -55,6 +74,7 @@ const bin = join(ndk, 'native', 'llvm', 'bin')
 const clang = join(bin, `${target}-clang`)
 const env = {
   ...process.env,
+  SQLKIT_OHOS_IAP_SANDBOX: sandbox ? '1' : '0',
   OHOS_HOME: sdk,
   OHOS_NDK_HOME: ndk,
   CARGO_NET_GIT_FETCH_WITH_CLI: 'true',
@@ -76,18 +96,28 @@ const assembleHap = () => {
   const host = join(project, 'app')
   const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const [major, minor, patch] = version.split('.').map(Number)
-  const versionCode = major * 10000 + minor * 100 + patch
-  if (!Number.isInteger(versionCode) || minor > 99 || patch > 99)
+  const build = Number(process.env.SQLKIT_OHOS_BUILD ?? 1)
+  if (!Number.isInteger(build) || build < 1 || build > 99)
+    throw new Error('SQLKIT_OHOS_BUILD must be an integer from 1 to 99')
+  const versionCode = (major * 10000 + minor * 100 + patch) * 100 + build
+  if (!Number.isInteger(versionCode) || versionCode > 2147483647 || minor > 99 || patch > 99)
     throw new Error(`Cannot derive a HarmonyOS version code from ${version}`)
 
   const media = join(host, 'AppScope', 'resources', 'base', 'media')
   const libs = join(host, 'entry', 'libs', 'arm64-v8a')
   mkdirSync(media, { recursive: true })
   mkdirSync(libs, { recursive: true })
-  copyFileSync(join(native, 'icons', '128x128@2x.png'), join(media, 'app_icon.png'))
+  const icon = readFileSync(join(root, 'app-icon.png'))
+  const { foreground, background } = launcherLayers(icon)
+  writeFileSync(join(media, 'foreground.png'), foreground)
+  writeFileSync(join(media, 'background.png'), background)
+  writeFileSync(join(media, 'app_icon.png'), icon)
   const targetDir = resolve(project, env.CARGO_TARGET_DIR || 'target')
   const library = 'libsqlkit_lib.so'
   copyFileSync(join(targetDir, target, 'release', library), join(libs, library))
+
+  // Keep manual DevEco builds paired with the staged native API endpoint.
+  generate('app/entry/.local-build.json', `${JSON.stringify({ clientId, sandbox }, null, 2)}\n`)
 
   const metadata = {
     app: {
@@ -95,7 +125,7 @@ const assembleHap = () => {
       vendor: 'GeekFun',
       versionCode,
       versionName: version,
-      icon: '$media:app_icon',
+      icon: '$media:layered_image',
       label: '$string:app_name',
       // Tauri's Linux path resolver needs a writable home inside the app sandbox.
       appEnvironments: [
@@ -123,14 +153,20 @@ const assembleHap = () => {
   run('ohpm', ['install'], host, hostEnv)
   run('hvigorw', [
     '--mode',
-    'module',
+    mode === 'app'
+      ? 'project'
+      : 'module',
     '-p',
     'product=default',
-    '-p',
-    'module=entry@default',
-    '-p',
-    'buildMode=debug',
-    'assembleHap',
+    ...(mode === 'app'
+      ? ['-p', 'buildMode=release', 'assembleApp']
+      : [
+          '-p',
+          'module=entry@default',
+          '-p',
+          'buildMode=debug',
+          'assembleHap',
+        ]),
     '--no-daemon',
   ], host, hostEnv)
 }
@@ -141,7 +177,8 @@ if (mode === 'lock') {
 else {
   if (!existsSync(clang))
     throw new Error(`Missing ${clang}. Set OHOS_NDK_HOME to the OpenHarmony SDK directory.`)
-  const build = mode === 'build' || mode === 'hap'
+  const assemble = ['hap', 'sandbox', 'app'].includes(mode)
+  const build = mode === 'build' || assemble
   if (build) {
     const args = [
       'run',
@@ -167,6 +204,6 @@ else {
     target,
     ...options,
   ], project)
-  if (mode === 'hap')
+  if (assemble)
     assembleHap()
 }

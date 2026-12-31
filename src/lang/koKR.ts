@@ -74,6 +74,7 @@ export const koKR = {
     full: '저장할 수 없습니다. 기기 데이터를 보관하세요.',
   },
   huawei: {
+    shared: '동일한 GEEKFUN 계정으로 로그인하면 SqlKit과 DocKit에서 구독과 기기 한도를 공유합니다.',
     plans: '구독 옵션 보기',
     month: '월 {price}',
     year: '연 {price}',
@@ -271,6 +272,7 @@ export const koKR = {
     pricing: 'Ultimate 월 $9.9 · 연 $99 · 7일 무료 체험',
     state: {
       ultimate: 'Ultimate',
+      localOnly: 'Ultimate · 로컬 전용',
       community: 'Community',
       unknown: '알 수 없음',
       checking: '확인 중…',

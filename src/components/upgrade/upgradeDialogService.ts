@@ -1,6 +1,6 @@
 import type { PaidFeature } from '../../common'
 import { openAccount } from '@/mobile/account'
-import { isMobile } from '@/mobile/platform'
+import { isMobile, isOhos } from '@/mobile/platform'
 
 export type UpgradeDialogOptions = { coverCta?: boolean }
 
@@ -13,8 +13,8 @@ export function registerUpgradeDialog(fn: OpenUpgradeDialogFn): void {
 }
 
 export function openUpgradeDialog(feature?: PaidFeature, options?: UpgradeDialogOptions): void {
-  if (isMobile)
-    return openAccount()
+  if (isMobile || isOhos)
+    return openAccount(isMobile ? 'manage' : 'billing')
   if (openUpgradeDialogFn) {
     openUpgradeDialogFn(feature, options)
   }

@@ -7,8 +7,11 @@
 /app/**/oh_modules/
 /app/**/build/
 /app/entry/libs/
+/app/entry/.local-build.json
 /app/AppScope/app.json5
 /app/AppScope/resources/base/media/app_icon.png
+/app/AppScope/resources/base/media/foreground.png
+/app/AppScope/resources/base/media/background.png
 /app/build-profile.json5
 /app/.idea/
 /app/.signingConfigs/

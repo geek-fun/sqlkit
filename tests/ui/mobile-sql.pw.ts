@@ -357,6 +357,7 @@ const openSecurity = async (page: Page, tauri: TauriMock, respond: (change: Chan
   await page.goto(ohos ? '/connections?ohos' : '/connections')
   const chinese = await page.evaluate(() => navigator.language === 'zh-CN')
   await page.getByTitle(email).tap()
+  await expect(page.getByRole('menu').getByText(email, { exact: true })).toHaveCount(1)
   await expect.poll(() => hydrated).toBe(true)
   await page.getByRole('menuitem', {
     name: chinese ? 'GEEKFUN 账号' : 'GEEKFUN account',
@@ -848,6 +849,8 @@ for (const tablet of [false, true]) {
     expect(await bar.evaluate(node => Number.parseFloat(getComputedStyle(node).paddingInlineEnd))).toBeLessThan(48)
     await tap('View subscriptions')
     await expect(sheet.getByText(/Renews automatically/)).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Terms of Service', exact: true })).toHaveCount(1)
+    await expect(sheet.getByRole('button', { name: 'Privacy Policy', exact: true })).toHaveCount(1)
     await tap('¥19.90 per month')
     await expect(sheet.getByText('Purchase canceled.')).toBeVisible()
     tauri.handle('refresh_entitlement', () => ({
@@ -860,6 +863,20 @@ for (const tablet of [false, true]) {
     await tap('Restore purchases')
     await expect(sheet.getByText('Ultimate is active.')).toBeVisible()
     expect(actions).toEqual(expect.arrayContaining(['resume', 'products', 'buy', 'restore']))
+    tauri.handle('refresh_entitlement', () => ({
+      localUltimate: true,
+      versionLocked: true,
+      ultimateActive: false,
+      cloudExpiresAt: null,
+      cached: false,
+      sessionPhase: 'signedIn',
+      fetchedAtMs: Date.now(),
+    }))
+    await page.evaluate(() => window.dispatchEvent(new Event('sqlkit-foreground')))
+    await expect(sheet.getByText('Ultimate · Local only', { exact: true })).toBeVisible()
+    await expect(sheet.getByText('Ultimate is active.')).toHaveCount(0)
+    await expect(sheet.getByRole('button', { name: 'Privacy Policy', exact: true })).toHaveCount(1)
+    await expect(sheet.getByRole('button', { name: 'View subscriptions' })).toBeVisible()
     expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('local-reference')
   })
 }

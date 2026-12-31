@@ -70,6 +70,7 @@ export const zhCN = {
     full: '存储已满或不可用。请保留本机数据。',
   },
   huawei: {
+    shared: '用同一个 GEEKFUN 账号登录，SqlKit 和 DocKit 共享订阅和设备额度。',
     plans: '查看订阅方案',
     month: '每月 {price}',
     year: '每年 {price}',
@@ -267,6 +268,7 @@ export const zhCN = {
     pricing: '旗舰版 $9.9/月 · $99/年 · 7 天免费试用',
     state: {
       ultimate: '旗舰版',
+      localOnly: '旗舰版 · 仅本地',
       community: '社区版',
       unknown: '未知',
       checking: '验证中…',

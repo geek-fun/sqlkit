@@ -31,6 +31,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   useHuaweiBilling().$dispose()
+  jest.restoreAllMocks()
   jest.useRealTimers()
 })
 
@@ -59,6 +60,22 @@ it('rejects unlisted SKUs, double taps and signed-out requests', async () => {
   expect(billing.message).toBe('')
 })
 
+it('blocks stale offers when a shared subscription arrives from another app', async () => {
+  const { billing, plan } = setup()
+  billing.products = [product]
+  plan.view = {
+    cloudExpiresAt: '2099-01-01',
+    ultimateActive: true,
+    cached: false,
+  } as NonNullable<typeof plan.view>
+  await billing.run('buy', product.sku)
+  await billing.run('products')
+  expect(billing.hasSubscription).toBe(true)
+  expect(billing.products).toEqual([])
+  expect(billing.message).toBe('active')
+  expect(call).not.toHaveBeenCalled()
+})
+
 it('discards an order result when the account changes during payment', async () => {
   const { billing, refresh, account } = setup()
   call.mockResolvedValueOnce({ state: 'verified' })
@@ -81,6 +98,25 @@ it.each([
   await billing.run('restore')
   expect(refresh).toHaveBeenCalledWith(true)
   expect(billing.message).toBe(expected)
+})
+
+it('cancels scheduled recovery when restoring a purchase after a network interruption', async () => {
+  const { billing, plan, refresh } = setup()
+  billing.products = [product]
+  call.mockRejectedValueOnce('network').mockResolvedValueOnce({ state: 'verified' })
+  await billing.run('buy', product.sku)
+  expect(billing.message).toBe('pending')
+  expect(billing.products).toEqual([])
+  plan.view = { cloudExpiresAt: '2099-01-01', ultimateActive: true, cached: false } as NonNullable<typeof plan.view>
+  await billing.run('restore')
+  await jest.advanceTimersByTimeAsync(90_000)
+  expect(call).toHaveBeenCalledTimes(2)
+  expect(call).toHaveBeenLastCalledWith('huawei_billing', {
+    handle: 'handle',
+    request: { action: 'restore' },
+  })
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(billing.message).toBe('active')
 })
 
 it('retries an uncertain transaction without opening another cashier', async () => {
@@ -142,6 +178,73 @@ it('does not accept a desktop entitlement handoff on a handheld', async () => {
   expect(plan.view).toBeNull()
 })
 
+it('checks the renewal on native foreground even when ArkWeb never changed visibility', async () => {
+  const { plan, billing, refresh } = setup()
+  call.mockResolvedValue({ state: 'empty' })
+  billing.listen()
+  await jest.advanceTimersByTimeAsync(0)
+  plan.view = { cloudExpiresAt: '2098-01-01', ultimateActive: true, cached: false } as NonNullable<typeof plan.view>
+  refresh.mockImplementationOnce(async () => {
+    plan.view = { ...plan.view!, cloudExpiresAt: '2099-01-01' }
+    return 'ok'
+  })
+  window.dispatchEvent(new Event('sqlkit-foreground'))
+  window.dispatchEvent(new Event('focus'))
+  await jest.advanceTimersByTimeAsync(0)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(plan.view.cloudExpiresAt).toBe('2099-01-01')
+  expect(call).toHaveBeenCalledTimes(2)
+  billing.$dispose()
+  window.dispatchEvent(new Event('sqlkit-foreground'))
+  expect(call).toHaveBeenCalledTimes(2)
+})
+
+it('rechecks retained access on native resume even if ArkWeb reports offline', async () => {
+  const { plan, billing, refresh } = setup()
+  jest.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  plan.view = { versionLocked: true, localUltimate: true } as NonNullable<typeof plan.view>
+  call.mockResolvedValue({ state: 'empty' })
+  billing.listen()
+  window.dispatchEvent(new Event('sqlkit-foreground'))
+  await jest.advanceTimersByTimeAsync(0)
+  expect(refresh).toHaveBeenCalledWith(true)
+  expect(call).toHaveBeenCalledTimes(1)
+})
+
+it('checks previously paid access even if the native unfinished-order query fails', async () => {
+  const { plan, billing, refresh } = setup()
+  plan.view = { cloudExpiresAt: '2099-01-01', ultimateActive: true, cached: true } as NonNullable<typeof plan.view>
+  call.mockRejectedValueOnce('unavailable')
+  await billing.run('resume')
+  expect(refresh).toHaveBeenCalledWith(true)
+  expect(billing.message).toBe('')
+})
+
+it('refreshes a previous subscription after a store refund even without unfinished orders', async () => {
+  const { plan, billing, refresh } = setup()
+  plan.view = { cloudExpiresAt: '2099-01-01', ultimateActive: true, cached: false } as NonNullable<typeof plan.view>
+  billing.message = 'active'
+  refresh.mockImplementationOnce(async () => {
+    plan.view = { cloudExpiresAt: null, ultimateActive: false, cached: false } as NonNullable<typeof plan.view>
+    return 'ok'
+  })
+  call.mockResolvedValueOnce({ state: 'empty' })
+  await billing.run('resume')
+  expect(refresh).toHaveBeenCalledWith(true)
+  expect(billing.hasSubscription).toBe(false)
+  expect(billing.message).toBe('')
+  expect(call).toHaveBeenCalledTimes(1)
+})
+
+it('leaves offers alone on foreground checks without a prior subscription', async () => {
+  const { billing, refresh } = setup()
+  billing.products = [product]
+  call.mockResolvedValueOnce({ state: 'empty' })
+  await billing.run('resume')
+  expect(billing.products).toEqual([product])
+  expect(refresh).not.toHaveBeenCalled()
+})
+
 it('keeps offers on idle network failures and respects an active security operation', async () => {
   const { billing } = setup()
   billing.products = [product]
@@ -181,4 +284,54 @@ it('does not let an older login refresh replace a newer purchase refresh', async
   finish({ ultimateActive: false })
   await login
   expect(plan.view?.ultimateActive).toBe(true)
+})
+
+describe('harmonyOS PC checkout', () => {
+  beforeEach(() => {
+    jest.replaceProperty(jest.requireMock('@/mobile/platform'), 'isMobile', false)
+  })
+
+  it('keeps billing attached to the owner during desktop lease rotation', async () => {
+    const { account, billing, plan, refresh } = setup()
+    billing.products = [product]
+    call.mockImplementationOnce(async () => {
+      account.applySessionRefresh('handle', 'new-access', 'next-lease')
+      return { state: 'verified' }
+    })
+    refresh.mockImplementationOnce(async () => {
+      plan.view = { cloudExpiresAt: '2099-01-01', ultimateActive: true, cached: false } as NonNullable<typeof plan.view>
+      return 'ok'
+    })
+    await billing.run('buy', product.sku)
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(call).toHaveBeenCalledWith('huawei_billing', {
+      owner: 'first',
+      request: { action: 'buy', sku: product.sku },
+    })
+    expect(billing.message).toBe('active')
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('discards a restore result after a PC account change', async () => {
+    const { account, billing, refresh } = setup()
+    call.mockImplementationOnce(async () => {
+      account.setAuth('new', 'Other', 'other@example.com', 'other')
+      account.setRefreshToken('other-lease')
+      return { state: 'verified' }
+    })
+    await billing.run('restore')
+    expect(refresh).not.toHaveBeenCalled()
+    expect(billing.message).toBe('')
+    expect(billing.pending).toBeUndefined()
+  })
+
+  it('requires an owner and an activated lease before using the store', async () => {
+    const { account, billing } = setup()
+    account.setRefreshToken('')
+    await billing.run('manage')
+    account.setAuth('ticket', 'Test', 'test@example.com')
+    account.setRefreshToken('lease')
+    await billing.run('products')
+    expect(call).not.toHaveBeenCalled()
+  })
 })

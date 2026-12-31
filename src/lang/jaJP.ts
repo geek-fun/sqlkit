@@ -74,6 +74,7 @@ export const jaJP = {
     full: '保存できません。端末のデータを保持してください。',
   },
   huawei: {
+    shared: '同じ GEEKFUN アカウントでログインすると、SqlKit と DocKit でサブスクリプションと端末数の上限を共有できます。',
     plans: 'プランを表示',
     month: '月額 {price}',
     year: '年額 {price}',
@@ -270,6 +271,7 @@ export const jaJP = {
     pricing: 'Ultimate $9.9/月 · $99/年 · 7日間無料トライアル',
     state: {
       ultimate: 'Ultimate',
+      localOnly: 'Ultimate · ローカルのみ',
       community: 'Community',
       unknown: '不明',
       checking: '確認中…',

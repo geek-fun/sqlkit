@@ -1,8 +1,9 @@
 import { asset } from '@kit.AssetStoreKit'
 import { BusinessError } from '@kit.BasicServicesKit'
 import { util } from '@kit.ArkTS'
+import { IAP_SANDBOX } from 'BuildProfile'
 
-const pcSession = 'sqlkit.pc.session.v1'
+const pcSession = IAP_SANDBOX ? 'sqlkit.sandbox.pc.session.v1' : 'sqlkit.pc.session.v1'
 
 // A bridge timeout does not cancel an Asset Store write. Keep later clears behind it.
 let pending: Promise<void> = Promise.resolve()

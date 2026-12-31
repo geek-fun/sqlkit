@@ -74,6 +74,7 @@ export const esES = {
     full: 'Almacenamiento no disponible. Conserva los datos locales.',
   },
   huawei: {
+    shared: 'Usa la misma cuenta de GEEKFUN en SqlKit y DocKit para compartir la suscripción y el límite de dispositivos.',
     plans: 'Ver suscripciones',
     month: '{price} al mes',
     year: '{price} al año',
@@ -271,6 +272,7 @@ export const esES = {
     pricing: 'Ultimate $9.9/mes · $99/año · Prueba gratis de 7 días',
     state: {
       ultimate: 'Ultimate',
+      localOnly: 'Ultimate · Solo local',
       community: 'Community',
       unknown: 'Desconocido',
       checking: 'Comprobando…',

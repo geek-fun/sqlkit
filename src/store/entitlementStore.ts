@@ -72,6 +72,11 @@ export const useEntitlementStore = defineStore('entitlement', {
         return 'unknown' as PlanState
       return 'community' as PlanState
     },
+    planLabel(): PlanState | 'localOnly' {
+      return this.view?.versionLocked && this.isLocalUltimate && !this.isCloudUltimate
+        ? 'localOnly'
+        : this.planState
+    },
     cancelScheduled: (state): boolean => Boolean(state.view?.cancelScheduledAt),
     hasEntitlementError: (state): boolean => Boolean(state.view?.lastError),
     sessionPhase: (state): SessionPhase => {

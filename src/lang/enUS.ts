@@ -75,6 +75,7 @@ export const enUS = {
     full: 'Storage full or unavailable. Keep this device’s data.',
   },
   huawei: {
+    shared: 'Use the same GEEKFUN account in SqlKit and DocKit to share one subscription and device limit.',
     plans: 'View subscriptions',
     month: '{price} per month',
     year: '{price} per year',
@@ -272,6 +273,7 @@ export const enUS = {
     pricing: 'Ultimate $9.9/mo · $99/yr · 7-day free trial',
     state: {
       ultimate: 'Ultimate',
+      localOnly: 'Ultimate · Local only',
       community: 'Community',
       unknown: 'Unknown',
       checking: 'Checking…',

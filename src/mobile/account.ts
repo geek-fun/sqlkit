@@ -1,10 +1,9 @@
 import type { DeviceLimitInfo } from '@/store/deviceStore'
 import { invoke } from '@tauri-apps/api/core'
 import { shallowRef } from 'vue'
-import { openOhosLink } from './ohos'
 import { isMobile, isOhos } from './platform'
 
-export type AccountPage = 'login' | 'register' | 'reset' | 'manage' | 'replace' | 'consent'
+export type AccountPage = 'login' | 'register' | 'reset' | 'manage' | 'billing' | 'replace' | 'consent'
 export type MobileIdentity = { handle: string, accountId: string, email: string }
 export type MobileProviders = { apple: boolean, google: boolean }
 export type DesktopIdentity = MobileIdentity & { username?: string } & (
@@ -41,7 +40,7 @@ export const restoreMobile = async () => {
 
 export const openPlan = (desktop: () => unknown) => {
   if (isOhos && !isMobile)
-    return openOhosLink('pricing')
+    return openAccount('billing')
   if (isMobile)
     openAccount()
   else return desktop()

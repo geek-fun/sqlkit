@@ -14,6 +14,100 @@ for (const compact of [false, true]) {
       deviceScaleFactor: compact ? 1.5 : 1,
     })
 
+    test('buys and restores Huawei subscriptions on the desktop lease', async ({ page, tauri }, testInfo) => {
+      setupConnections(tauri)
+      const email = 'pc@example.com'
+      const requests: unknown[] = []
+      let active = false
+      tauri.handle('set_ohos_window_theme', () => null)
+      tauri.handle('ohos_session', ({ request }) => (request as { action: string }).action === 'read'
+        ? {
+            userId: 'pc',
+            email,
+            username: email,
+            refreshToken: 'lease',
+          }
+        : null)
+      tauri.handle('rotate_session_now', () => ({ access_token: 'access', refresh_token: 'desktop-lease' }))
+      tauri.handle('get_entitlement', () => null)
+      tauri.handle('refresh_entitlement', () => ({
+        sessionPhase: 'signedIn',
+        cached: false,
+        localUltimate: active,
+        ultimateActive: active,
+        cloudExpiresAt: active ? '2099-01-01' : null,
+        fetchedAtMs: Date.now(),
+      }))
+      tauri.handle('huawei_billing', ({ handle, owner, request }) => {
+        expect(handle).toBeUndefined()
+        expect(owner).toBe('pc')
+        requests.push(request)
+        const { action, sku } = request as { action: string, sku?: string }
+        if (action === 'products') {
+          return {
+            products: active
+              ? []
+              : [
+                  { sku: 'm', period: 'month', price: '¥19.90' },
+                  { sku: 'y', period: 'year', price: '¥199.00' },
+                ],
+          }
+        }
+        if (action === 'buy' && sku === 'm')
+          return { state: 'cancelled' }
+        if (action === 'buy' || action === 'restore') {
+          active = true
+          return { state: 'verified' }
+        }
+        return {
+          state: action === 'manage'
+            ? 'managed'
+            : 'empty',
+        }
+      })
+      await page.goto('/connections')
+      await page.locator('.app-rail').getByTitle(email).click()
+      await page.getByRole('menuitem', {
+        name: compact ? '账户与订阅' : 'Account & Plan',
+      }).click()
+      const sheet = page.locator('.account-sheet')
+      const plans = sheet.getByRole('button', {
+        name: compact ? '查看订阅方案' : 'View subscriptions',
+      })
+      await expect(sheet.getByText(/SqlKit.*DocKit/)).toBeVisible()
+      await plans.press('Enter')
+      const monthly = sheet.getByRole('button', { name: /19\.90/ })
+      await expect(monthly).toBeVisible()
+      await expect(sheet.getByText(/Renews automatically|到期自动续订/)).toBeVisible()
+      expect(await sheet.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+      await page.screenshot({
+        animations: 'disabled',
+        path: testInfo.outputPath('pc-billing.png'),
+      })
+      await monthly.click()
+      await expect(sheet.getByText(/Purchase canceled|已取消购买/)).toBeVisible()
+      await plans.click()
+      await sheet.getByRole('button', { name: /199\.00/ }).press('Enter')
+      await expect(sheet.getByText(/Ultimate is active|旗舰版已生效/)).toBeVisible()
+      await expect(plans).toHaveCount(0)
+      await sheet.getByRole('button', {
+        name: compact ? '管理订阅' : 'Manage subscription',
+      }).click()
+      await sheet.getByRole('button', {
+        name: compact ? '恢复购买' : 'Restore purchases',
+      }).click()
+      await expect(sheet.getByText(/Ultimate is active|旗舰版已生效/)).toBeVisible()
+      expect(requests).toEqual(expect.arrayContaining([
+        { action: 'resume' },
+        { action: 'buy', sku: 'm' },
+        { action: 'buy', sku: 'y' },
+        { action: 'manage' },
+        { action: 'restore' },
+      ]))
+      await page.keyboard.press('Escape')
+      await expect(sheet).toBeHidden()
+    })
+
     test('shares the native title row and keeps SQL actions clear of window buttons', async ({ page, tauri }) => {
       setupConnections(tauri)
       tauri.handle('ohos_session', () => null)
@@ -249,9 +343,10 @@ for (const compact of [false, true]) {
   })
 }
 
-test('opens only named destinations through the PC browser bridge', async ({ page, tauri }) => {
+test('routes the PC plan menu and settings to Huawei while keeping ordinary browser links', async ({ page, tauri }) => {
   setupConnections(tauri)
   const links: unknown[] = []
+  tauri.handle('huawei_billing', () => ({ state: 'empty' }))
   const email = 'pc@example.com'
   tauri.handle('ohos_session', ({ request }) => (request as { action: string }).action === 'read'
     ? {
@@ -277,22 +372,26 @@ test('opens only named destinations through the PC browser bridge', async ({ pag
   const rail = page.locator('.app-rail')
   await rail.getByRole('button', { name: 'GitHub' }).click()
   await expect(page.getByText(/Couldn.t open GitHub/)).toBeVisible()
-  for (const name of ['Account & Plan', 'Manage subscription']) {
-    await rail.getByTitle(email).click()
-    await page.getByRole('menuitem', { name }).click()
-  }
+  await rail.getByTitle(email).click()
+  await page.getByRole('menuitem', { name: 'Account & Plan' }).press('Enter')
+  const sheet = page.locator('.account-sheet')
+  await expect(sheet.getByRole('button', { name: 'Restore purchases' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await rail.getByTitle(email).click()
+  await page.getByRole('menuitem', { name: 'GEEKFUN account' }).click()
   await rail.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.locator('a[href="https://github.com/geek-fun/sqlkit"]').press('Enter')
   await page.locator('a[href="https://www.geekfun.club"]').click()
+  await expect(page.locator('.compare-grid')).toBeVisible()
+  await expect(page.locator('.compare-grid').getByText('MCP bridge')).toHaveCount(0)
+  await expect(page.locator('.compare-grid').getByText(/Bulk import/)).toHaveCount(0)
   await page.locator('.plan-actions').getByRole('button', { name: 'Upgrade' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Upgrade', exact: true }).press('Enter')
+  await expect(sheet.getByRole('button', { name: 'View subscriptions' })).toBeVisible()
   await expect.poll(() => links).toEqual([
     { target: 'repository' },
-    { target: 'subscription' },
     { target: 'account' },
     { target: 'repository' },
     { target: 'website' },
-    { target: 'pricing' },
   ])
 })
 
@@ -304,6 +403,7 @@ test('retries a cold start on reconnect and prevents duplicate menu sign-outs', 
     release = resolve
   })
   let clears = 0
+  tauri.handle('huawei_billing', () => ({ state: 'empty' }))
   let rotations = 0
   let hydrations = 0
   tauri.handle('set_ohos_window_theme', () => null)
@@ -360,6 +460,7 @@ test('retries a cold start on reconnect and prevents duplicate menu sign-outs', 
 
 test('signs in with a PC lease and defers a full ledger until replacement', async ({ page, tauri }) => {
   setupConnections(tauri)
+  tauri.handle('huawei_billing', () => ({ state: 'empty' }))
   const writes: unknown[] = []
   let failClear!: () => void
   const locked = new Promise<void>((resolve) => {

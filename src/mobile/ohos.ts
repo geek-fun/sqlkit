@@ -11,7 +11,7 @@ export const showOhosLimitation = async (feature: 'filePicker') => {
   toast.info(lang.global.t(`ohos.${feature}`))
 }
 
-export const openOhosLink = async (target: 'account' | 'subscription' | 'pricing' | 'repository' | 'website') => {
+export const openOhosLink = async (target: 'account' | 'repository' | 'website') => {
   try {
     await invoke('open_ohos_link', { target })
   }
@@ -21,8 +21,6 @@ export const openOhosLink = async (target: 'account' | 'subscription' | 'pricing
     const t = lang.global.t
     const labels = {
       account: t('mobileAccount.manage'),
-      subscription: t('plan.tab'),
-      pricing: t('plan.upgrade.title'),
       repository: 'GitHub',
       website: t('pages.settings.about.website'),
     }

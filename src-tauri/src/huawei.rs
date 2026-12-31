@@ -234,47 +234,123 @@ async fn run(port: &impl Port, request: Request) -> Result<Value, String> {
 #[cfg(target_env = "ohos")]
 mod native {
     use super::*;
-    use crate::{mobile_account, ohos_window};
-    struct Native(String);
+    use crate::{mobile_account, ohos_window, session};
+    use tauri::{AppHandle, Manager};
+    use tokio::sync::OnceCell;
+
+    enum Native {
+        Handheld(String),
+        Computer {
+            app: AppHandle,
+            lease: String,
+            owner: String,
+            access: OnceCell<String>,
+        },
+    }
+
+    impl Native {
+        async fn access(&self) -> Result<String, String> {
+            match self {
+                Self::Handheld(handle) => mobile_account::access(handle).await,
+                Self::Computer {
+                    app, lease, access, ..
+                } => {
+                    // Activation after replacement can leave a pre-activation JWT in the UI.
+                    // Rotate the device-bound lease once, only when this operation needs the API.
+                    let token = access
+                        .get_or_try_init(|| async {
+                            session::rotate_session_now(
+                                Some(lease.clone()),
+                                app.state(),
+                                app.state(),
+                                app.clone(),
+                            )
+                            .await
+                            .map(|session| session.access_token)
+                            .map_err(|error| {
+                                if error.contains(session::SESSION_REJECTED_ERROR_TYPE) {
+                                    error
+                                } else {
+                                    "network".to_owned()
+                                }
+                            })
+                        })
+                        .await?;
+                    Ok(token.clone())
+                }
+            }
+        }
+
+        async fn check_owner(&self) -> Result<(), String> {
+            match self {
+                Self::Handheld(handle) => mobile_account::access(handle).await.map(|_| ()),
+                Self::Computer { owner, .. } => ohos_window::pc_lease(owner).await.map(|_| ()),
+            }
+        }
+    }
+
     impl Port for Native {
         async fn store(&self, request: Value) -> Result<Value, String> {
-            mobile_account::access(&self.0).await?;
+            self.check_owner().await?;
             let result = ohos_window::service(request).await?;
-            mobile_account::access(&self.0).await?;
+            self.check_owner().await?;
             if result["error"].is_string() {
                 return Err("unavailable".into());
             }
             Ok(result)
         }
+
         async fn api(&self, action: &str, body: Value) -> Result<Value, String> {
             let url = format!("/api/v1/billing/huawei/sqlkit/{action}");
-            let token = mobile_account::access(&self.0).await?;
+            let token = self.access().await?;
             let result = mobile_account::post(&url, body.clone(), Some(&token)).await;
-            if result
-                .as_ref()
-                .is_err_and(|e| e.contains(crate::session::SESSION_REJECTED_ERROR_TYPE))
-            {
-                mobile_account::rotate(&self.0).await?;
-                let token = mobile_account::access(&self.0).await?;
-                return mobile_account::post(&url, body, Some(&token)).await;
+            if let Self::Handheld(handle) = self {
+                if result
+                    .as_ref()
+                    .is_err_and(|e| e.contains(session::SESSION_REJECTED_ERROR_TYPE))
+                {
+                    mobile_account::rotate(handle).await?;
+                    let token = self.access().await?;
+                    return mobile_account::post(&url, body, Some(&token)).await;
+                }
             }
             result
         }
     }
-    pub async fn execute(handle: String, request: Request) -> Result<Value, String> {
+
+    pub async fn execute(
+        app: AppHandle,
+        handle: Option<String>,
+        owner: Option<String>,
+        request: Request,
+    ) -> Result<Value, String> {
         static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-        if !ohos_window::handheld() {
-            return Err("unavailable".into());
-        }
         let _lock = BUSY.try_lock().map_err(|_| "busy")?;
-        run(&Native(handle), request).await
+        let port = if ohos_window::ohos_handheld().await? {
+            Native::Handheld(handle.ok_or("blocked")?)
+        } else {
+            let owner = owner.filter(|id| !id.is_empty()).ok_or("blocked")?;
+            let lease = ohos_window::pc_lease(&owner).await?;
+            Native::Computer {
+                app,
+                lease,
+                owner,
+                access: OnceCell::new(),
+            }
+        };
+        run(&port, request).await
     }
 }
 
 #[cfg(target_env = "ohos")]
 #[tauri::command]
-pub async fn huawei_billing(handle: String, request: Request) -> Result<Value, String> {
-    native::execute(handle, request).await
+pub async fn huawei_billing(
+    app: tauri::AppHandle,
+    handle: Option<String>,
+    owner: Option<String>,
+    request: Request,
+) -> Result<Value, String> {
+    native::execute(app, handle, owner, request).await
 }
 
 #[cfg(test)]

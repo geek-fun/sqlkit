@@ -69,6 +69,7 @@ export const zhTW = {
     full: '儲存空間已滿或無法使用，請保留本機資料。',
   },
   huawei: {
+    shared: '使用同一個 GEEKFUN 帳號登入，SqlKit 和 DocKit 共享訂閱與裝置額度。',
     plans: '查看訂閱方案',
     month: '每月 {price}',
     year: '每年 {price}',
@@ -265,6 +266,7 @@ export const zhTW = {
     pricing: 'Ultimate $9.9/月 · $99/年 · 7 天免費試用',
     state: {
       ultimate: 'Ultimate',
+      localOnly: 'Ultimate · 僅限本機',
       community: 'Community',
       unknown: '未知',
       checking: '檢查中…',

@@ -36,7 +36,7 @@ import { currentBcp47Locale, lang } from './lang'
 const appStore = useAppStore()
 const { themeType } = storeToRefs(appStore)
 const accountStore = useAccountStore()
-if (isOhos && isMobile) {
+if (isOhos) {
   useHuaweiBilling().listen()
 }
 const entitlementStore = useEntitlementStore()
@@ -197,6 +197,6 @@ watch(
   <AppNotifications />
   <UpdateNotification v-if="hasDesktopShell" />
   <MobileAccount v-if="isMobile || isOhos" />
-  <UpgradeDialog v-if="!isMobile" />
+  <UpgradeDialog v-if="hasDesktopShell" />
   <DeviceReplaceDialog v-if="!isMobile" />
 </template>
