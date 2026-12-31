@@ -139,6 +139,13 @@ const presets = computed<Preset[]>(() => [
     kind: 'llmtr',
   },
   {
+    id: 'hopscotch',
+    name: 'Hopscotch',
+    apiCompatibility: 'openai',
+    baseUrl: 'https://api.hopscotchlabs.ai/v1',
+    kind: 'hopscotch',
+  },
+  {
     id: 'anthropic',
     name: 'Anthropic',
     apiCompatibility: 'anthropic',
