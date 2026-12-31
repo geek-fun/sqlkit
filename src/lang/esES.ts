@@ -112,6 +112,7 @@ export const esES = {
     'duplicateProvider': 'Ambas cuentas usan el mismo proveedor de acceso.',
     'bothHaveHistory': 'Ambas cuentas tienen historial de facturación o de pruebas.',
     'keepBillingOwner': 'Inicia la fusión desde la cuenta con compras o pruebas.',
+    'cloudWorkspace': 'La segunda cuenta tiene un espacio cifrado. Consérvala o haz una copia de seguridad antes de borrar su copia en la nube.',
     'noTransfer': 'La segunda cuenta no tiene métodos de acceso que transferir.',
     'privileged': 'Las cuentas con privilegios especiales requieren revisión.',
     'devices': 'Gestionar dispositivos',

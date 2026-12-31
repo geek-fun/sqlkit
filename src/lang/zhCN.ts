@@ -108,6 +108,7 @@ export const zhCN = {
     'duplicateProvider': '两个账号已关联相同的第三方登录方式。',
     'bothHaveHistory': '两个账号都有账务或试用记录。',
     'keepBillingOwner': '请登录有购买或试用记录的账号，从该账号发起合并。',
+    'cloudWorkspace': '第二个账号有加密工作区。请保留该账号，或先备份数据再清除其云端副本。',
     'noTransfer': '另一个账号没有可转移的登录方式。',
     'privileged': '具有特殊权限的账号需要人工审核。',
     'devices': '设备管理',

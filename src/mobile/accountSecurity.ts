@@ -36,7 +36,7 @@ type Side = {
 export type Merge = {
   keep: Side
   remove: Side
-  reason: 'duplicateProvider' | 'bothHaveHistory' | 'keepBillingOwner' | 'noTransfer' | 'privileged' | null
+  reason: 'duplicateProvider' | 'bothHaveHistory' | 'keepBillingOwner' | 'cloudWorkspace' | 'noTransfer' | 'privileged' | null
   confirmation: string | null
 }
 

@@ -113,6 +113,7 @@ export const enUS = {
     'duplicateProvider': 'Both accounts use the same sign-in provider.',
     'bothHaveHistory': 'Both accounts have billing or trial records.',
     'keepBillingOwner': 'Sign in to the account with the purchases or trials and start there.',
+    'cloudWorkspace': 'The second account has an encrypted workspace. Keep that account or back up its data before clearing its cloud copy.',
     'noTransfer': 'The second account has no sign-in methods to transfer.',
     'privileged': 'An account with special privileges requires review.',
     'devices': 'Manage devices',
