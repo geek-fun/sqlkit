@@ -2,7 +2,7 @@ import type { EntitlementView } from '@/common'
 
 type Status = {
   title: 'checking' | 'community' | 'trial' | 'ultimate' | 'localOnly' | 'unknown' | 'lifetime' | 'ended' | 'pending'
-  detail?: 'trialEnds' | 'trialCloudEnds' | 'renews' | 'stops' | 'unconfirmed' | 'noSubscription' | 'retained'
+  detail?: 'trialEnds' | 'renews' | 'stops' | 'unconfirmed' | 'noSubscription' | 'retained'
   until?: string | null
   action?: 'manage' | 'plans' | 'refresh' | 'otherStore' | 'recover'
 }
@@ -26,9 +26,7 @@ export const billingStatus = (view: EntitlementView | null, now = Date.now(), pe
     if (info.kind === 'trial') {
       return {
         title: 'trial',
-        detail: Date.parse(view.cloudExpiresAt ?? '') >= Date.parse(info.until)
-          ? 'trialCloudEnds'
-          : 'trialEnds',
+        detail: 'trialEnds',
         until: info.until,
         action: 'plans',
       }

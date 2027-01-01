@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { isMobile, isOhos } from '@/mobile/platform'
 import { useAccountStore } from '@/store/accountStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
-import { purgeWorkspace, useSyncSession, WorkspaceSync } from '@/sync'
+import { purgeWorkspace, useSyncSession, WorkspaceSync, workspaceSyncVisible } from '@/sync'
 import AccountDevices from './AccountDevices.vue'
 import { changeFields, credential, linked, security, socialMethods, usableMethods } from './accountSecurity'
 import { useHuaweiBilling } from './huaweiBilling'
@@ -468,7 +468,7 @@ onBeforeUnmount(() => {
         </Button>
       </div>
       <HuaweiBilling v-if="showBilling" />
-      <WorkspaceSync v-if="!devices" />
+      <WorkspaceSync v-if="workspaceSyncVisible && !devices" />
       <template v-if="profile">
         <template v-if="devices">
           <AccountDevices :profile="profile" :disabled="busy" @select="begin" />

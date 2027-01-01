@@ -70,12 +70,11 @@ export const zhCN = {
     full: '存储已满或不可用。请保留本机数据。',
   },
   huawei: {
-    trialCloudEnds: '试用含云同步，有效至 {date}，到期不会扣费。',
     trialEnds: '试用至 {date}，到期不会扣费。',
     renews: '自动续订已开启',
     stops: '已关闭自动续订，到期不再扣费。',
     unconfirmed: '暂时无法确认续订状态。',
-    retained: '当前版本的本地功能仍可使用，云同步已停止。',
+    retained: '当前版本的本地功能仍可使用。',
     noSubscription: '当前没有有效订阅。',
     otherStore: '请在原购买平台管理订阅。',
     missing: '已付款但未生效？',

@@ -75,12 +75,11 @@ export const enUS = {
     full: 'Storage full or unavailable. Keep this device’s data.',
   },
   huawei: {
-    trialCloudEnds: 'Your trial includes cloud sync until {date}. You won’t be charged.',
     trialEnds: 'Your trial ends on {date}. You won’t be charged.',
     renews: 'Auto-renewal is on.',
     stops: 'Auto-renewal is off. You won’t be charged again.',
     unconfirmed: 'Renewal status is currently unavailable.',
-    retained: 'Local features still work in this version. Cloud sync has stopped.',
+    retained: 'Local features still work in this version.',
     noSubscription: 'No active subscription.',
     otherStore: 'Manage this subscription where you purchased it.',
     missing: 'Paid but still missing access?',

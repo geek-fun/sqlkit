@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import type { TauriMock } from './fixtures/app'
 import { openKey, recoveryCode, vault } from '../../src/sync/crypto'
+import { workspaceSyncVisible } from '../../src/sync/visibility'
 import { expect, test } from './fixtures/app'
 import { ledger, setupConnections, warehouse } from './fixtures/connections'
 
@@ -1137,7 +1138,7 @@ for (const tablet of [false, true]) {
     }))
     await page.evaluate(() => window.dispatchEvent(new Event('sqlkit-foreground')))
     await expect(sheet.getByText('Ultimate · Local only', { exact: true })).toBeVisible()
-    await expect(sheet.getByText('Local features still work in this version. Cloud sync has stopped.')).toBeVisible()
+    await expect(sheet.getByText('Local features still work in this version.')).toBeVisible()
     await expect(sheet.getByRole('button', { name: /Restore purchases|Manage subscription/ })).toHaveCount(0)
     await expect(sheet.getByText('Auto-renewal is on.')).toHaveCount(0)
     await expect(sheet.getByRole('button', { name: 'Privacy Policy', exact: true })).toHaveCount(1)
@@ -1157,7 +1158,7 @@ test('HarmonyOS phone uses the touch query toolbar without desktop window contro
   await expect(toolbar).not.toHaveClass(/query-command-row--ohos/)
   await expect(page.locator('.query-tabs')).toBeVisible()
 })
-test('mobile workspace previews a profile, syncs ciphertext and unlocks the local cache', async ({ page, tauri }) => {
+test(workspaceSyncVisible ? 'mobile workspace previews a profile, syncs ciphertext and unlocks the local cache' : 'mobile accounts hide workspace setup when unavailable', async ({ page, tauri }) => {
   let space: Record<string, unknown> | null = null
   const records: Record<string, unknown>[] = []
   tauri.handle('workspace_sync', ({ payload, refresh, access }) => {
@@ -1192,6 +1193,10 @@ test('mobile workspace previews a profile, syncs ciphertext and unlocks the loca
   const { sheet, tap } = await openSecurity(page, tauri, () => null)
   const sync = sheet.locator('.workspace-sync')
   await expect(sheet.getByText('Restore purchases')).toHaveCount(0)
+  if (!workspaceSyncVisible) {
+    await expect(sync).toHaveCount(0)
+    return
+  }
   await tap('Encrypted workspace')
   await tap('Set up sync')
   const code = await sync.locator('textarea[readonly]').inputValue()
@@ -1227,7 +1232,7 @@ test('mobile workspace previews a profile, syncs ciphertext and unlocks the loca
   await expect(form).toBeHidden()
 })
 
-test('opens a recovered query as a private Monaco tab and removes it on lock', async ({ page, tauri }) => {
+test(workspaceSyncVisible ? 'opens a recovered query as a private Monaco tab and removes it on lock' : 'mobile accounts hide workspace recovery when unavailable', async ({ page, tauri }) => {
   const code = recoveryCode()
   const spaceId = crypto.randomUUID()
   const cipher = vault(await openKey(code), 'user', spaceId)
@@ -1274,6 +1279,10 @@ test('opens a recovered query as a private Monaco tab and removes it on lock', a
   })
   const { sheet, tap } = await openSecurity(page, tauri, () => null)
   const sync = sheet.locator('.workspace-sync')
+  if (!workspaceSyncVisible) {
+    await expect(sync).toHaveCount(0)
+    return
+  }
   await tap('Encrypted workspace')
   await sync.locator('input[type=password]').fill(code)
   await tap('Unlock')
@@ -1312,8 +1321,13 @@ for (const chinese of [false, true]) {
       tauri.handle('workspace_sync', () => ({ space: null, cloudExpiresAt: 'active' }))
       const { sheet, tap } = await openSecurity(page, tauri, () => null, accountSummary(), true)
       await tap(chinese ? '查看订阅方案' : 'View subscriptions')
-      await tap(chinese ? '加密工作区' : 'Encrypted workspace')
-      await expect(sheet.getByText(chinese ? '设置同步' : 'Set up sync')).toBeVisible()
+      if (workspaceSyncVisible) {
+        await tap(chinese ? '加密工作区' : 'Encrypted workspace')
+        await expect(sheet.getByText(chinese ? '设置同步' : 'Set up sync')).toBeVisible()
+      }
+      else {
+        await expect(sheet.locator('.workspace-sync')).toHaveCount(0)
+      }
       await expect(sheet.getByText(/199.00/)).toBeVisible()
       await expect(sheet.getByText('Apple', { exact: true })).toHaveCount(0)
       await expect.poll(() => sheet.evaluate(panel => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(1)

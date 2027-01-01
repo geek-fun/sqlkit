@@ -226,7 +226,7 @@ describe('billing status and local feature access', () => {
     expect(plan.isLocalUltimate).toBe(true)
     expect(billing.status).toEqual({
       title: 'trial',
-      detail: 'trialCloudEnds',
+      detail: 'trialEnds',
       until,
       action: 'plans',
     })

@@ -69,12 +69,11 @@ export const zhTW = {
     full: '儲存空間已滿或無法使用，請保留本機資料。',
   },
   huawei: {
-    trialCloudEnds: '試用含雲端同步，有效至 {date}，到期不會扣款。',
     trialEnds: '試用至 {date}，到期不會扣款。',
     renews: '已開啟自動續訂',
     stops: '已關閉自動續訂，到期後不再扣款。',
     unconfirmed: '暫時無法確認續訂狀態。',
-    retained: '目前版本的本機功能仍可使用，雲端同步已停止。',
+    retained: '目前版本的本機功能仍可使用。',
     noSubscription: '目前沒有有效的訂閱。',
     otherStore: '請在原購買平台管理訂閱。',
     missing: '已付款但尚未生效？',
