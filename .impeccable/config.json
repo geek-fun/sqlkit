@@ -20,6 +20,24 @@
         ],
         "createdAt": "2026-10-27T07:14:06.764Z",
         "reason": "Agent review: the existing typing dots pulse from scale 0 to 1 with ease-in-out; there is no bounce, overshoot, or elastic easing."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "src/App.vue"
+        ],
+        "createdAt": "2027-01-01T07:28:27.295Z",
+        "reason": "Agent review: the only <img> occurrence is in a script comment about avatar refresh. The Vue template contains no image elements."
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "animate-bounce",
+        "files": [
+          "src/assets/index.css"
+        ],
+        "createdAt": "2027-01-01T07:28:27.311Z",
+        "reason": "Agent review: the reduced-motion media query disables animation on this selector with animation: none !important."
       }
     ]
   }
