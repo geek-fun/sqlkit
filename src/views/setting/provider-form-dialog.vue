@@ -45,6 +45,7 @@ type Preset = {
   apiCompatibility: string
   baseUrl: string
   kind: string
+  modelExample?: string
 }
 
 const presets = computed<Preset[]>(() => [
@@ -68,6 +69,14 @@ const presets = computed<Preset[]>(() => [
     apiCompatibility: 'openai',
     baseUrl: 'https://openrouter.ai/api/v1',
     kind: 'openrouter',
+  },
+  {
+    id: 'infron',
+    name: 'Infron',
+    apiCompatibility: 'openai',
+    baseUrl: 'https://llm.onerouter.pro/v1',
+    kind: 'infron',
+    modelExample: 'openai/gpt-4o-mini',
   },
   {
     id: 'requesty',
@@ -252,6 +261,11 @@ const contextWindowInput = computed({
   },
 })
 
+const modelsPlaceholder = computed(() =>
+  presets.value.find(p => p.id === selectedPresetId.value)?.modelExample
+  ?? t('pages.settings.ai.form.modelsPlaceholder'),
+)
+
 const modelsInput = computed({
   get: () => (draft.value.models ?? []).join(', '),
   set: (val: string) => {
@@ -330,6 +344,11 @@ function beginReplaceApiKey() {
 // ── Actions ───────────────────────────────────────────────────────────────────
 
 function selectPreset(preset: Preset) {
+  // Do not carry a draft credential over to a different endpoint.
+  if (draft.value.baseUrl !== preset.baseUrl) {
+    draft.value.apiKey = ''
+    showKey.value = false
+  }
   selectedPresetId.value = preset.id
   draft.value.kind = preset.kind
   draft.value.name = preset.name
@@ -603,7 +622,7 @@ const taskDirty = useTaskDraft(() => props.open, () => draft.value)
           <Input
             id="models"
             v-model="modelsInput"
-            :placeholder="t('pages.settings.ai.form.modelsPlaceholder')"
+            :placeholder="modelsPlaceholder"
           />
         </div>
       </div>
