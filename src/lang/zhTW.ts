@@ -129,6 +129,7 @@ export const zhTW = {
     'duplicateProvider': '兩個帳號已綁定相同的第三方登入方式。',
     'bothHaveHistory': '兩個帳號都有帳務或試用紀錄。',
     'keepBillingOwner': '請登入有購買或試用紀錄的帳號，從該帳號發起合併。',
+    'cloudWorkspace': '第二個帳號有加密工作區。請保留該帳號，或先備份資料再清除其雲端副本。',
     'noTransfer': '另一個帳號沒有可轉移的登入方式。',
     'privileged': '具有特殊權限的帳號需要人工審核。',
     'devices': '裝置管理',

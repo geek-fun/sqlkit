@@ -134,6 +134,7 @@ export const ptBR = {
     'duplicateProvider': 'As duas contas usam o mesmo provedor de login.',
     'bothHaveHistory': 'As duas contas têm histórico de cobrança ou de testes.',
     'keepBillingOwner': 'Entre na conta com compras ou testes e inicie a mesclagem por ela.',
+    'cloudWorkspace': 'A segunda conta tem um espaço criptografado. Mantenha a conta ou faça um backup antes de excluir a cópia na nuvem.',
     'noTransfer': 'A segunda conta não tem métodos de login para transferir.',
     'privileged': 'Contas com privilégios especiais precisam de revisão.',
     'devices': 'Gerenciar dispositivos',

@@ -134,6 +134,7 @@ export const koKR = {
     'duplicateProvider': '두 계정이 같은 로그인 서비스에 연결되어 있습니다.',
     'bothHaveHistory': '두 계정 모두 결제 또는 체험 기록이 있습니다.',
     'keepBillingOwner': '구매 또는 체험 기록이 있는 계정으로 로그인해 병합을 시작하세요.',
+    'cloudWorkspace': '두 번째 계정에 암호화된 작업 공간이 있습니다. 해당 계정을 유지하거나 백업한 후 클라우드 사본을 삭제하세요.',
     'noTransfer': '다른 계정에 이전할 로그인 방법이 없습니다.',
     'privileged': '특별 권한이 있는 계정은 검토가 필요합니다.',
     'devices': '기기 관리',
