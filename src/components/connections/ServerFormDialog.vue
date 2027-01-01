@@ -26,6 +26,7 @@ import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
 import { useDownloadEvents } from '@/composables/useDownloadEvents'
 import { toast } from '@/composables/useNotifications'
 import { usePlatform } from '@/composables/usePlatform'
+import { useTaskDraft } from '@/composables/useTaskDraft'
 import { connectionApi } from '@/datasources'
 import { jdbcApi } from '@/datasources/jdbcApi'
 import { openPlan } from '@/mobile/account'
@@ -892,11 +893,20 @@ function handleSave() {
   isOpen.value = false
 }
 watch(() => props.open, initializeForm, { immediate: true })
+
+const fieldsDirty = useTaskDraft(() => props.open, () => {
+  const { aiPermissions: _permissions, serverVersion: _version, ...fields } = formData.value
+  return [fields, localDatacenter.value]
+})
+const permissionsDirty = useTaskDraft(
+  () => props.open && formData.value.aiPermissions !== undefined,
+  () => formData.value.aiPermissions,
+)
 </script>
 
 <template>
   <Dialog v-model:open="isOpen">
-    <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-xl" @interact-outside="(e: Event) => { if (isPickingFile) e.preventDefault() }">
+    <DialogContent mobile="page" :dirty="fieldsDirty || permissionsDirty" :busy="testStatus === 'testing' || isPickingFile" class="max-h-[90vh] overflow-y-auto sm:max-w-xl" @interact-outside="(e: Event) => { if (isPickingFile) e.preventDefault() }">
       <DialogTitle>
         {{ isEditing ? t('components.serverForm.title.edit') : t('components.serverForm.title.new') }}
       </DialogTitle>
@@ -939,6 +949,9 @@ watch(() => props.open, initializeForm, { immediate: true })
                 :options="databaseTypeOptions"
                 :search-threshold="5"
                 :placeholder="t('components.serverForm.placeholders.selectType')"
+                :search-placeholder="t('components.serverForm.placeholders.searchType')"
+                :empty-text="t('components.serverForm.placeholders.noMatchingType')"
+                :aria-label="t('components.serverForm.labels.databaseType')"
                 class="w-full"
                 @update:model-value="handleDatabaseTypeChange"
               >
@@ -1491,7 +1504,7 @@ watch(() => props.open, initializeForm, { immediate: true })
               @update:model-value="formData.sshTunnel = $event"
             />
 
-            <ConnectionPermissionEditor ref="aiPermissionEditor" v-model="formData.aiPermissions" :connection-id="formData.id" />
+            <ConnectionPermissionEditor ref="aiPermissionEditor" v-model="formData.aiPermissions" :keep-draft="permissionsDirty" :connection-id="formData.id" />
 
             <div v-if="!isPromptGated" class="p-3 border rounded-lg space-y-2">
               <div class="flex gap-2 items-center">
@@ -1637,7 +1650,7 @@ watch(() => props.open, initializeForm, { immediate: true })
         </div>
 
         <!-- Actions -->
-        <div class="pt-4 flex gap-2 justify-end">
+        <div data-task-footer class="pt-4 flex gap-2 justify-end">
           <Button
             type="button"
             variant="outline"

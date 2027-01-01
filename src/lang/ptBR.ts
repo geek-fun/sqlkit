@@ -431,6 +431,14 @@ export const ptBR = {
     filePicker: 'A seleção de arquivos não está disponível nesta versão para HarmonyOS.',
   },
   common: {
+    task: {
+      back: 'Voltar',
+      close: 'Fechar',
+      discardTitle: 'Descartar alterações?',
+      discardDescription: 'As alterações não salvas neste formulário serão perdidas.',
+      keepEditing: 'Continuar editando',
+      discard: 'Descartar',
+    },
     actionsFor: 'Ações para {name}',
     resize: {
       decrease: 'Diminuir',
@@ -1530,6 +1538,8 @@ export const ptBR = {
       },
       placeholders: {
         connectionName: 'Meu banco de dados',
+        searchType: 'Buscar tipos de banco de dados…',
+        noMatchingType: 'Nenhum tipo de banco de dados encontrado',
         selectType: 'Selecionar tipo de banco de dados',
         host: 'localhost',
         filePath: '/path/to/database.db',
@@ -2013,6 +2023,7 @@ export const ptBR = {
       appName: 'SQLKit',
     },
     sqlEditor: {
+      placeholder: 'Digite SQL e pressione {shortcut} para executar.',
       execute: 'Executar',
       explain: 'Explicar',
       format: 'Formatar',
@@ -2322,6 +2333,10 @@ export const ptBR = {
           engine: 'Mecanismo',
           columns: 'Colunas',
           addColumn: 'Adicionar coluna',
+          moveUp: 'Mover coluna para cima',
+          moveDown: 'Mover coluna para baixo',
+          removeColumn: 'Remover coluna',
+          autoIncrement: 'Incremento automático',
           colName: 'Nome',
           colType: 'Tipo',
           colLength: 'Tamanho',

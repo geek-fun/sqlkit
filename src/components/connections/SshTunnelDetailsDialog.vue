@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useTaskDraft } from '@/composables/useTaskDraft'
 import SshHostTrust from './SshHostTrust.vue'
 
 const emit = defineEmits<{ save: [value: SSHTunnelConfig] }>()
@@ -69,11 +70,13 @@ const save = () => {
   dialogOpen.value = false
 }
 defineExpose({ show })
+
+const taskDirty = useTaskDraft(() => dialogOpen.value, () => draft.value)
 </script>
 
 <template>
   <Dialog v-model:open="dialogOpen">
-    <DialogContent class="flex flex-col max-h-[85vh] max-w-md">
+    <DialogContent mobile="page" :dirty="taskDirty" class="flex flex-col max-h-[85vh] max-w-md">
       <DialogHeader>
         <DialogTitle>{{ t('components.serverForm.ssh.editTunnel') }}</DialogTitle>
         <DialogDescription>{{ t('components.serverForm.ssh.connectionOnly') }}</DialogDescription>
@@ -170,7 +173,7 @@ defineExpose({ show })
         </p>
       </div>
       <DialogFooter>
-        <Button variant="outline" type="button" @click="dialogOpen = false">
+        <Button variant="outline" type="button" data-task-cancel @click="dialogOpen = false">
           {{ t('common.buttons.cancel') }}
         </Button>
         <Button type="button" :disabled="!valid" @click="save">

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { toast } from '@/composables/useNotifications'
+import { isMobile } from '@/mobile/platform'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -212,7 +213,7 @@ async function save() {
 function handleClose(open: boolean) {
   if (!open) {
     // eslint-disable-next-line no-alert
-    if (isDirty.value && !window.confirm(t('components.dataGrid.edit.confirmCancelMessage')))
+    if (!isMobile && isDirty.value && !window.confirm(t('components.dataGrid.edit.confirmCancelMessage')))
       return
     emit('update:open', false)
     emit('close')
@@ -222,14 +223,14 @@ function handleClose(open: boolean) {
 
 <template>
   <Dialog :open="open" @update:open="handleClose">
-    <DialogContent class="p-0 flex flex-col gap-0 max-h-[80vh] max-w-lg">
-      <div class="px-6 pb-3 pt-5 border-b">
+    <DialogContent mobile="page" :busy="isSaving" :dirty="isDirty" class="p-0 flex flex-col gap-0 max-h-[80vh] max-w-lg">
+      <div data-task-heading class="px-6 pb-3 pt-5 border-b">
         <DialogTitle>
           {{ isNewRow ? t('components.dataGrid.edit.duplicateTitle') : t('components.dataGrid.edit.title') }}
         </DialogTitle>
       </div>
 
-      <div class="px-6 py-4 flex-1 min-h-0 overflow-y-auto space-y-3">
+      <div data-task-body class="px-6 py-4 flex-1 min-h-0 overflow-y-auto space-y-3">
         <div v-for="col in columns" :key="col" class="space-y-1">
           <div class="flex gap-2 items-center">
             <Label class="text-xs font-medium whitespace-nowrap">
@@ -271,8 +272,8 @@ function handleClose(open: boolean) {
         </div>
       </div>
 
-      <div class="px-6 py-3 border-t flex gap-2 justify-end">
-        <Button variant="outline" size="sm" @click="handleClose(false)">
+      <div data-task-footer class="px-6 py-3 border-t flex gap-2 justify-end">
+        <Button variant="outline" size="sm" data-task-cancel @click="handleClose(false)">
           {{ t('components.dataGrid.edit.cancel') }}
         </Button>
         <Button size="sm" :disabled="isSaving" @click="save">

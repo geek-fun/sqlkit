@@ -430,6 +430,14 @@ export const jaJP = {
     filePicker: 'この HarmonyOS 版ではファイルを選択できません。',
   },
   common: {
+    task: {
+      back: '戻る',
+      close: '閉じる',
+      discardTitle: '変更を破棄しますか？',
+      discardDescription: 'このフォームで保存していない変更は失われます。',
+      keepEditing: '編集を続ける',
+      discard: '破棄',
+    },
     actionsFor: '{name} の操作',
     resize: {
       decrease: '縮小',
@@ -1529,6 +1537,8 @@ export const jaJP = {
       },
       placeholders: {
         connectionName: 'マイデータベース',
+        searchType: 'データベースの種類を検索…',
+        noMatchingType: '一致するデータベースの種類がありません',
         selectType: 'データベースの種類を選択',
         host: 'localhost',
         filePath: '/path/to/database.db',
@@ -2012,6 +2022,7 @@ export const jaJP = {
       appName: 'SQLKit',
     },
     sqlEditor: {
+      placeholder: 'SQL を入力し、{shortcut} で実行',
       execute: '実行',
       explain: 'Explain',
       format: 'フォーマット',
@@ -2321,6 +2332,10 @@ export const jaJP = {
           engine: 'エンジン',
           columns: '列',
           addColumn: '列を追加',
+          moveUp: '列を上に移動',
+          moveDown: '列を下に移動',
+          removeColumn: '列を削除',
+          autoIncrement: '自動増分',
           colName: '名前',
           colType: '型',
           colLength: '長さ',

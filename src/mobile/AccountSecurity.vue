@@ -266,6 +266,18 @@ const back = () => run(async () => {
     await load()
   focusTitle()
 })
+const hasDraft = computed(() => Boolean(op.value && (
+  email.value || password.value || repeat.value || code.value || confirmed.value
+  || other.value.email
+)))
+const backToParent = () => {
+  if (!op.value && !devices.value)
+    return false
+  void back()
+  return true
+}
+defineExpose({ backToParent, hasDraft })
+
 const submit = () => run(async () => {
   const operation = op.value
   if (!operation || conflict.value || (!methods.value.length && !challenge.value && !preview.value))
@@ -440,7 +452,7 @@ onBeforeUnmount(() => {
         >
           {{ busy ? t('mobileAccount.wait') : progress }}
         </Button>
-        <Button type="button" variant="outline" :disabled="busy" @click="back">
+        <Button type="button" variant="outline" :disabled="busy" data-task-cancel @click="back">
           {{ t('mobileAccount.cancel') }}
         </Button>
       </fieldset>
@@ -463,7 +475,7 @@ onBeforeUnmount(() => {
           <Button variant="outline" :disabled="busy" @click="begin({ kind: 'logout-others' })">
             {{ label('logout-others') }}
           </Button>
-          <Button variant="ghost" :disabled="busy" @click="back">
+          <Button variant="ghost" data-task-cancel :disabled="busy" @click="back">
             {{ label('back') }}
           </Button>
         </template>

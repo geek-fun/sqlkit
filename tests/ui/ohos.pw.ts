@@ -16,7 +16,9 @@ for (const compact of [false, true]) {
 
     test('separates the free trial, paid orders and stopped renewal on HarmonyOS PC', async ({ page, tauri }, testInfo) => {
       setupConnections(tauri)
-      await page.clock.setFixedTime(new Date('2027-01-01T00:00:00Z'))
+      await page.clock.install({
+        time: new Date('2027-01-01T00:00:00Z'),
+      })
       const email = 'pc@example.com'
       const until = '2027-03-30T10:00:00Z'
       const requests: unknown[] = []
@@ -214,6 +216,84 @@ for (const compact of [false, true]) {
       await expect(sheet).toBeHidden()
     })
 
+    test('shows localized database search and no SSL badge for local databases', async ({ page, tauri }) => {
+      setupConnections(tauri)
+      tauri.handle('ohos_session', () => null)
+      tauri.handle('set_ohos_window_theme', () => null)
+      tauri.handle('list_connections', () => [
+        {
+          ...warehouse,
+          db_type: 'SQLite',
+          database: ':memory:',
+          ssl_mode: 'prefer',
+        },
+      ])
+      await page.goto('/connections')
+      await expect(page.getByRole('heading', { name: warehouse.name })).toBeVisible()
+      await expect(page.getByText('SSL', { exact: true })).toHaveCount(0)
+      await page.getByRole('button', {
+        name: compact ? '添加新连接' : 'Add New Connection',
+        exact: true,
+      }).click()
+      const form = page.getByRole('dialog', {
+        name: compact ? '新建连接' : 'New Connection',
+      })
+      await form.getByRole('combobox', {
+        name: compact ? '数据库类型' : 'Database Type',
+      }).press('Enter')
+      const search = page.getByPlaceholder(compact ? '搜索数据库类型…' : 'Search database types…')
+      await search.fill('not-a-database')
+      await expect(page.getByText(compact ? '没有匹配的数据库类型' : 'No matching database types')).toBeVisible()
+      await search.fill('sqlite')
+      await search.press('ArrowDown')
+      await search.press('Enter')
+      await expect(form.getByRole('combobox').first()).toContainText('SQLite')
+    })
+
+    test('completes SQL in a blank editor without sending the hint to the database', async ({ page, tauri }, testInfo) => {
+      setupConnections(tauri)
+      tauri.handle('ohos_session', () => null)
+      tauri.handle('set_ohos_window_theme', () => null)
+      let calls: Record<string, unknown>[] = []
+      tauri.handle('execute_query', (args) => {
+        calls = [...calls, args]
+        return {
+          status: 'success',
+          data: {
+            columns: ['id'],
+            columnTypes: ['int'],
+            rows: [
+              { id: 42 },
+            ],
+          },
+        }
+      })
+      tauri.handle('analyze_sql_editability_command', () => ({ editable: false }))
+      await page.goto('/connections')
+      await page.getByRole('heading', { name: warehouse.name }).dblclick()
+      await page.getByText(compact ? '新建查询' : 'New Query', { exact: true }).click()
+      const editor = page.locator('.sql-editor-container')
+      const hint = editor.getByText(compact ? '在此输入 SQL，按 Ctrl+Enter 执行' : 'Write SQL here. Press Ctrl+Enter to run.')
+      await expect(hint).toBeVisible()
+      await editor.click()
+      await page.keyboard.type('selec')
+      await expect(hint).toBeHidden()
+      await expect(page.getByRole('listbox').getByRole('option', { name: /^SELECT\b/ })).toBeVisible()
+      await page.keyboard.press('Tab')
+      await page.keyboard.insertText(' 42 AS id')
+      await expect(editor.locator('.view-lines')).toHaveText('SELECT 42 AS id')
+      await page.keyboard.press('Control+Enter')
+      const results = page.locator('.query-result-panel')
+      await expect(results.getByText('42', { exact: true }).first()).toBeVisible()
+      expect(calls).toEqual([
+        { connectionId: warehouse.id, database: 'inventory', sql: 'SELECT 42 AS id' },
+      ])
+      await page.screenshot({
+        animations: 'disabled',
+        path: testInfo.outputPath('editor.png'),
+      })
+    })
+
     test('shares the native title row and keeps SQL actions clear of window buttons', async ({ page, tauri }) => {
       setupConnections(tauri)
       tauri.handle('ohos_session', () => null)
@@ -250,6 +330,75 @@ for (const compact of [false, true]) {
       await expect.poll(() => controlsFit('.app-utility-pane-header')).toBe(true)
       await expect.poll(actionsFit).toBe(true)
       await expect(target).toBeVisible()
+      const editor = page.locator('.sql-editor-container')
+      await editor.click()
+      await page.keyboard.insertText(`SELECT ${'item_id, '.repeat(15)}quantity FROM orders`)
+      await expect.poll(() => editor.locator('.view-line').count()).toBeGreaterThan(1)
+      await expect(editor.locator('.sql-execute-decoration')).toHaveCount(1)
+    })
+
+    test('keeps history status and actions readable beside Tasks', async ({ page, tauri }, testInfo) => {
+      setupConnections(tauri)
+      tauri.handle('ohos_session', () => null)
+      tauri.handle('set_ohos_window_theme', () => null)
+      await page.addInitScript(() => {
+        localStorage.setItem('history', JSON.stringify({
+          maxEntries: 500,
+          entries: [
+            {
+              id: 'history-1',
+              sql: 'SELECT item_id, quantity FROM orders WHERE id = 42',
+              connectionId: 'warehouse',
+              connectionName: 'Local Warehouse',
+              database: 'inventory',
+              timestamp: Date.now(),
+              executionTime: 42,
+              status: 'success',
+              isFavorite: false,
+            },
+          ],
+        }))
+      })
+      await page.goto('/history')
+      const entry = page.locator('.history-entry')
+      await expect(entry.locator('.history-status')).toContainText(compact ? '成功' : 'Success')
+      await page.getByRole('button', {
+        name: compact ? '任务' : 'Tasks',
+        exact: true,
+      }).click()
+      await expect(page.locator('.app-utility-pane--open')).toHaveCSS('width', compact ? '324px' : '420px')
+      await expect(entry.locator('.history-status')).toHaveCSS('white-space', 'nowrap')
+      const status = entry.locator('.history-status')
+      await expect(status).toBeInViewport({ ratio: 1 })
+      const actions = entry.locator('.history-actions')
+      await expect(actions.getByRole('button').last()).toBeInViewport({ ratio: 1 })
+      await expect.poll(async () => {
+        const label = await status.boundingBox()
+        const buttons = await actions.boundingBox()
+        return label && buttons && label.x + label.width <= buttons.x
+      }).toBe(true)
+      await page.screenshot({
+        animations: 'disabled',
+        path: testInfo.outputPath('history.png'),
+      })
+    })
+
+    test('preserves column headers and announces zero rows', async ({ page, tauri }) => {
+      setupConnections(tauri)
+      tauri.handle('ohos_session', () => null)
+      tauri.handle('set_ohos_window_theme', () => null)
+      tauri.handle('get_table_data', () => ({
+        columns: ['id'],
+        columnTypes: ['int'],
+        rows: [],
+      }))
+      tauri.handle('get_table_count', () => 0)
+      await page.goto('/connections')
+      await page.getByRole('heading', { name: warehouse.name }).dblclick()
+      await page.getByRole('button', { name: 'orders', exact: true }).dblclick()
+      const grid = page.locator('.data-table-view')
+      await expect(grid.locator('thead').getByText('id', { exact: true })).toBeInViewport()
+      await expect(grid.getByRole('status').getByText(compact ? '未找到行' : 'No rows found')).toBeInViewport()
     })
 
     test('keeps table switches with the tab and leaves filters usable beside Tasks', async ({ page, tauri }, testInfo) => {

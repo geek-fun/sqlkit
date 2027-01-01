@@ -58,11 +58,11 @@ const { t } = useI18n()
 const cmdKey = modifierKey
 const formatKey = computed(() => `Shift+${altKey.value}F`)
 
-const defaultPlaceholder = computed(() =>
-  `-- Enter your SQL query here\n-- Press ${modifierKey.value}Enter to execute`,
-)
+const placeholder = computed(() => props.placeholder || (props.readOnly
+  ? ''
+  : t('components.sqlEditor.placeholder', { shortcut: `${modifierKey.value}Enter` })))
 
-const editorValue = ref(props.modelValue || props.placeholder || defaultPlaceholder.value)
+const editorValue = ref(props.modelValue)
 
 const contextMenuVisible = ref(false)
 const contextMenuPosition = ref({ x: 0, y: 0 })
@@ -74,6 +74,7 @@ const editorOptions: MonacoEditorOptions = {
   language: props.dialect,
   isCql: () => props.cql ?? false,
   readOnly: props.readOnly,
+  placeholder: placeholder.value,
   minimap: props.minimap,
   fontSize: props.fontSize,
   tabSize: props.tabSize,
@@ -249,6 +250,7 @@ watch(isDark, (dark) => {
     updateTheme(dark)
 })
 
+watch(placeholder, val => updateOptions({ placeholder: val }))
 watch(() => props.showLineNumbers, val => updateOptions({ showLineNumbers: val }))
 watch(() => props.wordWrap, val => updateOptions({ wordWrap: val }))
 watch(() => props.fontSize, val => updateOptions({ fontSize: val }))

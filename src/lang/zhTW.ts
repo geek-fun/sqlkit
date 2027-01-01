@@ -425,6 +425,14 @@ export const zhTW = {
     filePicker: '目前的鴻蒙版本尚不支援選取檔案。',
   },
   common: {
+    task: {
+      back: '返回',
+      close: '關閉',
+      discardTitle: '捨棄變更？',
+      discardDescription: '此表單中尚未儲存的變更將會遺失。',
+      keepEditing: '繼續編輯',
+      discard: '捨棄變更',
+    },
     actionsFor: '{name}的操作',
     resize: {
       decrease: '縮小',
@@ -1524,6 +1532,8 @@ export const zhTW = {
       },
       placeholders: {
         connectionName: '我的資料庫',
+        searchType: '搜尋資料庫類型…',
+        noMatchingType: '沒有符合的資料庫類型',
         selectType: '選擇資料庫類型',
         host: 'localhost',
         filePath: '/path/to/database.db',
@@ -2007,6 +2017,7 @@ export const zhTW = {
       appName: 'SQLKit',
     },
     sqlEditor: {
+      placeholder: '在此輸入 SQL，按 {shortcut} 執行',
       execute: '執行',
       explain: '解釋',
       format: '格式化',
@@ -2316,6 +2327,10 @@ export const zhTW = {
           engine: '引擎',
           columns: '欄位',
           addColumn: '新增欄位',
+          moveUp: '上移欄位',
+          moveDown: '下移欄位',
+          removeColumn: '移除欄位',
+          autoIncrement: '自動遞增',
           colName: '名稱',
           colType: '類型',
           colLength: '長度',

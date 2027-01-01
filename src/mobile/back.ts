@@ -1,4 +1,5 @@
 import { onBackButtonPress } from '@tauri-apps/api/app'
+import { invoke } from '@tauri-apps/api/core'
 
 const layer = ':is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"])[data-state="open"]'
 const controls = `${layer}, [data-mobile-back]`
@@ -25,9 +26,28 @@ const dismiss = () => {
   receiver.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
 }
 
-// Tauri owns Android Back whenever a listener exists. Return control at the root.
-export const bindAndroidBack = () => {
-  let listener: Awaited<ReturnType<typeof onBackButtonPress>> | undefined
+const registerBack = async (ohos: boolean) => {
+  if (!ohos)
+    return onBackButtonPress(dismiss)
+  window.addEventListener('sqlkit-back', dismiss)
+  try {
+    await invoke('set_ohos_back_enabled', { enabled: true })
+  }
+  catch (error) {
+    window.removeEventListener('sqlkit-back', dismiss)
+    throw error
+  }
+  return {
+    unregister: async () => {
+      window.removeEventListener('sqlkit-back', dismiss)
+      await invoke('set_ohos_back_enabled', { enabled: false })
+    },
+  }
+}
+
+// Native Back belongs to the OS whenever the workspace has no dismissible layer.
+export const bindMobileBack = (ohos: boolean) => {
+  let listener: Awaited<ReturnType<typeof registerBack>> | undefined
   let updating = false
   let stopped = false
   const sync = async () => {
@@ -37,15 +57,16 @@ export const bindAndroidBack = () => {
     try {
       while (Boolean(listener) !== (!stopped && Boolean(target()))) {
         if (listener) {
-          await listener.unregister()
+          const previous = listener
           listener = undefined
+          await previous.unregister()
         }
         else {
-          listener = await onBackButtonPress(dismiss)
+          listener = await registerBack(ohos)
         }
       }
     }
-    catch { console.warn('Could not update the Android back handler') }
+    catch { console.warn('Could not update the mobile back handler') }
     finally { updating = false }
   }
   const observer = new MutationObserver((records) => {

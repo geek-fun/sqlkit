@@ -245,3 +245,174 @@ html.touch-app .editor-selection-grip::after {
 html.touch-app .editor-selection-grip[data-side='start']::after {
   top: 16px;
 }
+
+/* Radix Presence waits for the exit animation before it removes the portal. */
+@keyframes task-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes task-leave {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html.touch-app [role='dialog'][data-mobile-task][data-state='open'] {
+    animation: task-enter var(--motion-normal) var(--motion-ease-panel);
+  }
+  html.touch-app [role='dialog'][data-mobile-task][data-state='closed'] {
+    animation: task-leave var(--motion-fast) ease-in forwards;
+  }
+}
+
+/* Keep task navigation inside the visual viewport when a keyboard is open. */
+html.touch-app [role='dialog'][data-mobile-surface] {
+  --task-padding: 16px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: var(--touch-height);
+  max-height: var(--touch-height);
+  top: var(--touch-top);
+  padding: var(--safe-top) calc(var(--task-padding) + env(safe-area-inset-right, 0px))
+    calc(var(--task-padding) + var(--safe-bottom)) calc(var(--task-padding) + env(safe-area-inset-left, 0px));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  gap: 12px;
+  overflow-y: auto;
+  scroll-padding-block: calc(var(--tap) + 12px) 16px;
+  outline: none;
+}
+html.touch-app [data-mobile-surface] > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+html.touch-app [role='alertdialog'] button,
+html.touch-app [data-mobile-surface] :is(
+  input:not([type='checkbox'], [type='radio']),
+  [role='combobox'],
+  [role='tab'],
+  label:has([role='radio'], [role='checkbox']),
+  button:not(.absolute, [role='radio'], [role='checkbox'], [role='switch'])
+) {
+  min-height: var(--tap);
+}
+html.touch-app [data-mobile-surface] [role='switch'] {
+  position: relative;
+  margin-block: 12px;
+}
+html.touch-app [data-mobile-surface] [role='switch']::after {
+  content: '';
+  position: absolute;
+  inset: -12px -4px;
+}
+html.touch-app [data-mobile-surface] :is([role='tablist'], [role='tabpanel']) {
+  height: auto;
+}
+html.touch-app [data-mobile-surface] [role='tabpanel'] {
+  overflow: visible;
+}
+html.touch-app [data-mobile-surface='page'] > [data-task-editor] {
+  flex: 1 0 auto;
+  min-height: calc(var(--tap) * 2);
+  max-height: none;
+  resize: none;
+}
+html.touch-app [data-mobile-surface] [data-task-body] {
+  margin: 0;
+  padding: 0;
+  flex: none;
+  overflow: visible;
+}
+html.touch-app [data-mobile-surface] [data-task-body] pre {
+  max-height: none;
+}
+html.touch-app [data-mobile-surface] :is(.task-footer, [data-task-footer]) {
+  padding-inline: 0;
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+html.touch-app [data-mobile-surface='page'] > .mobile-task-bar {
+  position: sticky;
+  top: calc(-1 * var(--safe-top));
+  z-index: 10;
+  margin-inline: calc(-1 * var(--task-padding));
+  margin-top: calc(-1 * var(--safe-top));
+  padding: var(--safe-top) var(--task-padding) 0 4px;
+  background: hsl(var(--background));
+  border-bottom: 1px solid hsl(var(--border));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.mobile-task-back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: var(--radius);
+}
+.mobile-task-back:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -3px;
+}
+.mobile-task-back:disabled {
+  opacity: .5;
+}
+.mobile-task-action:empty {
+  display: none;
+}
+.mobile-task-action > button {
+  position: static;
+  min-height: var(--tap);
+}
+.mobile-task-title {
+  min-width: 0;
+  flex: 1;
+}
+.mobile-task-title > * {
+  padding: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.touch-app [data-mobile-surface='page'] :is([data-task-heading]:not(:has(*)), [data-task-cancel]) {
+  display: none;
+}
+html.touch-app [role='dialog'][data-mobile-surface='sheet'] {
+  top: calc(var(--touch-top) + var(--touch-height));
+  transform: translateY(-100%);
+  height: auto;
+  max-height: calc(var(--touch-height) - var(--safe-top) - 12px);
+  padding-top: var(--task-padding);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+html.touch-app [data-mobile-surface='sheet'] [data-task-heading] {
+  padding-right: var(--tap);
+}
+html.touch-app [data-mobile-surface] .ssl-mode-options {
+  flex-wrap: wrap;
+}
+html.touch-app [data-mobile-surface] .ssl-mode-options > button {
+  flex: 1 1 auto;
+  min-width: var(--tap);
+  line-height: 1.25;
+}
+html.touch-app [data-mobile-surface] .tunnel-controls {
+  flex-wrap: wrap;
+}
+html.touch-app [data-mobile-surface] .tunnel-controls > button {
+  min-width: var(--tap);
+}
+html.touch-app [data-mobile-surface] .tunnel-profile {
+  flex: 1 1 160px;
+  max-width: none;
+}

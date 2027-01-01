@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { ProBadge } from '@/components/upgrade'
 import { useDatabaseIcon } from '@/composables/useDatabaseIcon'
 import { formatConnectionUrl, formatServerVersion, useEntitlementStore } from '@/store'
+import { hasSslConfigured } from '@/types/connection'
 
 const props = defineProps<{
   connection?: ServerConnection
@@ -27,7 +28,6 @@ const { getDatabaseIcon, getDatabaseColor } = useDatabaseIcon()
 const connectionUrl = computed(() => (props.connection
   ? formatConnectionUrl(props.connection)
   : ''))
-const sslEnabled = computed(() => Boolean(props.connection?.ssl?.mode && props.connection.ssl.mode !== 'disable'))
 const formattedVersion = computed(() =>
   props.connection?.serverVersion
     ? formatServerVersion(props.connection.serverVersion)
@@ -78,7 +78,7 @@ const formattedVersion = computed(() =>
               <p>{{ connection.serverVersion }}</p>
             </TooltipContent>
           </Tooltip>
-          <Badge v-if="sslEnabled" variant="outline" class="text-caption font-medium px-1.5 py-0">
+          <Badge v-if="hasSslConfigured(connection)" variant="outline" class="text-caption font-medium px-1.5 py-0">
             SSL
           </Badge>
           <Tooltip v-if="connection.sshTunnel?.enabled">

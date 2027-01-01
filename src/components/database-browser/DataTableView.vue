@@ -17,6 +17,7 @@ import { useDataGridSort } from '@/composables/useDataGridSort'
 import { useMinLoadingTime } from '@/composables/useMinLoadingTime'
 import { toast } from '@/composables/useNotifications'
 import { useTableSearch } from '@/composables/useTableSearch'
+import { useTaskDraft } from '@/composables/useTaskDraft'
 import { save as showSaveDialog } from '@/platform/fileDialog'
 import { ConnectionStatus, useConnectionStore } from '@/store'
 import { isCqlDatabase } from '@/types/connection'
@@ -1053,6 +1054,8 @@ watch(
     }
   },
 )
+
+const taskDirty = useTaskDraft(() => editDialogOpen.value, () => editForm.value)
 </script>
 
 <template>
@@ -1244,7 +1247,7 @@ watch(
 
         <!-- Loading overlay -->
         <div
-          v-if="loading"
+          v-else-if="loading"
           class="bg-background/60 flex items-center inset-0 justify-center absolute z-10"
         >
           <div class="text-center">
@@ -1272,135 +1275,138 @@ watch(
           </div>
         </div>
 
-        <!-- Data table -->
-        <table
-          v-else-if="data && data.columns.length > 0"
-          class="data-table w-full"
-        >
-          <thead>
-            <tr class="border-b">
-              <th class="data-table-header text-center w-16">
-                <div class="flex gap-1 items-center justify-center">
-                  <input
-                    type="checkbox"
-                    class="h-3 w-3 cursor-pointer"
-                    :checked="allRowsSelected"
-                    @change="toggleSelectAll"
-                  >
-                  <span class="text-xs text-muted-foreground font-normal">#</span>
-                </div>
-              </th>
-              <th
-                v-for="col in visibleColumns"
-                :key="col"
-                class="data-table-header text-left"
-              >
-                <button
-                  v-if="isSortable(col)"
-                  class="col-header-cell text-left w-full cursor-pointer"
-                  :title="columnTypeMap[col] ? `${col} · ${columnTypeMap[col]}` : col"
-                  @click="handleHeaderSort(col)"
+        <template v-else-if="data">
+          <!-- Data table -->
+          <table
+            v-if="data.columns.length > 0"
+            class="data-table w-full"
+          >
+            <thead>
+              <tr class="border-b">
+                <th class="data-table-header text-center w-16">
+                  <div class="flex gap-1 items-center justify-center">
+                    <input
+                      type="checkbox"
+                      class="h-3 w-3 cursor-pointer"
+                      :checked="allRowsSelected"
+                      @change="toggleSelectAll"
+                    >
+                    <span class="text-xs text-muted-foreground font-normal">#</span>
+                  </div>
+                </th>
+                <th
+                  v-for="col in visibleColumns"
+                  :key="col"
+                  class="data-table-header text-left"
                 >
-                  <span v-if="columnIsPK[col]" class="i-carbon-key text-amber-500 flex-shrink-0 h-3 w-3" />
-                  <span class="col-name truncate">{{ col }}</span>
-                  <span v-if="columnTypeMap[col]" class="col-type flex-shrink-0">{{ columnTypeMap[col] }}</span>
-                  <span
-                    v-if="sort.getSortDirection(col) === 'ASC'"
-                    class="i-carbon-arrow-up text-foreground flex-shrink-0 h-3 w-3"
-                  />
-                  <span
-                    v-else-if="sort.getSortDirection(col) === 'DESC'"
-                    class="i-carbon-arrow-down text-foreground flex-shrink-0 h-3 w-3"
-                  />
-                  <span
+                  <button
+                    v-if="isSortable(col)"
+                    class="col-header-cell text-left w-full cursor-pointer"
+                    :title="columnTypeMap[col] ? `${col} · ${columnTypeMap[col]}` : col"
+                    @click="handleHeaderSort(col)"
+                  >
+                    <span v-if="columnIsPK[col]" class="i-carbon-key text-amber-500 flex-shrink-0 h-3 w-3" />
+                    <span class="col-name truncate">{{ col }}</span>
+                    <span v-if="columnTypeMap[col]" class="col-type flex-shrink-0">{{ columnTypeMap[col] }}</span>
+                    <span
+                      v-if="sort.getSortDirection(col) === 'ASC'"
+                      class="i-carbon-arrow-up text-foreground flex-shrink-0 h-3 w-3"
+                    />
+                    <span
+                      v-else-if="sort.getSortDirection(col) === 'DESC'"
+                      class="i-carbon-arrow-down text-foreground flex-shrink-0 h-3 w-3"
+                    />
+                    <span
+                      v-else
+                      class="i-carbon-chevron-sort opacity-30 flex-shrink-0 h-3 w-3"
+                    />
+                  </button>
+                  <div
                     v-else
-                    class="i-carbon-chevron-sort opacity-30 flex-shrink-0 h-3 w-3"
-                  />
-                </button>
-                <div
-                  v-else
-                  class="col-header-cell cursor-default"
-                  :title="$t('components.dataGrid.sort.unsortable')"
-                >
-                  <span v-if="columnIsPK[col]" class="i-carbon-key text-amber-500 flex-shrink-0 h-3 w-3" />
-                  <span class="col-name truncate">{{ col }}</span>
-                  <span v-if="columnTypeMap[col]" class="col-type flex-shrink-0">{{ columnTypeMap[col] }}</span>
-                </div>
-              </th>
-              <!-- Actions header — sticky right, excluded from CSV / column visibility -->
-              <th class="data-table-header data-table-actions-col text-center">
-                {{ t('components.dataTableView.actions') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="(row, i) in sortedRows"
-              :key="i"
-              class="border-b transition-colors duration-100 hover:bg-muted/50 motion-reduce:transition-none"
-              :class="{ 'bg-muted/30': selectedRows.has(i) }"
-            >
-              <td class="text-xs px-2 py-1.5 text-center w-16">
-                <div class="flex gap-1 items-center justify-center">
-                  <input
-                    type="checkbox"
-                    class="h-3 w-3 cursor-pointer"
-                    :checked="selectedRows.has(i)"
-                    @change="toggleRowSelection(i)"
+                    class="col-header-cell cursor-default"
+                    :title="$t('components.dataGrid.sort.unsortable')"
                   >
-                  <span class="text-muted-foreground tabular-nums">{{ offset + i + 1 }}</span>
-                </div>
-              </td>
-              <td
-                v-for="col in visibleColumns"
-                :key="`${i}-${col}`"
-                class="text-sm px-3 py-1.5 max-w-xs truncate"
-                :class="{ 'italic text-muted-foreground': isNullValue(row[col]) }"
-                :title="formatValue(row[col])"
+                    <span v-if="columnIsPK[col]" class="i-carbon-key text-amber-500 flex-shrink-0 h-3 w-3" />
+                    <span class="col-name truncate">{{ col }}</span>
+                    <span v-if="columnTypeMap[col]" class="col-type flex-shrink-0">{{ columnTypeMap[col] }}</span>
+                  </div>
+                </th>
+                <!-- Actions header — sticky right, excluded from CSV / column visibility -->
+                <th class="data-table-header data-table-actions-col text-center">
+                  {{ t('components.dataTableView.actions') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(row, i) in sortedRows"
+                :key="i"
+                class="border-b transition-colors duration-100 hover:bg-muted/50 motion-reduce:transition-none"
+                :class="{ 'bg-muted/30': selectedRows.has(i) }"
               >
-                {{ formatValue(row[col]) }}
-              </td>
-              <!-- Actions cell — sticky right -->
-              <td class="data-table-actions-col px-2 py-1">
-                <div class="flex gap-0.5 items-center justify-center">
-                  <!-- Edit button -->
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    class="text-blue-600 h-6 w-6 dark:text-blue-400"
-                    :title="t('components.dataTableView.editRow')"
-                    @click.stop="openEditDialog(row)"
-                  >
-                    <span class="i-carbon-edit h-3.5 w-3.5" />
-                  </Button>
-                  <!-- Delete button -->
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    class="text-rose-500 h-6 w-6 dark:text-rose-400 hover:text-red-600 dark:hover:text-red-400"
-                    :title="t('components.dataTableView.deleteRow')"
-                    @click.stop="openDeleteDialog(row)"
-                  >
-                    <span class="i-carbon-trash-can h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                <td class="text-xs px-2 py-1.5 text-center w-16">
+                  <div class="flex gap-1 items-center justify-center">
+                    <input
+                      type="checkbox"
+                      class="h-3 w-3 cursor-pointer"
+                      :checked="selectedRows.has(i)"
+                      @change="toggleRowSelection(i)"
+                    >
+                    <span class="text-muted-foreground tabular-nums">{{ offset + i + 1 }}</span>
+                  </div>
+                </td>
+                <td
+                  v-for="col in visibleColumns"
+                  :key="`${i}-${col}`"
+                  class="text-sm px-3 py-1.5 max-w-xs truncate"
+                  :class="{ 'italic text-muted-foreground': isNullValue(row[col]) }"
+                  :title="formatValue(row[col])"
+                >
+                  {{ formatValue(row[col]) }}
+                </td>
+                <!-- Actions cell — sticky right -->
+                <td class="data-table-actions-col px-2 py-1">
+                  <div class="flex gap-0.5 items-center justify-center">
+                    <!-- Edit button -->
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      class="text-blue-600 h-6 w-6 dark:text-blue-400"
+                      :title="t('components.dataTableView.editRow')"
+                      @click.stop="openEditDialog(row)"
+                    >
+                      <span class="i-carbon-edit h-3.5 w-3.5" />
+                    </Button>
+                    <!-- Delete button -->
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      class="text-rose-500 h-6 w-6 dark:text-rose-400 hover:text-red-600 dark:hover:text-red-400"
+                      :title="t('components.dataTableView.deleteRow')"
+                      @click.stop="openDeleteDialog(row)"
+                    >
+                      <span class="i-carbon-trash-can h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
 
-        <!-- Empty state -->
-        <div
-          v-else-if="data && sortedRows.length === 0"
-          class="flex h-full items-center justify-center"
-        >
-          <div class="text-muted-foreground text-center">
-            <span class="i-carbon-table mx-auto mb-2 opacity-50 h-8 w-8 block" />
-            <p class="text-sm">
-              {{ t('components.dataTableView.noRows') }}
-            </p>
+          <!-- Empty state -->
+          <div
+            v-if="sortedRows.length === 0"
+            role="status"
+            class="py-6 flex items-center left-0 justify-center sticky"
+          >
+            <div class="text-muted-foreground text-center">
+              <span class="i-carbon-table mx-auto mb-2 opacity-50 h-8 w-8 block" />
+              <p class="text-sm">
+                {{ t('components.dataTableView.noRows') }}
+              </p>
+            </div>
           </div>
-        </div>
+        </template>
 
         <!-- No data yet -->
         <div v-else class="flex h-full items-center justify-center">
@@ -1522,13 +1528,13 @@ watch(
 
     <!-- ── Edit row dialog ── -->
     <Dialog v-model:open="editDialogOpen">
-      <DialogContent class="p-0 flex flex-col gap-0 max-h-[80vh] max-w-lg">
-        <div class="px-6 pb-3 pt-5 border-b">
+      <DialogContent mobile="page" :dirty="taskDirty" :busy="isSaving" class="p-0 flex flex-col gap-0 max-h-[80vh] max-w-lg">
+        <div data-task-heading class="px-6 pb-3 pt-5 border-b">
           <DialogTitle>{{ t('components.dataTableView.editDialog.title') }}</DialogTitle>
         </div>
 
         <!-- Scrollable form area -->
-        <div class="px-6 py-4 flex-1 min-h-0 overflow-y-auto space-y-3">
+        <div data-task-body class="px-6 py-4 flex-1 min-h-0 overflow-y-auto space-y-3">
           <div
             v-for="col in (data?.columns ?? [])"
             :key="col"
@@ -1576,8 +1582,8 @@ watch(
         </div>
 
         <!-- Footer actions -->
-        <div class="px-6 py-3 border-t flex gap-2 justify-end">
-          <Button variant="outline" size="sm" :disabled="isSaving" @click="editDialogOpen = false">
+        <div data-task-footer class="px-6 py-3 border-t flex gap-2 justify-end">
+          <Button variant="outline" size="sm" :disabled="isSaving" data-task-cancel @click="editDialogOpen = false">
             {{ t('common.buttons.cancel') }}
           </Button>
           <Button size="sm" :disabled="isSaving" @click="confirmEdit">

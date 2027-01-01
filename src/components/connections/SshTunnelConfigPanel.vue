@@ -330,7 +330,7 @@ onMounted(detectProxy)
     </button>
 
     <template v-else>
-      <div class="flex gap-2 items-center">
+      <div class="tunnel-controls flex gap-2 items-center">
         <span class="i-carbon-locked text-green-500 shrink-0 h-4 w-4" />
         <span class="text-sm font-medium whitespace-nowrap">{{ t('components.serverForm.ssh.useSshTunnel') }}</span>
         <span v-if="hopProfiles.length > 0" class="text-xs text-muted-foreground whitespace-nowrap">
@@ -356,7 +356,7 @@ onMounted(detectProxy)
           <span v-else class="i-carbon-network-3 h-3.5 w-3.5" />
         </Button>
 
-        <div class="ml-auto max-w-[320px] min-w-0 w-[280px]">
+        <div class="tunnel-profile ml-auto max-w-[320px] min-w-0 w-[280px]">
           <SearchableSelect
             model-value=""
             :disabled="legacyInline"
@@ -372,6 +372,7 @@ onMounted(detectProxy)
           size="icon"
           type="button"
           class="shrink-0 h-7 w-7"
+          :aria-label="t('components.serverForm.ssh.newProfile')"
           :title="t('components.serverForm.ssh.newProfile')"
           :disabled="legacyInline"
           @click="openNewProfile"

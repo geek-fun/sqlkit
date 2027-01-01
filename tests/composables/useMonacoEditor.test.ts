@@ -28,6 +28,7 @@ jest.mock('monaco-editor/editor/editor.api', () => ({
   },
 }), { virtual: true })
 jest.mock('monaco-editor/editor/editor.worker?worker', () => jest.fn(), { virtual: true })
+jest.mock('monaco-editor/editor/contrib/placeholderText/browser/placeholderText.contribution.js', () => ({}), { virtual: true })
 jest.mock('monaco-editor/editor/contrib/suggest/browser/suggestController.js', () => ({}), { virtual: true })
 jest.mock('monaco-editor/editor/contrib/comment/browser/comment.js', () => ({}), { virtual: true })
 jest.mock('monaco-editor/editor/contrib/contextmenu/browser/contextmenu.js', () => ({}), { virtual: true })

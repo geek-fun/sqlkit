@@ -788,6 +788,7 @@ test('anchors Windows controls at the far right of the main bar without macOS in
     }
     await expect(backButton).toBeVisible()
     await expect(forwardButton).toBeVisible()
+    await expect(heading).toHaveText('Inspect index usage')
     await expectTitleAlignment(true)
     for (const [width, height] of [
       [1600, 1000],

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AiAction, AiPermissions } from '@/common'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AI_ACTIONS, aiPreset, getAiPolicy, resolveAiPermissions, UPGRADE_URL } from '@/common'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,7 @@ import { isMobile } from '@/mobile/platform'
 import { useEntitlementStore } from '@/store'
 import AccessLevelPicker from './AccessLevelPicker.vue'
 
-const props = defineProps<{ modelValue?: AiPermissions, connectionId?: string | number, initiallyExpanded?: boolean }>()
+const props = defineProps<{ modelValue?: AiPermissions, connectionId?: string | number, initiallyExpanded?: boolean, keepDraft?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: AiPermissions] }>()
 const { t } = useI18n()
 const entitlementStore = useEntitlementStore()
@@ -28,6 +28,9 @@ watch(error, (value) => {
     expanded.value = true
 })
 let request = 0
+onBeforeUnmount(() => {
+  request++
+})
 const load = async () => {
   editingCustom.value = false
   const current = ++request
@@ -42,7 +45,8 @@ const load = async () => {
     if (current !== request)
       return
     defaults.value = policy.permission_defaults
-    emit('update:modelValue', policy.connection_permissions[String(props.connectionId)] ?? {})
+    if (!props.keepDraft)
+      emit('update:modelValue', policy.connection_permissions[String(props.connectionId)] ?? {})
   }
   catch (e) {
     if (current === request)

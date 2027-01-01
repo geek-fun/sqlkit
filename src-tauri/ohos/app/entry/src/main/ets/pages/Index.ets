@@ -2,6 +2,7 @@ import { DefaultXComponent } from '@ohos-rs/ability'
 
 interface PageBridge {
   notifyForeground(): void
+  handleMobileBack(): boolean
 }
 
 @Entry
@@ -19,6 +20,11 @@ struct Index {
 
   onPageShow(): void {
     this.bridge?.notifyForeground()
+  }
+
+
+  onBackPress(): boolean {
+    return this.bridge?.handleMobileBack() ?? false
   }
 
   build() {

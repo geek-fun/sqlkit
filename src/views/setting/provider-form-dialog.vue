@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { toast } from '@/composables/useNotifications'
+import { useTaskDraft } from '@/composables/useTaskDraft'
 import { useAppStore } from '@/store/appStore'
 
 const props = defineProps<{
@@ -412,11 +413,13 @@ watch(() => props.open, (open) => {
     // Always start with the key masked.
   }
 })
+
+const taskDirty = useTaskDraft(() => props.open, () => draft.value)
 </script>
 
 <template>
   <Dialog :open="open" @update:open="!saving && $emit('close')">
-    <DialogContent class="sm:max-w-[480px]">
+    <DialogContent mobile="page" :dirty="taskDirty" :busy="saving" class="sm:max-w-[480px]">
       <DialogTitle>
         {{ isEdit ? t('pages.settings.ai.form.editTitle') : t('pages.settings.ai.form.addTitle') }}
       </DialogTitle>
@@ -607,7 +610,7 @@ watch(() => props.open, (open) => {
 
       <SettingsFeedback v-if="saving || saveError" :state="saveError ? 'error' : 'pending'" :label="t(`pages.settings.feedback.${saveError ? 'failed' : 'saving'}`)" :detail="saveError" />
       <DialogFooter>
-        <Button variant="outline" :disabled="saving" @click="$emit('close')">
+        <Button variant="outline" :disabled="saving" data-task-cancel @click="$emit('close')">
           {{ t('common.buttons.cancel') }}
         </Button>
         <Button :disabled="saving" :aria-busy="saving" @click="handleSave">

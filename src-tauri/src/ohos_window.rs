@@ -1,12 +1,26 @@
 use napi_ohos::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::Manager;
+
+static BACK_ENABLED: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+pub fn set_ohos_back_enabled(enabled: bool) {
+    BACK_ENABLED.store(enabled && handheld(), Ordering::Relaxed);
+}
 
 fn send_window_event(script: &'static str) -> bool {
     crate::APP_HANDLE
         .get()
         .and_then(|app| app.get_webview_window("main"))
         .is_some_and(|window| window.eval(script).is_ok())
+}
+
+#[napi_derive_ohos::napi]
+pub fn handle_mobile_back() -> bool {
+    BACK_ENABLED.load(Ordering::Relaxed)
+        && send_window_event("window.dispatchEvent(new Event('sqlkit-back'))")
 }
 
 #[napi_derive_ohos::napi]

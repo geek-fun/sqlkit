@@ -8,6 +8,7 @@ import { InfoTip } from '@/components/ui/info-tip'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useTaskDraft } from '@/composables/useTaskDraft'
 import { open } from '@/platform/fileDialog'
 import { emptySshProfile, profileToTransportLayer, runSshTest, useSshProfileStore } from '@/store/sshProfileStore'
 import SshHostTrust from './SshHostTrust.vue'
@@ -129,11 +130,13 @@ async function save() {
     saving.value = false
   }
 }
+
+const taskDirty = useTaskDraft(() => dialogOpen.value, () => form.value)
 </script>
 
 <template>
   <Dialog :open="dialogOpen" @update:open="dialogOpen = $event">
-    <DialogContent class="max-w-md">
+    <DialogContent mobile="page" :dirty="taskDirty" :busy="saving || testing" class="max-w-md">
       <DialogHeader>
         <DialogTitle>{{ isEdit ? t('components.serverForm.ssh.editProfile') : t('components.serverForm.ssh.newProfile') }}</DialogTitle>
       </DialogHeader>
@@ -258,7 +261,7 @@ async function save() {
           <span v-else class="i-carbon-network-3 h-3.5 w-3.5" />
           {{ t('common.buttons.testConnection') }}
         </Button>
-        <Button variant="outline" @click="dialogOpen = false">
+        <Button variant="outline" data-task-cancel @click="dialogOpen = false">
           {{ t('common.buttons.cancel') }}
         </Button>
         <Button :disabled="!valid || saving" @click="save">

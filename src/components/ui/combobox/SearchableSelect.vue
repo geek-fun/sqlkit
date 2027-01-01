@@ -283,25 +283,12 @@ watch(searchQuery, () => {
           </template>
 
           <div
-            v-if="filteredOptions.length === 0 && searchQuery && !showCreateNew"
+            v-if="filteredOptions.length === 0 && !showCreateNew"
             class="text-sm text-muted-foreground px-2 py-8 text-center flex flex-col gap-2 items-center"
           >
             <svg class="opacity-40 h-5 w-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.3-4.3" />
-            </svg>
-            <span>No results for "{{ searchQuery }}"</span>
-          </div>
-
-          <div
-            v-if="filteredOptions.length === 0 && !searchQuery"
-            class="text-sm text-muted-foreground px-2 py-8 text-center flex flex-col gap-2 items-center"
-          >
-            <svg class="opacity-40 h-5 w-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 9v4" />
-              <path d="M12 17h.01" />
-              <path d="M3.6 9h16.8" />
-              <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z" />
             </svg>
             {{ emptyText }}
           </div>

@@ -491,7 +491,7 @@ export function getSqlGutterDecorations(statements: SqlStatement[]): monaco.edit
     },
     options: {
       isWholeLine: true,
-      linesDecorationsClassName: SQL_EXECUTE_GUTTER_CLASS,
+      firstLineDecorationClassName: SQL_EXECUTE_GUTTER_CLASS,
     },
   }))
 }

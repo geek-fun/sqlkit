@@ -39,7 +39,7 @@ export const SSL_MODE_LABELS: Record<SslMode, string> = {
 export const DEFAULT_SSL_MODE = 'prefer'
 
 /**
- * Database types that support SSL configuration (lowercase for case-insensitive matching)
+ * Database types that do not support SSL configuration (lowercase for case-insensitive matching)
  */
 export const SSL_UNSUPPORTED_DATABASES = ['sqlite', 'duckdb', 'access']
 
@@ -157,6 +157,9 @@ export function migrateSslBoolean(ssl: boolean): SslConfig {
 export function sslModeToBackend(sslConfig: SslConfig, dbType?: string): string {
   return normalizeSslMode(sslConfig.mode, dbType)
 }
+
+export const hasSslConfigured = ({ type, ssl }: { type: string, ssl?: SslConfig }): boolean =>
+  isSslSupported(type) && isValidSslMode(ssl?.mode) && normalizeSslMode(ssl.mode, type) !== 'disable'
 
 /**
  * Parse backend ssl_mode to SslConfig

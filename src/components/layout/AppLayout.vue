@@ -6,7 +6,7 @@ import { useRoute } from 'vue-router'
 import { openUpgradeDialog } from '@/components/upgrade'
 import { usePlatform } from '@/composables/usePlatform'
 import { shouldReserveMacTrafficLightInset, useWindowControls } from '@/composables/useWindowControls'
-import { hasDesktopShell } from '@/mobile/platform'
+import { hasDesktopShell, isMobile } from '@/mobile/platform'
 import { useDataStudioStore } from '@/store/dataStudioStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { useTabStore } from '@/store/tabStore'
@@ -122,9 +122,10 @@ watch(() => route.name, (next, prev) => {
   if (!el || typeof el.animate !== 'function')
     return
   const currentOpacity = Number.parseFloat(getComputedStyle(el).opacity)
+  const minimum = isMobile ? 0 : 0.84
   const startOpacity = Number.isFinite(currentOpacity) && currentOpacity < 0.99
-    ? Math.max(0.84, currentOpacity)
-    : 0.84
+    ? Math.max(minimum, currentOpacity)
+    : minimum
   routeFadeAnimation = el.animate(
     [
       { opacity: startOpacity },

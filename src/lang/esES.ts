@@ -431,6 +431,14 @@ export const esES = {
     filePicker: 'Esta versión para HarmonyOS no permite seleccionar archivos.',
   },
   common: {
+    task: {
+      back: 'Volver',
+      close: 'Cerrar',
+      discardTitle: '¿Descartar los cambios?',
+      discardDescription: 'Se perderán los cambios sin guardar de este formulario.',
+      keepEditing: 'Seguir editando',
+      discard: 'Descartar',
+    },
     actionsFor: 'Acciones para {name}',
     resize: {
       decrease: 'Reducir',
@@ -1530,6 +1538,8 @@ export const esES = {
       },
       placeholders: {
         connectionName: 'Mi base de datos',
+        searchType: 'Buscar tipos de base de datos…',
+        noMatchingType: 'No hay tipos de base de datos coincidentes',
         selectType: 'Selecciona el tipo de base de datos',
         host: 'localhost',
         filePath: '/path/to/database.db',
@@ -2013,6 +2023,7 @@ export const esES = {
       appName: 'SQLKit',
     },
     sqlEditor: {
+      placeholder: 'Escribe SQL y pulsa {shortcut} para ejecutar.',
       execute: 'Ejecutar',
       explain: 'Explicar',
       format: 'Formatear',
@@ -2322,6 +2333,10 @@ export const esES = {
           engine: 'Motor',
           columns: 'Columnas',
           addColumn: 'Agregar columna',
+          moveUp: 'Subir columna',
+          moveDown: 'Bajar columna',
+          removeColumn: 'Eliminar columna',
+          autoIncrement: 'Autoincremento',
           colName: 'Nombre',
           colType: 'Tipo',
           colLength: 'Longitud',

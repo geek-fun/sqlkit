@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useTaskDraft } from '@/composables/useTaskDraft'
 import { DatabaseType } from '@/store/connectionStore'
 
 type ColumnDef = {
@@ -198,24 +199,26 @@ function handleCreate() {
     return
   emit('create', tableName.value.trim(), ddlPreview.value)
 }
+
+const taskDirty = useTaskDraft(() => props.open, () => [tableName.value, tableEngine.value, columns.value])
 </script>
 
 <template>
   <Dialog :open="open" @update:open="(v: boolean) => emit('update:open', v)">
-    <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-[700px]">
+    <DialogContent mobile="page" :dirty="taskDirty" class="max-h-[85vh] overflow-y-auto sm:max-w-[700px]">
       <DialogHeader>
         <DialogTitle>{{ t('sidebar.databases.actions.createTable.title') }}</DialogTitle>
       </DialogHeader>
 
       <div class="space-y-4">
         <!-- Table name + Engine for MySQL -->
-        <div class="flex gap-2 items-center">
-          <Label class="text-xs shrink-0 w-24">{{ t('sidebar.databases.actions.createTable.tableName') }}</Label>
-          <Input v-model="tableName" :placeholder="t('sidebar.databases.actions.createTable.tableNamePlaceholder')" class="text-xs flex-1" />
+        <div class="table-identity flex gap-2 items-center">
+          <Label for="new-table-name" class="text-xs shrink-0 w-24">{{ t('sidebar.databases.actions.createTable.tableName') }}</Label>
+          <Input id="new-table-name" v-model="tableName" :placeholder="t('sidebar.databases.actions.createTable.tableNamePlaceholder')" class="text-xs flex-1" />
           <template v-if="isMySQL">
-            <Label class="text-xs shrink-0">{{ t('sidebar.databases.actions.createTable.engine') }}</Label>
+            <Label for="new-table-engine" class="text-xs shrink-0">{{ t('sidebar.databases.actions.createTable.engine') }}</Label>
             <select
-              v-model="tableEngine"
+              id="new-table-engine" v-model="tableEngine"
               class="text-xs px-2 border border-input rounded-md bg-background h-7 w-24"
             >
               <option v-for="eng in MYSQL_ENGINES" :key="eng" :value="eng">
@@ -235,7 +238,7 @@ function handleCreate() {
           </div>
 
           <!-- Header row -->
-          <div class="text-xs text-muted-foreground font-medium px-1 py-0.5 gap-1 grid grid-cols-12">
+          <div class="column-head text-xs text-muted-foreground font-medium px-1 py-0.5 gap-1 grid grid-cols-12">
             <span class="col-span-1" />
             <span class="col-span-2">{{ t('sidebar.databases.actions.createTable.colName') }}</span>
             <span class="col-span-2">{{ t('sidebar.databases.actions.createTable.colType') }}</span>
@@ -251,13 +254,14 @@ function handleCreate() {
           <div
             v-for="(col, index) in columns"
             :key="col.id"
-            class="px-1 py-0.5 rounded gap-1 grid grid-cols-12 items-center hover:bg-accent/20"
+            class="column-row px-1 py-0.5 rounded gap-1 grid grid-cols-12 items-center hover:bg-accent/20"
           >
             <!-- Move buttons -->
-            <div class="flex gap-0.5 col-span-1">
+            <div class="column-move flex gap-0.5 col-span-1">
               <button
                 class="text-muted-foreground flex h-4 w-4 cursor-pointer items-center justify-center hover:text-foreground disabled:opacity-20 disabled:cursor-not-allowed"
                 :disabled="index === 0"
+                :aria-label="t('sidebar.databases.actions.createTable.moveUp')"
                 @click="moveColumn(index, -1)"
               >
                 <span class="i-lucide-chevron-up h-3 w-3" />
@@ -265,6 +269,7 @@ function handleCreate() {
               <button
                 class="text-muted-foreground flex h-4 w-4 cursor-pointer items-center justify-center hover:text-foreground disabled:opacity-20 disabled:cursor-not-allowed"
                 :disabled="index === columns.length - 1"
+                :aria-label="t('sidebar.databases.actions.createTable.moveDown')"
                 @click="moveColumn(index, 1)"
               >
                 <span class="i-lucide-chevron-down h-3 w-3" />
@@ -272,66 +277,82 @@ function handleCreate() {
             </div>
 
             <!-- Name -->
-            <Input
-              v-model="col.name"
-              :placeholder="`col_${index + 1}`"
-              class="text-xs col-span-2 h-7"
-            />
+            <label class="column-field col-span-2">
+              <span class="column-label">{{ t('sidebar.databases.actions.createTable.colName') }}</span>
+              <Input
+                v-model="col.name"
+                :placeholder="`col_${index + 1}`"
+                class="text-xs h-7"
+              />
+            </label>
 
             <!-- Type -->
-            <select
-              v-model="col.type"
-              class="text-xs px-2 border border-input rounded-md bg-background col-span-2 h-7"
-            >
-              <option v-for="colType in COMMON_TYPES" :key="colType" :value="colType">
-                {{ colType.toLowerCase() }}
-              </option>
-            </select>
+            <label class="column-field col-span-2">
+              <span class="column-label">{{ t('sidebar.databases.actions.createTable.colType') }}</span>
+              <select
+                v-model="col.type"
+                class="text-xs px-2 border border-input rounded-md bg-background h-7"
+              >
+                <option v-for="colType in COMMON_TYPES" :key="colType" :value="colType">
+                  {{ colType.toLowerCase() }}
+                </option>
+              </select>
+            </label>
 
             <!-- Length -->
-            <Input
-              v-model="col.length"
-              :placeholder="t('sidebar.databases.actions.createTable.lengthPlaceholder')"
-              class="text-xs col-span-1 h-7"
-              :disabled="!['VARCHAR', 'CHAR', 'DECIMAL', 'NUMERIC'].includes(col.type)"
-            />
+            <label class="column-field col-span-1">
+              <span class="column-label">{{ t('sidebar.databases.actions.createTable.colLength') }}</span>
+              <Input
+                v-model="col.length"
+                :placeholder="t('sidebar.databases.actions.createTable.lengthPlaceholder')"
+                class="text-xs h-7"
+                :disabled="!['VARCHAR', 'CHAR', 'DECIMAL', 'NUMERIC'].includes(col.type)"
+              />
+            </label>
 
             <!-- Not null -->
-            <div class="flex col-span-1 justify-center">
+            <label class="column-toggle flex col-span-1 justify-center">
               <input
                 :checked="!col.nullable"
                 type="checkbox"
                 class="accent-primary h-3.5 w-3.5"
                 @change="col.nullable = !($event.target as HTMLInputElement).checked"
               >
-            </div>
-            <div class="flex col-span-1 justify-center">
+              <span class="column-label">NOT NULL</span>
+            </label>
+            <label class="column-toggle flex col-span-1 justify-center">
               <input
                 v-model="col.autoIncrement"
                 type="checkbox"
                 class="accent-primary h-3.5 w-3.5"
               >
-            </div>
-            <div class="flex col-span-1 justify-center">
+              <span class="column-label">{{ t('sidebar.databases.actions.createTable.autoIncrement') }}</span>
+            </label>
+            <label class="column-toggle flex col-span-1 justify-center">
               <input
                 v-model="col.primaryKey"
                 type="checkbox"
                 class="accent-primary h-3.5 w-3.5"
               >
-            </div>
+              <span class="column-label">PK</span>
+            </label>
 
             <!-- Default -->
-            <Input
-              v-model="col.defaultValue"
-              :placeholder="t('sidebar.databases.actions.createTable.defaultPlaceholder')"
-              class="text-xs col-span-2 h-7"
-            />
+            <label class="column-field col-span-2">
+              <span class="column-label">{{ t('sidebar.databases.actions.createTable.colDefault') }}</span>
+              <Input
+                v-model="col.defaultValue"
+                :placeholder="t('sidebar.databases.actions.createTable.defaultPlaceholder')"
+                class="text-xs h-7"
+              />
+            </label>
 
             <!-- Remove -->
-            <div class="flex col-span-1 justify-center">
+            <div class="column-remove flex col-span-1 justify-center">
               <button
                 class="text-muted-foreground flex h-5 w-5 cursor-pointer items-center justify-center hover:text-destructive-text disabled:opacity-20 disabled:cursor-not-allowed"
                 :disabled="columns.length <= 1"
+                :aria-label="t('sidebar.databases.actions.createTable.removeColumn')"
                 @click="removeColumn(col.id)"
               >
                 <span class="i-lucide-x h-3.5 w-3.5" />
@@ -348,7 +369,7 @@ function handleCreate() {
       </div>
 
       <DialogFooter>
-        <Button variant="outline" size="sm" @click="emit('update:open', false)">
+        <Button variant="outline" size="sm" data-task-cancel @click="emit('update:open', false)">
           {{ t('sidebar.databases.actions.createTable.cancel') }}
         </Button>
         <Button
@@ -362,3 +383,75 @@ function handleCreate() {
     </DialogContent>
   </Dialog>
 </template>
+
+<style scoped>
+.column-field {
+  display: grid;
+  min-width: 0;
+}
+.column-field > select {
+  min-width: 0;
+}
+.column-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+[data-mobile-surface] .table-identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+[data-mobile-surface] .table-identity select {
+  width: 100%;
+}
+[data-mobile-surface] select {
+  min-height: var(--tap);
+}
+[data-mobile-surface] .column-head {
+  display: none;
+}
+[data-mobile-surface] .column-row {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid hsl(var(--border));
+  font-size: 13px;
+}
+[data-mobile-surface] .column-field {
+  grid-column: span 3;
+  gap: 4px;
+}
+[data-mobile-surface] .column-label {
+  position: static;
+  clip-path: none;
+  width: auto;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+[data-mobile-surface] .column-toggle {
+  grid-column: span 2;
+  grid-row: 3;
+  min-height: var(--tap);
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+}
+[data-mobile-surface] .column-move {
+  grid-column: 1 / 5;
+  grid-row: 4;
+}
+[data-mobile-surface] .column-remove {
+  grid-column: 5 / -1;
+  grid-row: 4;
+  justify-content: flex-end;
+}
+[data-mobile-surface] .column-row button {
+  width: var(--tap);
+}
+[data-mobile-surface] .column-row button > span {
+  width: 18px;
+  height: 18px;
+}
+</style>

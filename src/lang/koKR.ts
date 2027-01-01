@@ -431,6 +431,14 @@ export const koKR = {
     filePicker: '이 HarmonyOS 버전에서는 파일을 선택할 수 없습니다.',
   },
   common: {
+    task: {
+      back: '뒤로',
+      close: '닫기',
+      discardTitle: '변경 사항을 버리시겠습니까?',
+      discardDescription: '이 양식에서 저장하지 않은 변경 사항이 사라집니다.',
+      keepEditing: '계속 편집',
+      discard: '버리기',
+    },
     actionsFor: '{name} 작업',
     resize: {
       decrease: '줄이기',
@@ -1530,6 +1538,8 @@ export const koKR = {
       },
       placeholders: {
         connectionName: '내 데이터베이스',
+        searchType: '데이터베이스 유형 검색…',
+        noMatchingType: '일치하는 데이터베이스 유형이 없습니다',
         selectType: '데이터베이스 유형 선택',
         host: 'localhost',
         filePath: '/path/to/database.db',
@@ -2013,6 +2023,7 @@ export const koKR = {
       appName: 'SQLKit',
     },
     sqlEditor: {
+      placeholder: 'SQL을 입력하고 {shortcut} 키로 실행하세요',
       execute: '실행',
       explain: 'Explain',
       format: '포맷',
@@ -2322,6 +2333,10 @@ export const koKR = {
           engine: '엔진',
           columns: '열',
           addColumn: '열 추가',
+          moveUp: '열 위로 이동',
+          moveDown: '열 아래로 이동',
+          removeColumn: '열 제거',
+          autoIncrement: '자동 증가',
           colName: '이름',
           colType: '타입',
           colLength: '길이',

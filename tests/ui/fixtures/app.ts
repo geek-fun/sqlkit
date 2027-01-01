@@ -39,6 +39,7 @@ export const test = base.extend<{ tauri: TauriMock }>({
     const storage = new Map<string, unknown>()
     const defaults: Record<string, CommandHandler> = {
       'ohos_handheld': () => false,
+      'set_ohos_back_enabled': () => null,
       'store_get': ({ key }) => storage.get(String(key)) ?? null,
       'store_set': ({ key, value }) => { storage.set(String(key), value) },
       'set_ui_locale': () => null,

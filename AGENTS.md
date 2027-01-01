@@ -17,6 +17,11 @@ Tauri-based cross-platform SQL database GUI client with Vue 3 + TypeScript front
 - Provide visible keyboard focus, accessible icon-button names, loading/empty/error states, readable contrast, and localized copy. Reuse runtime platform detection for shortcuts and native window behavior.
 - Existing functional recognition colors are intentional compatibility constraints. Avoid new unrelated hardcoded colors. Distinguish documented targets from implemented behavior, and verify the affected themes, window sizes, and interactions when changing UI.
 
+## Mobile UI Interaction Rules
+
+- Before adding or changing a form, editor, picker, account flow or dialog, apply [Mobile task navigation](DESIGN.md#mobile-task-navigation). Classify the task by its interaction and size. Long and multi-step tasks use a full page on compact touch screens, short choices use a sheet or picker, and single confirmations stay compact.
+- Reuse the shared task controls and navigation guards. Preserve desktop behavior, one title, safe areas, keyboard access and the parent draft. Include regression coverage for the chosen surface, nested Back and unsaved changes. Report the actual native and browser coverage required by DESIGN.md.
+
 ## Desktop UI Interaction Rules
 
 Apply these rules to SQLKit's connection workspaces, SQL editor, data grids, transfers, and AI surfaces. Use [DESIGN.md](DESIGN.md) for sizing, theme tokens, and native window behavior.
