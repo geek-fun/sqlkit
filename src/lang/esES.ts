@@ -74,12 +74,11 @@ export const esES = {
     full: 'Almacenamiento no disponible. Conserva los datos locales.',
   },
   huawei: {
-    trialCloudEnds: 'Tu prueba incluye sincronización en la nube hasta el {date}. No se te cobrará.',
     trialEnds: 'La prueba finaliza el {date}. No se te cobrará.',
     renews: 'Renovación automática activada.',
     stops: 'Renovación automática desactivada. No habrá más cobros.',
     unconfirmed: 'No se pudo confirmar el estado de la renovación.',
-    retained: 'Las funciones locales siguen disponibles en esta versión. La sincronización en la nube se ha detenido.',
+    retained: 'Las funciones locales siguen disponibles en esta versión.',
     noSubscription: 'No hay ninguna suscripción activa.',
     otherStore: 'Gestiona la suscripción en la plataforma donde la compraste.',
     missing: '¿Ya pagaste y aún no tienes acceso?',

@@ -114,7 +114,7 @@ for (const compact of [false, true]) {
       await expect(sheet.getByText(compact ? '旗舰版试用中' : 'Ultimate trial', { exact: true })).toBeVisible()
       await expect(sheet.getByText(/2027/)).toBeVisible()
       await expect(sheet.getByText(/到期不会扣费|won’t be charged/)).toBeVisible()
-      await expect(sheet.getByText(/云同步|cloud sync/i)).toBeVisible()
+      await expect(sheet.getByText(/云同步|cloud sync/i)).toHaveCount(0)
       await expect(sheet.getByText(/SqlKit.*DocKit/)).toHaveCount(0)
       await expect(sheet.getByText('GEEKFUN Data Studio Ultimate')).toHaveCount(0)
       await expect(recover).toHaveCount(0)
@@ -192,7 +192,7 @@ for (const compact of [false, true]) {
         fetchedAtMs: Date.now(),
       }))
       await page.evaluate(() => window.dispatchEvent(new Event('sqlkit-foreground')))
-      await expect(sheet.getByText(/Cloud sync has stopped|云同步已停止/)).toBeVisible()
+      await expect(sheet.getByText(/Local features still work|本地功能仍可使用/)).toBeVisible()
       await expect(sheet.getByText(/Subscription ended|订阅已结束/)).toBeVisible()
       await expect(sheet.getByText(/2027/)).toHaveCount(0)
       await expect(manage).toHaveCount(0)
@@ -640,6 +640,7 @@ test('routes the PC plan menu and settings to Huawei while keeping ordinary brow
   await page.locator('a[href="https://www.geekfun.club"]').click()
   await expect(page.locator('.compare-grid')).toBeVisible()
   await expect(page.locator('.compare-grid').getByText('MCP bridge')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Encrypted workspace' })).toHaveCount(0)
   await expect(page.locator('.compare-grid').getByText(/Bulk import/)).toHaveCount(0)
   await page.locator('.plan-actions').getByRole('button', { name: 'Upgrade' }).click()
   await expect(sheet.getByRole('button', { name: 'View subscriptions' })).toBeVisible()
@@ -842,16 +843,8 @@ test('syncs a paid plan automatically on a new PC after sign-in or device replac
   await page.keyboard.press('Escape')
   await login()
   await expect(plan).toContainText('Ultimate')
-  tauri.handle('workspace_sync', ({ payload, access, refresh }) => {
-    expect(payload).toMatchObject({ action: 'status', protocol: 1, accountId: 'pc' })
-    expect([access, refresh]).toEqual(['access', 'pc-lease'])
-    return { space: null, cloudExpiresAt: 'active' }
-  })
-  const workspace = page.locator('.workspace-sync')
-  await workspace.getByRole('button', { name: 'Encrypted workspace' }).click()
-  await expect(workspace.getByRole('button', { name: 'Set up sync' })).toBeVisible()
+  await expect(page.locator('.workspace-sync')).toHaveCount(0)
   await expect(page.getByText('Restore purchases')).toHaveCount(0)
-  await workspace.getByRole('button', { name: 'Encrypted workspace' }).click()
   expect(requests).toEqual([
     {
       action: 'login',

@@ -32,6 +32,7 @@ jest.mock('@tauri-apps/api/core', () => ({
   invoke: jest.fn(),
 }))
 jest.mock('@/sync', () => ({
+  ...jest.requireActual('@/sync/visibility'),
   WorkspaceSync: {
     render: () => null,
   },

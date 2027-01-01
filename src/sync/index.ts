@@ -8,4 +8,5 @@ export const purgeWorkspace = async (owner: string) => {
     invoke('workspace_key', { owner, action: 'remove', value: '' }),
   ])
 }
+export { workspaceSyncVisible } from './visibility'
 export { default as WorkspaceSync } from './WorkspaceSync.vue'

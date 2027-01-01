@@ -74,12 +74,11 @@ export const ptBR = {
     full: 'Armazenamento indisponível. Preserve os dados locais.',
   },
   huawei: {
-    trialCloudEnds: 'Seu teste inclui sincronização na nuvem até {date}. Não haverá cobrança.',
     trialEnds: 'O teste termina em {date}. Não haverá cobrança.',
     renews: 'Renovação automática ativada.',
     stops: 'Renovação automática desativada. Não haverá novas cobranças.',
     unconfirmed: 'Não foi possível confirmar o status da renovação.',
-    retained: 'Os recursos locais continuam disponíveis nesta versão. A sincronização na nuvem foi interrompida.',
+    retained: 'Os recursos locais continuam disponíveis nesta versão.',
     noSubscription: 'Nenhuma assinatura ativa.',
     otherStore: 'Gerencie a assinatura na plataforma onde você a comprou.',
     missing: 'Já pagou e ainda não tem acesso?',
