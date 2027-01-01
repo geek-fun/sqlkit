@@ -12,6 +12,10 @@ const CONSOLE_PROD_URL: &str = "https://geekfun-api.wentsen.com";
 const CONSOLE_DEV_URL: &str = "http://localhost:5174";
 
 pub fn api_base_url() -> &'static str {
+    #[cfg(target_env = "ohos")]
+    if option_env!("SQLKIT_OHOS_IAP_SANDBOX") == Some("1") {
+        return "http://127.0.0.1:5174";
+    }
     if cfg!(debug_assertions) {
         // Desktop debug uses localhost. A mobile device defaults to the hosted API.
         // SQLKIT_CONSOLE_API_URL repoints them (e.g. at prod) without a

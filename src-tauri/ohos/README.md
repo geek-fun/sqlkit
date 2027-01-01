@@ -24,6 +24,14 @@ npm run ohos -- hap
   ARM64 library and shared icon, runs OHPM and assembles a debug HAP in
   `app/entry/build/default/outputs/default/`. The default output is unsigned.
   See [device testing](../../docs/harmony/device-testing.md) for installation.
+- `npm run ohos -- sandbox` builds a debug HAP for Huawei IAP testing. It uses
+  a local test API over HDC, separate session aliases and a mandatory sandbox
+  check before each store operation. The ordinary debug HAP blocks checkout.
+- `npm run ohos -- app` stages the production backend and assembles the release
+  APP. It does not upload the package. Both this mode and `sandbox` require
+  `SQLKIT_HUAWEI_CLIENT_ID` or a local `~/.ohos/config/sqlkit/client-id` file.
+  Use the decimal client ID as text. Never put a client secret in the app.
+  Rebuild with the matching mode when switching environments in DevEco Studio.
 - `npm run ohos` checks the shared Rust library for the OHOS target. It does
   not require a running Vite server or an existing frontend build.
 - `npm run ohos -- build` builds the Vue workspace in this directory's
@@ -38,8 +46,12 @@ npm run ohos -- hap
 After the first HAP build, open [app](app) in DevEco Studio for ArkTS changes.
 Rerun the npm command after a change to Vue, Rust or application metadata.
 The script derives the bundle name from Tauri and the version from
-`package.json`. The debug version code is `major * 10000 + minor * 100 + patch`.
-The main module targets ARM64 `2in1` devices and requests internet access.
+`package.json`. The last two digits of the HarmonyOS version code identify a
+build of the same release. For example, 1.1.0 starts at 1010001. Increment
+`SQLKIT_OHOS_BUILD` (1–99, default 1) when replacing a package for that version.
+The build separates the white SqlKit mark from the blue gradient in the
+1024 × 1024 master artwork and stages both launcher layers in AppScope.
+The main module targets ARM64 `2in1`, phone and tablet devices and requests internet access.
 
 The entry ability waits for native initialization before loading
 [the workspace page](app/entry/src/main/ets/pages/Index.ets). The pinned
@@ -101,6 +113,11 @@ exchange fails offline, the app keeps the lease and retries on reconnect or
 when the window regains focus. A rejected lease is removed. Sign-out clears
 the saved session. Test account access with an existing subscription before
 claiming paid features in a listing.
+
+Huawei subscriptions share one IAP Kit flow across PC, phone and tablet.
+The PC exchanges its desktop lease for billing access. Handheld devices use
+the mobile session vault. Purchases, recovery and subscription management stay
+in the Huawei flow. Never offer web checkout from a HarmonyOS upgrade action.
 
 See the [device test plan](../../docs/harmony/device-testing.md) and
 [AppGallery preparation checklist](../../docs/harmony/appgallery.md).

@@ -3,6 +3,9 @@ import { common } from '@kit.AbilityKit'
 import { deviceInfo, BusinessError } from '@kit.BasicServicesKit'
 import { fileIo as fs, picker } from '@kit.CoreFileKit'
 import { iap } from '@kit.IAPKit'
+import { hilog } from '@kit.PerformanceAnalysisKit'
+import { DEBUG, IAP_SANDBOX } from 'BuildProfile'
+import { allowStoreAction, queryStoreOffers, storeFailure } from './IapEnvironment'
 import { sessionAsset } from './SessionAsset'
 
 interface Operation {
@@ -11,6 +14,7 @@ interface Operation {
   owner?: string
   id?: string
   ids?: string[]
+  checkout?: boolean
   payload?: string
   current?: boolean
   cursor?: string
@@ -24,7 +28,7 @@ interface Offer {
   period: string
 }
 
-const vault = 'sqlkit.mobile.session.v1'
+const vault = IAP_SANDBOX ? 'sqlkit.sandbox.mobile.session.v1' : 'sqlkit.mobile.session.v1'
 const subscription = iap.ProductType.AUTORENEWABLE
 
 export function handheld(): boolean {
@@ -68,7 +72,12 @@ async function archive(context: common.UIAbilityContext, data?: string): Promise
 }
 
 async function store(context: common.UIAbilityContext, op: Operation): Promise<string> {
+  let stage = op.action
   try {
+    if (!await allowStoreAction(op.action, DEBUG, IAP_SANDBOX, () => iap.isSandboxActivated(context))) {
+      if (op.action === 'buy') return JSON.stringify({ rejected: true })
+      return JSON.stringify({ error: 'unavailable' })
+    }
     if (op.action === 'manage') {
       await iap.showManagedSubscriptions(context, { windowScreenMode: iap.WindowScreenMode.FULLSCREEN })
       return '{}'
@@ -104,8 +113,14 @@ async function store(context: common.UIAbilityContext, op: Operation): Promise<s
       return JSON.stringify({ records: result.purchaseDataList ?? [], cursor: result.continuationToken })
     }
     if (op.action === 'products' && op.ids) {
-      await iap.queryEnvironmentStatus(context)
-      const products = await iap.queryProducts(context, { productType: subscription, productIds: op.ids })
+      const ids = op.ids
+      const products = await queryStoreOffers<iap.Product[]>(op.checkout === true, () => {
+        stage = 'environment'
+        return iap.queryEnvironmentStatus(context)
+      }, () => {
+        stage = 'products'
+        return iap.queryProducts(context, { productType: subscription, productIds: ids })
+      })
       const offers: Offer[] = []
       for (const product of products) {
         const info = product.subscriptionInfo
@@ -113,17 +128,19 @@ async function store(context: common.UIAbilityContext, op: Operation): Promise<s
           (product.status !== undefined && product.status !== iap.ProductStatus.VALID)) continue
         const period = info.periodUnit === iap.PeriodUnit.MONTH ? 'month' :
           (info.periodUnit === iap.PeriodUnit.YEAR ? 'year' : '')
-        if (!period || info.introductoryOffer !== undefined) continue
+        if (!period || !product.localPrice || info.introductoryOffer !== undefined) continue
         offers.push({
           id: product.id, currency: product.currency, period: period, microPrice: product.microPrice,
-          price: product.localPrice ?? product.price
+          price: product.localPrice
         })
       }
       return JSON.stringify({ products: offers })
     }
     throw new Error('Unsupported operation')
-  } catch {
-    return JSON.stringify({ error: 'unavailable' })
+  } catch (error) {
+    const code = (error as BusinessError)?.code ?? 0
+    hilog.warn(0, 'SqlKitIAP', '%{public}s failed (%{public}d)', stage, code)
+    return JSON.stringify({ error: storeFailure(code) })
   }
 }
 
@@ -140,6 +157,10 @@ export async function service(context: common.UIAbilityContext, request: string)
     }
     return JSON.stringify({ value: key })
   }
+  if (['products', 'buy', 'purchases', 'manage'].includes(op.action) &&
+    (handheld() || deviceInfo.deviceType === '2in1' || deviceInfo.deviceType === 'pc')) {
+    return store(context, op)
+  }
   if (!handheld()) throw new Error('Unsupported operation')
   if (op.action === 'readSession') return JSON.stringify({ value: await sessionAsset('read', vault) })
   if (op.action === 'writeSession' && op.value) {
@@ -149,5 +170,5 @@ export async function service(context: common.UIAbilityContext, request: string)
   if (op.action === 'device') {
     return JSON.stringify({ model: deviceInfo.productModel, brand: deviceInfo.brand, odid: deviceInfo.ODID })
   }
-  return store(context, op)
+  throw new Error('Unsupported operation')
 }

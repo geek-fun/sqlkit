@@ -58,6 +58,7 @@ export const useEntitlementStore = defineStore('entitlement', {
   }),
   getters: {
     isLocalUltimate: (state): boolean => state.view?.localUltimate ?? false,
+    isUltimateActive: (state): boolean => state.view?.ultimateActive ?? false,
     isCloudUltimate: (state): boolean => state.view?.cloudActive ?? false,
     // 'community' is only claimed when the server answered; a failed or
     // missing check must never masquerade as a confirmed plan.
@@ -73,6 +74,14 @@ export const useEntitlementStore = defineStore('entitlement', {
       if (state.view.lastError)
         return 'unknown' as PlanState
       return 'community' as PlanState
+    },
+    planLabel(): PlanState | 'localOnly' | 'trial' {
+      const billing = this.view?.billing
+      if (this.isLocalUltimate && this.isUltimateActive && (billing?.kind === 'trial' || (billing?.kind === 'subscription' && billing.trial)))
+        return 'trial'
+      return this.view?.versionLocked && this.isLocalUltimate && !this.isUltimateActive
+        ? 'localOnly'
+        : this.planState
     },
     cancelScheduled: (state): boolean => Boolean(state.view?.cancelScheduledAt),
     hasEntitlementError: (state): boolean => Boolean(state.view?.lastError),
@@ -291,7 +300,10 @@ export const useEntitlementStore = defineStore('entitlement', {
           if (attempt >= REFRESH_RETRY_DELAYS_MS.length) {
             // terminal: a cached view degrades to itself (offline contract);
             // without one, surface Unknown rather than an endless Checking…
-            if (!this.view) {
+            if (this.view) {
+              this.view = { ...this.view, cached: true }
+            }
+            else {
               this.view = unknownView(
                 isEntitlementError(e)
                   ? 'entitlement check failed'

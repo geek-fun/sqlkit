@@ -6,6 +6,8 @@ type PcSession = { userId: string, email: string, username: string, refreshToken
 let writes = Promise.resolve()
 
 // Keep rotations and sign-out in order, even if an earlier write failed.
+export const waitForPcSession = () => writes
+
 const enqueue = (request: { action: 'save', record: PcSession } | { action: 'clear' }) => {
   writes = writes.catch(() => {}).then(() => invoke<void>('ohos_session', { request }))
   return writes

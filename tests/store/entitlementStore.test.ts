@@ -77,6 +77,18 @@ describe('entitlementStore', () => {
     })
   })
 
+  it('distinguishes a retained version from an active subscription without changing access', () => {
+    const store = useEntitlementStore()
+    store.view = view({ localUltimate: true, versionLocked: true, ultimateActive: true })
+    expect(store.planLabel).toBe('ultimate')
+    store.view = view({ localUltimate: true, versionLocked: true })
+    expect(store.planState).toBe('ultimate')
+    expect(store.planLabel).toBe('localOnly')
+    expect(store.isUltimateActive).toBe(false)
+    store.view = view()
+    expect(store.planLabel).toBe('community')
+  })
+
   it('reports a native revoke failure once without claiming sign-out or retrying the session', async () => {
     mockMobile = true
     mockInvoke.mockResolvedValueOnce(view({ sessionPhase: 'expired' })).mockRejectedValueOnce(new Error('storage'))
@@ -269,7 +281,7 @@ describe('entitlementStore', () => {
       await pending
 
       expect(mockInvoke).toHaveBeenCalledTimes(2)
-      expect(store.isCloudUltimate).toBe(true)
+      expect(store.isUltimateActive).toBe(true)
       expect(store.planState).toBe('ultimate')
     })
 
@@ -314,6 +326,18 @@ describe('entitlementStore', () => {
       expect(store.planState).toBe('unknown')
       expect(store.hasEntitlementError).toBe(true)
       expect(store.sessionExpired).toBe(false)
+    })
+
+    it('preserves local access but marks a previously live response stale after all retries fail', async () => {
+      jest.useFakeTimers()
+      const store = useEntitlementStore()
+      store.view = view({ localUltimate: true, cached: false })
+      mockInvoke.mockRejectedValue('network error: timeout')
+      const pending = store.refreshEntitlement(true)
+      await jest.runAllTimersAsync()
+      await pending
+      expect(store.view?.cached).toBe(true)
+      expect(store.isLocalUltimate).toBe(true)
     })
 
     it('keeps a hydrated cached view when the refresh degrades', async () => {

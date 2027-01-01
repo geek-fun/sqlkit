@@ -3,6 +3,7 @@ import type { MobileProviders } from './account'
 import type { Merge, Operation, Profile } from './accountSecurity'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { LegalLinks } from '@/components/legal'
 import { Button } from '@/components/ui/button'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -35,6 +36,7 @@ const userId = account.userId
 const profile = ref<Profile>()
 const loading = ref(false)
 const devices = ref(false)
+const showBilling = computed(() => !devices.value && isMobile && isOhos)
 const op = ref<Operation>()
 const owner = ref(credential())
 const other = ref(credential())
@@ -447,13 +449,13 @@ onBeforeUnmount(() => {
       <div v-if="!devices || !profile" class="flex gap-2 items-center justify-between">
         <div class="grid min-w-0">
           <strong class="break-all">{{ account.email || profile?.email || account.username }}</strong>
-          <span class="text-xs text-muted-foreground">{{ t(`plan.state.${plan.planState}`) }}</span>
+          <span v-if="!showBilling" class="text-xs text-muted-foreground">{{ t(`plan.state.${plan.planLabel}`) }}</span>
         </div>
         <Button variant="outline" size="sm" :disabled="busy" @click="refresh">
           {{ t('plan.section.refresh') }}
         </Button>
       </div>
-      <HuaweiBilling v-if="!devices && isMobile && isOhos" />
+      <HuaweiBilling v-if="showBilling" />
       <WorkspaceSync v-if="!devices" />
       <template v-if="profile">
         <template v-if="devices">
@@ -495,6 +497,7 @@ onBeforeUnmount(() => {
       <Button v-if="!devices || !profile" variant="outline" :disabled="busy" @click="logout">
         {{ t('plan.section.logout') }}
       </Button>
+      <LegalLinks v-if="!devices && (!showBilling || !billing.products.length || billing.hasSubscription)" :disabled="busy" />
     </template>
   </div>
 </template>

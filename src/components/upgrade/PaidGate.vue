@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/composables/useNotifications'
-import { isMobile } from '@/mobile/platform'
+import { hasDesktopShell, isMobile } from '@/mobile/platform'
 import { useAccountStore, useEntitlementStore } from '../../store'
 import { openLoginUrl, openRegisterUrl } from '../../utils/authService'
 import { AuroraBackground, ProgressiveBlur, ShimmerButton } from './effects'
@@ -115,7 +115,7 @@ onMounted(() => {
   // Entrance sequence: poster settles (0.7s) → CTA enters (~1.2s) → CTA
   // pulses for attention (1.9s) → modal opens (2.8s). The poster's scenario
   // animation stays visible behind the modal, so the flow is never skipped.
-  if (!isMobile && !props.compact && props.autoPrompt) {
+  if (hasDesktopShell && !props.compact && props.autoPrompt) {
     promptTimer = setTimeout(() => {
       if (!entitlementStore.isLocalUltimate) {
         openUpgradeDialog(props.feature, { coverCta: true })
@@ -168,7 +168,7 @@ async function handleLogin() {
                     <Sparkles class="unlock-copy__icon" />
                     {{ $t(isMobile ? (accountStore.isLoggedIn ? 'mobileAccount.manage' : 'mobileAccount.login') : 'plan.gate.cta.unlock') }}
                   </span>
-                  <span v-if="!isMobile" class="unlock-copy__sub">{{ $t('plan.gate.cta.unlockSub') }}</span>
+                  <span v-if="hasDesktopShell" class="unlock-copy__sub">{{ $t('plan.gate.cta.unlockSub') }}</span>
                 </span>
               </ShimmerButton>
             </div>
@@ -247,7 +247,7 @@ async function handleLogin() {
               </ShimmerButton>
             </template>
           </div>
-          <p v-if="!isMobile" class="gate-card__trust-line">
+          <p v-if="hasDesktopShell" class="gate-card__trust-line">
             {{ $t('plan.gate.trustLine') }}
           </p>
         </div>

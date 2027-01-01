@@ -2,6 +2,18 @@ use napi_ohos::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallM
 use std::sync::Mutex;
 use tauri::Manager;
 
+fn send_window_event(script: &'static str) -> bool {
+    crate::APP_HANDLE
+        .get()
+        .and_then(|app| app.get_webview_window("main"))
+        .is_some_and(|window| window.eval(script).is_ok())
+}
+
+#[napi_derive_ohos::napi]
+pub fn notify_foreground() {
+    send_window_event("window.dispatchEvent(new Event('sqlkit-foreground'))");
+}
+
 static TITLE_BUTTONS: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 
 type ThemeCallback = ThreadsafeFunction<bool, (), bool, napi_ohos::Status, false>;
@@ -86,8 +98,6 @@ pub fn set_external_link_callback(callback: Option<LinkCallback>) {
 #[serde(rename_all = "lowercase")]
 pub enum LinkTarget {
     Account,
-    Subscription,
-    Pricing,
     Repository,
     Website,
 }
@@ -95,17 +105,11 @@ pub enum LinkTarget {
 // Keep the IPC surface limited to the same destinations as the desktop UI.
 #[tauri::command]
 pub async fn open_ohos_link(target: LinkTarget) -> Result<(), String> {
-    if matches!(
-        target,
-        LinkTarget::Account | LinkTarget::Subscription | LinkTarget::Pricing
-    ) && ohos_handheld().await?
-    {
+    if matches!(target, LinkTarget::Account) && ohos_handheld().await? {
         return Err("unavailable".into());
     }
     let url = match target {
-        LinkTarget::Account => "https://console.geekfun.club",
-        LinkTarget::Subscription => "https://console.geekfun.club/subscribe",
-        LinkTarget::Pricing => "https://www.geekfun.club/pricing",
+        LinkTarget::Account => "https://console.geekfun.club/home/settings",
         LinkTarget::Website => "https://www.geekfun.club",
         LinkTarget::Repository => "https://github.com/geek-fun/sqlkit",
     };
@@ -196,6 +200,15 @@ pub async fn ohos_session(request: SessionAction) -> Result<Option<SavedSession>
     tokio::time::timeout(std::time::Duration::from_secs(5), task)
         .await
         .map_err(|_| "account_storage")?
+}
+
+pub async fn pc_lease(owner: &str) -> Result<String, String> {
+    match ohos_session(SessionAction::Read).await? {
+        Some(record) if record.user_id == owner && !record.refresh_token.is_empty() => {
+            Ok(record.refresh_token)
+        }
+        _ => Err("blocked".into()),
+    }
 }
 
 static HANDHELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

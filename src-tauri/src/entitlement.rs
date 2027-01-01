@@ -1,9 +1,10 @@
 //! Entitlement & version-lock resolution (geekfun#56 contract).
 //!
-//! Local Ultimate access uses the active period (`ultimateExpiresAt`,
-//! covering trials) and the release cutoff (`versionLockHorizon`, paid
-//! periods only). Cloud access has its own deadline (`cloudExpiresAt`).
-//! A trial or retained local version cannot extend cloud eligibility.
+//! Access is decided from the server's entitlement dates and version lock.
+//! Billing details describe the purchase separately, including non-renewing trials.
+
+mod billing;
+use billing::Billing;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -136,8 +137,12 @@ pub fn now_unix_ms() -> i64 {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SubscriptionCache {
     pub fetched_at_ms: i64,
+    #[serde(default)]
+    pub billing: Option<Billing>,
     #[serde(rename = "cloudExpiresAt", default)]
     pub cloud_expires_at: Option<String>,
+    #[serde(rename = "paidExpiresAt", default)]
+    pub paid_expires_at: Option<String>,
     #[serde(rename = "ultimateExpiresAt")]
     pub ultimate_expires_at: Option<String>,
     #[serde(rename = "versionLockHorizon")]
@@ -148,9 +153,9 @@ pub struct SubscriptionCache {
 
 /// Pure entitlement decision — no transport or caching semantics.
 pub struct EntitlementDecision {
-    /// Active local benefit (paid period or trial).
+    /// Active local benefit (paid period or trial). Cloud access has a separate expiry.
     pub ultimate_active: bool,
-    /// Active paid cloud benefit — independent of trials and local version locks.
+    /// Active cloud access can include a trial. A local version lock does not grant it.
     pub cloud_active: bool,
     /// This app release falls under the version lock — permanent offline
     /// access to local Ultimate features.
@@ -162,9 +167,10 @@ pub struct EntitlementDecision {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EntitlementView {
-    /// Active local benefit (paid period or trial).
+    pub billing: Option<Billing>,
+    /// Active local benefit (paid period or trial). Cloud access has a separate expiry.
     pub ultimate_active: bool,
-    /// Active paid cloud benefit — independent of trials and local version locks.
+    /// Active cloud access can include a trial. A local version lock does not grant it.
     pub cloud_active: bool,
     /// This app release falls under the version lock — permanent offline
     /// access to local Ultimate features.
@@ -173,6 +179,7 @@ pub struct EntitlementView {
     pub local_ultimate: bool,
     pub app_release_date: &'static str,
     pub cloud_expires_at: Option<String>,
+    pub paid_expires_at: Option<String>,
     pub ultimate_expires_at: Option<String>,
     pub version_lock_horizon: Option<String>,
     pub cancel_scheduled_at: Option<String>,
@@ -269,12 +276,14 @@ impl EntitlementState {
         let binding = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         let decision = compute_entitlement(binding.as_ref(), now_unix_ms());
         EntitlementView {
+            billing: binding.as_ref().and_then(|c| c.billing.clone()),
             ultimate_active: decision.ultimate_active,
             cloud_active: decision.cloud_active,
             version_locked: decision.version_locked,
             local_ultimate: decision.local_ultimate,
             app_release_date: APP_RELEASE_DATE,
             cloud_expires_at: binding.as_ref().and_then(|c| c.cloud_expires_at.clone()),
+            paid_expires_at: binding.as_ref().and_then(|c| c.paid_expires_at.clone()),
             ultimate_expires_at: binding.as_ref().and_then(|c| c.ultimate_expires_at.clone()),
             version_lock_horizon: binding
                 .as_ref()
@@ -437,7 +446,14 @@ fn parse_subscriptions_payload(
     };
     SubscriptionCache {
         fetched_at_ms,
+        billing: billing::summary(payload),
         cloud_expires_at: field("cloudExpiresAt"),
+        // Older servers granted cloud access only for paid subscriptions.
+        paid_expires_at: if payload.get("paidExpiresAt").is_some() {
+            field("paidExpiresAt")
+        } else {
+            field("cloudExpiresAt")
+        },
         ultimate_expires_at: field("ultimateExpiresAt"),
         version_lock_horizon: field("versionLockHorizon"),
         cancel_scheduled_at: payload
@@ -605,7 +621,9 @@ fn seed_cache(
     if ultimate_expires_at.is_some() || version_lock_horizon.is_some() {
         state.set_cache(SubscriptionCache {
             fetched_at_ms: now_unix_ms(),
+            billing: None,
             cloud_expires_at: None,
+            paid_expires_at: None,
             ultimate_expires_at,
             version_lock_horizon,
             cancel_scheduled_at,
@@ -634,7 +652,9 @@ mod tests {
     fn cache(ultimate: Option<&str>, horizon: Option<&str>) -> Option<SubscriptionCache> {
         Some(SubscriptionCache {
             fetched_at_ms: NOW,
+            billing: None,
             cloud_expires_at: None,
+            paid_expires_at: None,
             ultimate_expires_at: ultimate.map(str::to_string),
             version_lock_horizon: horizon.map(str::to_string),
             cancel_scheduled_at: None,
@@ -674,6 +694,8 @@ mod tests {
     fn cloud_access_is_evaluated_independently_of_local_ultimate_and_version_lock() {
         let paid = SubscriptionCache {
             fetched_at_ms: NOW,
+            billing: None,
+            paid_expires_at: Some("2026-10-09T00:00:00.000Z".to_string()),
             cloud_expires_at: Some("2026-10-09T00:00:00.000Z".to_string()),
             ultimate_expires_at: Some("2026-10-09T00:00:00.000Z".to_string()),
             version_lock_horizon: Some("2026-10-09T00:00:00.000Z".to_string()),
@@ -686,6 +708,8 @@ mod tests {
 
         let cloud_expired_local_retained = SubscriptionCache {
             fetched_at_ms: NOW,
+            billing: None,
+            paid_expires_at: Some("2020-01-01T00:00:00.000Z".to_string()),
             cloud_expires_at: Some("2020-01-01T00:00:00.000Z".to_string()),
             ultimate_expires_at: Some("2026-10-09T00:00:00.000Z".to_string()),
             version_lock_horizon: Some("2027-01-01T00:00:00.000Z".to_string()),
@@ -1044,7 +1068,16 @@ mod tests {
         mock_subscriptions(
             &token,
             200,
-            json!({ "code": 2000, "data": { "ultimateExpiresAt": "2999-01-01T00:00:00.000Z" } }),
+            json!({ "code": 2000, "data": {
+                "ultimateExpiresAt": "2999-01-01T00:00:00.000Z",
+                "cloudExpiresAt": "2999-01-01T00:00:00.000Z",
+                "paidExpiresAt": null,
+                "trial": {
+                    "productId": "geekfun-data-studio-ultimate",
+                    "status": "trialing",
+                    "trialEnd": "2999-01-01T00:00:00.000Z"
+                }
+            } }),
         )
         .mount(server)
         .await;
@@ -1062,6 +1095,13 @@ mod tests {
         .expect("successful check resolves");
 
         assert!(view.ultimate_active);
+        assert!(view.local_ultimate);
+        assert_eq!(view.cloud_expires_at, view.ultimate_expires_at);
+        assert_eq!(view.paid_expires_at, None);
+        assert_eq!(
+            json!(view)["billing"],
+            json!({"kind":"trial","until":"2999-01-01T00:00:00.000Z"})
+        );
         assert_eq!(view.session_phase, SESSION_PHASE_SIGNED_IN);
         assert!(rotated.is_none());
         assert!(
