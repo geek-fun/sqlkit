@@ -88,14 +88,45 @@ fn match_offer(offer: &Value, product: &Value) -> Option<Value> {
     Some(json!({"sku":sku,"period":period,"price":product["price"]}))
 }
 
-async fn products(port: &impl Port, prepared: &Value) -> Result<Vec<Value>, String> {
+fn is_store_failure(code: &str) -> bool {
+    matches!(
+        code,
+        "storeSignIn"
+            | "storeAuthorization"
+            | "storeProduct"
+            | "storeRegion"
+            | "storeUnsupported"
+            | "storeNetwork"
+            | "storeBusy"
+            | "storeUnavailable"
+    )
+}
+
+fn store_reply(reply: Value) -> Result<Value, String> {
+    match reply["error"].as_str() {
+        None => Ok(reply),
+        Some(code) if is_store_failure(code) => Err(code.into()),
+        Some(_) => Err("storeUnavailable".into()),
+    }
+}
+
+async fn products(
+    port: &impl Port,
+    prepared: &Value,
+    checkout: bool,
+) -> Result<Vec<Value>, String> {
     let offers = prepared["products"].as_array().ok_or("invalid_response")?;
     if offers.is_empty() {
         return Ok(vec![]);
     }
     let ids: Vec<_> = offers.iter().map(|o| &o["sku"]).collect();
-    let reply = port.store(json!({"action":"products","ids":ids})).await?;
-    let available = reply["products"].as_array().ok_or("unavailable")?;
+    let reply = port
+        .store(json!({"action":"products","ids":ids,"checkout":checkout}))
+        .await?;
+    let available = reply["products"]
+        .as_array()
+        .filter(|items| !items.is_empty())
+        .ok_or("storeUnavailable")?;
     let matched: Vec<_> = offers
         .iter()
         .filter_map(|o| available.iter().find_map(|p| match_offer(o, p)))
@@ -104,6 +135,28 @@ async fn products(port: &impl Port, prepared: &Value) -> Result<Vec<Value>, Stri
         return Err("price".into());
     }
     Ok(matched)
+}
+
+async fn browse(port: &impl Port) -> Result<Value, String> {
+    let prepared = prepare(port, json!({"region":"CN"})).await?;
+    match products(port, &prepared, false).await {
+        Ok(items) => Ok(json!({"products":items})),
+        Err(reason) if is_store_failure(&reason) || reason == "price" => {
+            // The service can describe eligible terms, but only the store can quote a price.
+            let terms: Vec<_> = prepared["products"]
+                .as_array()
+                .ok_or("invalid_response")?
+                .iter()
+                .filter_map(|item| match item["plan"].as_str()? {
+                    "MONTHLY" => Some("month"),
+                    "YEARLY" => Some("year"),
+                    _ => None,
+                })
+                .collect();
+            Ok(json!({"products":[], "terms":terms, "unavailable":reason}))
+        }
+        Err(reason) => Err(reason),
+    }
 }
 
 async fn reconcile(port: &impl Port, proof: Value) -> Result<bool, String> {
@@ -175,10 +228,7 @@ async fn run(port: &impl Port, request: Request) -> Result<Value, String> {
             port.store(json!({"action":"manage"})).await?;
             Ok(json!({"state":"managed"}))
         }
-        Request::Products => {
-            let prepared = port.api("prepare", json!({"region":"CN"})).await?;
-            Ok(json!({"products":products(port,&prepared).await?}))
-        }
+        Request::Products => browse(port).await,
         Request::Buy { sku } => {
             if sku.is_empty() || sku.len() > 200 {
                 return Err("invalid".into());
@@ -191,7 +241,7 @@ async fn run(port: &impl Port, request: Request) -> Result<Value, String> {
                 .as_str()
                 .filter(|t| !t.is_empty())
                 .ok_or("blocked")?;
-            let checked = products(port, &prepared).await;
+            let checked = products(port, &prepared, true).await;
             if !checked
                 .as_ref()
                 .is_ok_and(|items| items.iter().any(|p| p["sku"] == sku))
@@ -271,7 +321,7 @@ mod native {
                                 if error.contains(session::SESSION_REJECTED_ERROR_TYPE) {
                                     error
                                 } else {
-                                    "network".to_owned()
+                                    "sessionUnavailable".to_owned()
                                 }
                             })
                         })
@@ -292,12 +342,15 @@ mod native {
     impl Port for Native {
         async fn store(&self, request: Value) -> Result<Value, String> {
             self.check_owner().await?;
-            let result = ohos_window::service(request).await?;
+            let result = ohos_window::service(request).await.map_err(|e| {
+                if e == "network" {
+                    "storeNetwork".to_owned()
+                } else {
+                    e
+                }
+            })?;
             self.check_owner().await?;
-            if result["error"].is_string() {
-                return Err("unavailable".into());
-            }
-            Ok(result)
+            store_reply(result)
         }
 
         async fn api(&self, action: &str, body: Value) -> Result<Value, String> {
@@ -390,7 +443,7 @@ mod tests {
     }
     impl Port for Mock {
         async fn store(&self, input: Value) -> Result<Value, String> {
-            self.step("store", input)
+            store_reply(self.step("store", input)?)
         }
         async fn api(&self, action: &str, input: Value) -> Result<Value, String> {
             self.step(action, input)
@@ -498,6 +551,64 @@ mod tests {
         );
         run(&p, Request::Manage).await.unwrap();
         assert_eq!(p.calls.borrow()[2][1]["action"], "manage");
+    }
+    #[tokio::test]
+    async fn retries_the_catalog_request_without_reserving_or_opening_the_cashier() {
+        let p = Mock::new(vec![Value::Null, prepared(), catalog()]);
+        let view = run(&p, Request::Products).await.unwrap();
+        assert_eq!(view["products"][0]["price"], "¥19.90");
+        let calls = p.calls.borrow();
+        assert_eq!(calls[0], json!(["prepare", {"region":"CN"}]));
+        assert_eq!(calls[0], calls[1]);
+        assert_eq!(
+            calls[2],
+            json!(["store", {"action":"products","ids":["m"],"checkout":false}])
+        );
+        let p = Mock::new(vec![Value::Null, Value::Null]);
+        assert_eq!(run(&p, Request::Products).await.unwrap_err(), "network");
+    }
+    #[tokio::test]
+    async fn unavailable_store_exposes_eligible_terms_without_prices_skus_or_secrets() {
+        let server = json!({"accountToken":"opaque","products":[
+            {"plan":"MONTHLY","sku":"m"},{"plan":"YEARLY","sku":"y"},{"plan":"unrecognized"}
+        ]});
+        for (input, expected) in [
+            (json!({"error":"storeSignIn"}), "storeSignIn"),
+            (json!({"error":"storeAuthorization"}), "storeAuthorization"),
+            (json!({"error":"storeProduct"}), "storeProduct"),
+            (json!({"error":"storeUnsupported"}), "storeUnsupported"),
+            (json!({"error":"storeRegion"}), "storeRegion"),
+            (json!({"error":"storeBusy"}), "storeBusy"),
+            (json!({"error":"storeNetwork"}), "storeNetwork"),
+            (json!({"error":"opaque store data"}), "storeUnavailable"),
+            (json!({"products":[]}), "storeUnavailable"),
+            (catalog(), "price"),
+        ] {
+            let p = Mock::new(vec![server.clone(), input]);
+            assert_eq!(
+                run(&p, Request::Products).await.unwrap(),
+                json!({"products":[],"terms":["month","year"],"unavailable":expected})
+            );
+        }
+        let p = Mock::new(vec![server, Value::Null]);
+        p.replies.borrow_mut()[1] = Err("SESSION_REJECTED".into());
+        assert_eq!(
+            run(&p, Request::Products).await.unwrap_err(),
+            "SESSION_REJECTED"
+        );
+    }
+    #[tokio::test]
+    async fn failed_environment_check_releases_reservation_without_a_purchase() {
+        let p = Mock::new(vec![
+            prepared(),
+            json!({"error":"storeUnsupported"}),
+            json!({}),
+        ]);
+        assert_eq!(run(&p, buy()).await.unwrap_err(), "storeUnsupported");
+        let calls = p.calls.borrow();
+        assert_eq!(calls[1][1]["checkout"], true);
+        assert_eq!(calls[2][1]["checkout"]["action"], "cancel");
+        assert_eq!(calls.len(), 3);
     }
     #[tokio::test]
     async fn reservation_is_rechecked_before_the_cashier() {

@@ -3,8 +3,9 @@ import { common } from '@kit.AbilityKit'
 import { deviceInfo, BusinessError } from '@kit.BasicServicesKit'
 import { fileIo as fs, picker } from '@kit.CoreFileKit'
 import { iap } from '@kit.IAPKit'
+import { hilog } from '@kit.PerformanceAnalysisKit'
 import { DEBUG, IAP_SANDBOX } from 'BuildProfile'
-import { allowStoreAction } from './IapEnvironment'
+import { allowStoreAction, queryStoreOffers, storeFailure } from './IapEnvironment'
 import { sessionAsset } from './SessionAsset'
 
 interface Operation {
@@ -13,6 +14,7 @@ interface Operation {
   owner?: string
   id?: string
   ids?: string[]
+  checkout?: boolean
   payload?: string
   current?: boolean
   cursor?: string
@@ -70,6 +72,7 @@ async function archive(context: common.UIAbilityContext, data?: string): Promise
 }
 
 async function store(context: common.UIAbilityContext, op: Operation): Promise<string> {
+  let stage = op.action
   try {
     if (!await allowStoreAction(op.action, DEBUG, IAP_SANDBOX, () => iap.isSandboxActivated(context))) {
       if (op.action === 'buy') return JSON.stringify({ rejected: true })
@@ -110,8 +113,14 @@ async function store(context: common.UIAbilityContext, op: Operation): Promise<s
       return JSON.stringify({ records: result.purchaseDataList ?? [], cursor: result.continuationToken })
     }
     if (op.action === 'products' && op.ids) {
-      await iap.queryEnvironmentStatus(context)
-      const products = await iap.queryProducts(context, { productType: subscription, productIds: op.ids })
+      const ids = op.ids
+      const products = await queryStoreOffers<iap.Product[]>(op.checkout === true, () => {
+        stage = 'environment'
+        return iap.queryEnvironmentStatus(context)
+      }, () => {
+        stage = 'products'
+        return iap.queryProducts(context, { productType: subscription, productIds: ids })
+      })
       const offers: Offer[] = []
       for (const product of products) {
         const info = product.subscriptionInfo
@@ -128,8 +137,10 @@ async function store(context: common.UIAbilityContext, op: Operation): Promise<s
       return JSON.stringify({ products: offers })
     }
     throw new Error('Unsupported operation')
-  } catch {
-    return JSON.stringify({ error: 'unavailable' })
+  } catch (error) {
+    const code = (error as BusinessError)?.code ?? 0
+    hilog.warn(0, 'SqlKitIAP', '%{public}s failed (%{public}d)', stage, code)
+    return JSON.stringify({ error: storeFailure(code) })
   }
 }
 

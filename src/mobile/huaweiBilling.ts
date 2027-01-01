@@ -4,34 +4,87 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { isSessionRejected } from '@/common/entitlement'
 import { useAccountStore } from '@/store/accountStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
+import { billingStatus } from './billingStatus'
 import { waitForPcSession } from './ohosSession'
 import { isMobile, isOhos } from './platform'
 
 type Product = { sku: string, price: string, period: 'month' | 'year' }
 type Action = 'products' | 'buy' | 'restore' | 'resume' | 'manage'
-type Reply = { products?: Product[], state?: 'verified' | 'empty' | 'inactive' | 'cancelled' | 'managed' }
+type Reply = {
+  products?: Product[]
+  terms?: Product['period'][]
+  unavailable?: string
+  state?: 'verified' | 'empty' | 'inactive' | 'cancelled' | 'managed'
+}
+
+const billingFailure = (action: Action, code: string) => {
+  switch (code) {
+    case 'storeSignIn':
+    case 'storeAuthorization':
+    case 'storeProduct':
+    case 'storeRegion':
+    case 'storeUnsupported':
+    case 'storeNetwork':
+    case 'storeBusy':
+    case 'storeUnavailable':
+    case 'price':
+      return code
+    case 'account_storage':
+    case 'sessionUnavailable':
+      return 'sessionUnavailable'
+    case '4003':
+    case 'blocked':
+      return 'blocked'
+    case '5110':
+    case 'pending':
+      return 'pending'
+    default:
+      return action === 'products'
+        ? 'catalogFailed'
+        : 'failed'
+  }
+}
 
 export const useHuaweiBilling = defineStore('huaweiBilling', () => {
   const account = useAccountStore()
   const plan = useEntitlementStore()
   const products = ref<Product[]>([])
+  const terms = ref<Product['period'][]>([])
   const pending = ref<Action>()
   const message = ref('')
   const failed = ref(false)
   const accountBusy = ref(false)
+  const browsing = ref(false)
   let listening = false
   let retry: number | undefined
   let attempts = 0
-  let awaitingRefresh = false
-  const onlineAccess = () => !!plan.view?.ultimateActive && !plan.view.lastError && !plan.view.cached
-    && Date.parse(plan.view.cloudExpiresAt ?? '') > Date.now()
-  const hasSubscription = computed(onlineAccess)
-  function reset() {
+  const awaitingRefresh = ref(false)
+  const paidAccess = () => {
+    const view = plan.view
+    if (!view?.ultimateActive || view.lastError || view.cached || view.billing?.kind === 'trial')
+      return false
+    const until = view.paidExpiresAt === undefined
+      ? view.cloudExpiresAt
+      : view.paidExpiresAt
+    return Date.parse(until ?? '') > Date.now()
+  }
+  const hasSubscription = computed(paidAccess)
+  const confirming = computed(() => (awaitingRefresh.value || message.value === 'pending') && !hasSubscription.value)
+  const status = computed(() => billingStatus(plan.view, Date.now(), confirming.value))
+  const closeOffers = () => {
+    browsing.value = false
     products.value = []
-    message.value = ''
-    failed.value = false
+    terms.value = []
+    if (!awaitingRefresh.value && message.value !== 'pending') {
+      message.value = ''
+      failed.value = false
+    }
+  }
+  function reset() {
     attempts = 0
-    awaitingRefresh = false
+    awaitingRefresh.value = false
+    message.value = ''
+    closeOffers()
     window.clearTimeout(retry)
   }
   // Native IAP and account requests do not depend on ArkWeb's network state.
@@ -45,10 +98,15 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
   async function run(action: Action, sku?: string) {
     if (!isOhos || accountBusy.value || pending.value || !account.isLoggedIn || !account.refreshToken)
       return
-    if ((action === 'buy' || action === 'products') && onlineAccess()) {
+    if ((action === 'buy' || action === 'products') && paidAccess()) {
       products.value = []
+      terms.value = []
       message.value = 'active'
       failed.value = false
+      return
+    }
+    if ((action === 'buy' || action === 'products')
+      && (confirming.value || (plan.view && billingStatus(plan.view).action !== 'plans'))) {
       return
     }
     if (action === 'buy' && !products.value.some(p => p.sku === sku))
@@ -60,18 +118,35 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
       return
     const valid = () => account.sessionRevision === revision && account.userId === owner
       && !!account.refreshToken && (!isMobile || account.refreshToken === handle)
+    const initialView = plan.view
     const refreshExisting = async () => {
-      if (!plan.view?.cloudExpiresAt && !plan.view?.versionLocked && message.value !== 'active')
+      // Sign-in may already have fetched the plan while the store checked unfinished orders.
+      if (initialView !== plan.view && plan.view && !plan.view.cached && !plan.view.lastError)
+        return
+      if (!plan.view && message.value !== 'active')
         return
       await plan.refreshEntitlement(true)
-      if (valid() && !onlineAccess() && message.value === 'active')
+      if (!valid())
+        return
+      if (paidAccess() && (awaitingRefresh.value || message.value === 'pending')) {
+        awaitingRefresh.value = false
+        message.value = 'active'
+        failed.value = false
+        attempts = 0
+        window.clearTimeout(retry)
+      }
+      else if (!paidAccess() && message.value === 'active') {
         message.value = ''
+      }
     }
     pending.value = action
+    if (action === 'products')
+      browsing.value = true
     if (action !== 'resume') {
       failed.value = false
       message.value = ''
       products.value = []
+      terms.value = []
     }
     try {
       if (!isMobile) {
@@ -90,11 +165,19 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
       if (!valid())
         return
       if (action === 'products') {
+        if (!browsing.value || (plan.view && billingStatus(plan.view).action !== 'plans'))
+          return
+        if (reply.unavailable) {
+          terms.value = reply.terms ?? []
+          message.value = billingFailure(action, reply.unavailable)
+          failed.value = true
+          return
+        }
         products.value = reply.products ?? []
         if (!products.value.length) {
           await plan.refreshEntitlement(true)
           if (valid()) {
-            message.value = onlineAccess()
+            message.value = paidAccess()
               ? 'active'
               : 'blocked'
           }
@@ -105,24 +188,25 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
         message.value = 'cancelled'
         return
       }
-      if (reply.state === 'empty' && action === 'resume' && !awaitingRefresh) {
+      if (reply.state === 'empty' && action === 'resume' && !awaitingRefresh.value) {
         // Refunds and renewals can change an existing entitlement without an unfinished order.
         await refreshExisting()
         return
       }
       products.value = []
+      terms.value = []
       // The server may have finished delivery before the next unfinished-order check.
       if (reply.state === 'verified')
-        awaitingRefresh = true
+        awaitingRefresh.value = true
       await plan.refreshEntitlement(true)
       if (!valid())
         return
-      if (awaitingRefresh && !onlineAccess())
+      if (awaitingRefresh.value && !paidAccess())
         throw new Error('pending')
-      awaitingRefresh = false
+      awaitingRefresh.value = false
       if (reply.state !== 'managed') {
         failed.value = false
-        message.value = onlineAccess()
+        message.value = paidAccess()
           ? 'active'
           : reply.state === 'empty'
             ? 'empty'
@@ -141,21 +225,17 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
         await plan.handleSessionLoss()
         return
       }
-      if (action === 'resume' && !['pending', '5110'].includes(code) && !(awaitingRefresh && code === 'network')) {
-        if (!awaitingRefresh)
-          await refreshExisting().catch(() => {})
+      if (action === 'resume' && !['pending', '5110'].includes(code) && !(awaitingRefresh.value && code === 'network')) {
+        await refreshExisting().catch(() => {})
         return
       }
       if (action === 'buy' && ['network', 'pending'].includes(code))
-        awaitingRefresh = true
+        awaitingRefresh.value = true
       products.value = []
-      message.value = code === 'price'
-        ? 'price'
-        : code === '5110' || code === 'pending' || (awaitingRefresh && code === 'network')
-          ? 'pending'
-          : code === 'blocked' || code === '4003'
-            ? 'blocked'
-            : 'failed'
+      terms.value = []
+      message.value = awaitingRefresh.value && code === 'network'
+        ? 'pending'
+        : billingFailure(action, code)
       failed.value = message.value !== 'pending'
       if (message.value === 'pending' && attempts++ < 3) {
         window.clearTimeout(retry)
@@ -169,6 +249,10 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
     }
   }
   watch(() => account.sessionRevision, reset, { flush: 'sync' })
+  watch(() => status.value.action, (action) => {
+    if (action !== 'plans' && browsing.value)
+      closeOffers()
+  })
   watch(() => account.refreshToken, (lease, previous) => {
     if (listening && lease && (isMobile || !previous))
       resume()
@@ -192,9 +276,13 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
     window.clearTimeout(retry)
   })
   return {
+    browsing,
+    status,
+    closeOffers,
     accountBusy,
     hasSubscription,
     products,
+    terms,
     pending,
     message,
     failed,

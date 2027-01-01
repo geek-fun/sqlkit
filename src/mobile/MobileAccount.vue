@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
       <AccountSecurity v-if="page === 'manage'" v-model:busy="busy" :providers="providers" @refresh-providers="refreshProviders" @dismiss="page = null" @signed-out="signedOut" />
       <template v-else-if="page === 'billing'">
         <p class="text-sm text-muted-foreground break-all">
-          {{ account.email || account.username }} · {{ t(`plan.state.${plan.planLabel}`) }}
+          {{ account.email || account.username }}
         </p>
         <HuaweiBilling v-if="account.refreshToken" />
         <p v-else role="alert" class="text-sm text-destructive-text">

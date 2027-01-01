@@ -449,7 +449,7 @@ onBeforeUnmount(() => {
       <div v-if="!devices || !profile" class="flex gap-2 items-center justify-between">
         <div class="grid min-w-0">
           <strong class="break-all">{{ account.email || profile?.email || account.username }}</strong>
-          <span class="text-xs text-muted-foreground">{{ t(`plan.state.${plan.planLabel}`) }}</span>
+          <span v-if="!showBilling" class="text-xs text-muted-foreground">{{ t(`plan.state.${plan.planLabel}`) }}</span>
         </div>
         <Button variant="outline" size="sm" :disabled="busy" @click="refresh">
           {{ t('plan.section.refresh') }}

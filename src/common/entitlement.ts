@@ -11,7 +11,13 @@ export type PaidFeature
     | 'ssh_tunnel'
     | 'mcp_bridge'
 
+type BillingSummary
+  = | { kind: 'trial', until: string }
+    | { kind: 'subscription', huawei: boolean, trial: boolean, renews: boolean | null, until: string | null }
+    | { kind: 'lifetime' | 'ended' | 'pending' | 'unknown' }
+
 export type EntitlementView = {
+  billing?: BillingSummary | null
   refreshedSession?: {
     access_token: string
     refresh_token: string
@@ -22,6 +28,7 @@ export type EntitlementView = {
   localUltimate: boolean
   appReleaseDate: string
   cloudExpiresAt?: string | null
+  paidExpiresAt?: string | null
   ultimateExpiresAt: string | null
   versionLockHorizon: string | null
   cancelScheduledAt: string | null

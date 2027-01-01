@@ -29,6 +29,8 @@ onMounted(() => {
 })
 
 const versionStateText = computed(() => {
+  if (entitlementStore.planLabel === 'trial')
+    return ''
   const release = entitlementStore.view?.appReleaseDate
   if (entitlementStore.isLocalUltimate) {
     return entitlementStore.view?.versionLocked
@@ -46,7 +48,7 @@ const expiryText = computed(() => {
   if (entitlementStore.sessionExpired)
     return ''
   const expiresAt = entitlementStore.view?.ultimateExpiresAt
-  if (!expiresAt || !entitlementStore.isCloudUltimate)
+  if (!expiresAt || !entitlementStore.isUltimateActive)
     return ''
   return t('plan.section.expiresAt', {
     time: new Date(expiresAt).toLocaleDateString(),
@@ -57,7 +59,7 @@ const expiryDetailText = computed(() => {
   if (entitlementStore.sessionExpired)
     return ''
   const expiresAt = entitlementStore.view?.ultimateExpiresAt
-  if (!expiresAt || !entitlementStore.isCloudUltimate)
+  if (!expiresAt || !entitlementStore.isUltimateActive)
     return ''
   return t('plan.section.expiresAt', {
     time: new Date(expiresAt).toLocaleString(),
@@ -145,7 +147,7 @@ const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionS
             {{ accountStore.email || accountStore.username }}
           </span>
           <span
-            v-if="entitlementStore.isCloudUltimate && entitlementStore.view?.versionLocked && versionStateText"
+            v-if="entitlementStore.isUltimateActive && entitlementStore.view?.versionLocked && versionStateText"
             class="text-xs text-muted-foreground flex shrink-0 gap-1 whitespace-nowrap items-center"
           >
             <span aria-hidden="true">·</span>
@@ -193,7 +195,7 @@ const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionS
             size="sm"
             @click="openUpgradeDialog()"
           >
-            {{ t(isOhos && entitlementStore.isLocalUltimate ? 'plan.section.manage' : 'plan.upgrade.cta') }}
+            {{ t(isOhos && entitlementStore.isLocalUltimate ? 'plan.tab' : 'plan.upgrade.cta') }}
           </Button>
           <Button v-if="isMobile && accountStore.isLoggedIn" variant="outline" size="sm" @click="openAccount('manage')">
             {{ $t('mobileAccount.manage') }}

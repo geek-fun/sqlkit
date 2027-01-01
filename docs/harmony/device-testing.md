@@ -185,27 +185,38 @@ revoked PC lease and confirm that an existing paid account cannot pay twice.
    checkout before the cashier opens.
 4. Complete a test purchase. Disconnect after authorization and reopen the
    app. Check unfinished orders, server verification, delivery confirmation
-   and the refreshed Ultimate entitlement. Repeat **Restore purchases** on
-   another eligible device without a second charge. A different account must
-   not inherit the purchase. Use **Manage subscription** to cancel renewal.
-   Verify access continues through the paid term. Test expiration separately.
+   and the refreshed Ultimate entitlement. Check for one renewal status and
+   a **Manage subscription** action. A different account must not inherit
+   the purchase. Cancel renewal and return to SqlKit. Check that automatic
+   renewal is off and access continues through the displayed end date.
+   Test expiration separately.
    In a renewed sandbox subscription, match the latest sandbox order to the
    verified renewal before requesting its refund in the device purchase history.
    Return to SqlKit without tapping Refresh. Verify that the cloud entitlement
    follows the store status, any earlier valid version lock remains clear and
    restoring the refunded order cannot reactivate it. Check signed notifications
    separately from order queries.
-5. Buy on PC and restore on a phone. Repeat from a tablet to PC with a
-   different test account. Verify one ledger entry per order, no duplicate
-   charge, unchanged device slots and separate cloud and local expiry. Interrupt
-   the app after payment and reconnect to exercise unfinished orders.
+5. Buy on PC and sign in on a phone with the same GEEKFUN account. Repeat
+   from a tablet to a fresh PC using another test account. Access must
+   appear automatically after sign-in and any required desktop activation.
+   At the desktop limit, replace a test device and verify the same access.
+   Neither path should prompt for purchase recovery or open checkout.
+   Verify one ledger entry per order and separate cloud and local expiry.
 6. Sign in to DocKit with the same GEEKFUN account. Verify the same Ultimate
    expiry and shared device limit. Existing subscribers must not be offered
    another purchase. Repeat with a DocKit subscription and a fresh SqlKit PC
-   session. Restore receipts through the originating store and application.
-7. For an unresolved payment, restore before retrying. Contact support if
-   the store has no matching receipt. Keep proof, purchase tokens, account
-   identifiers and private signing material out of reports.
+   session. For a standalone trial, check its end date, the no-charge notice
+   and the single action to view plans. Check that the user can opt in to sync,
+   make a backup and restore it during the trial. Verify that cloud access alone
+   never confirms a purchase. After the last eligible period ends, verify that
+   sync, backup and restore stop. A retained desktop release should still allow
+   local work. Test a renewing store trial separately.
+7. For a paid order with missing access, check automatic reconciliation
+   first. Use **Restore purchases** under the plans or pending order only
+   in the originating application and store. Block repeat checkout while
+   confirmation is pending. Contact support if the store has no matching
+   receipt. Keep proof, purchase tokens, account identifiers and private
+   signing material out of reports.
 
 A local HAP build and simulated store responses do not verify product
 availability, real checkout or notification delivery.
