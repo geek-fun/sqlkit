@@ -265,12 +265,25 @@ pub async fn list_llm_models(
     http_proxy: Option<String>,
     proxy_mode: Option<String>,
     base_url: Option<String>,
+    models_url: Option<String>,
 ) -> Result<Vec<String>, String> {
     crate::entitlement::ensure_local_ultimate(
         &app.state::<crate::entitlement::EntitlementState>(),
         "AI",
     )?;
-    lib::harness::list_llm_models(provider, api_key, http_proxy, proxy_mode, base_url).await
+    let Some(models_url) = models_url else {
+        return lib::harness::list_llm_models(provider, api_key, http_proxy, proxy_mode, base_url)
+            .await;
+    };
+    lib::harness::list_llm_models_from_settings(&serde_json::json!({
+        "apiCompatibility": lib::map_to_api_compatibility(&provider),
+        "apiKey": api_key,
+        "httpProxy": http_proxy,
+        "proxyMode": proxy_mode,
+        "baseUrl": base_url,
+        "modelsUrl": models_url,
+    }))
+    .await
 }
 
 // ---------------------------------------------------------------------------

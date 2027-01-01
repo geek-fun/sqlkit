@@ -1,5 +1,6 @@
 import type { LanguageType } from '@/lang'
 import { defineStore } from 'pinia'
+import { providerModelsUrl } from '@/common/llmProviders'
 import { DEFAULT_ARCHIVE_RETENTION_DAYS } from '@/common/sessionTime'
 import { storeApi } from '@/datasources/storeApi'
 import { lang, readLanguagePreference, resolveLocale } from '@/lang'
@@ -474,6 +475,7 @@ export const useAppStore = defineStore('app', {
         baseUrl: provider.baseUrl || null,
         httpProxy: provider.proxy || null,
         proxyMode: provider.proxyMode || 'none',
+        modelsUrl: providerModelsUrl(provider),
       })
       if (models.length > 0) {
         const updated = [...this.llmSettings.providers]

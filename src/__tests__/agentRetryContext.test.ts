@@ -26,7 +26,12 @@ jest.mock('@/store/appStore', () => ({
   useAppStore: () => ({
     llmSettings: { chat: {} },
     getFeatureModelConfig: async () => ({
-      provider: { name: 'synthetic', apiKey: 'synthetic', apiCompatibility: 'openai-compatible' },
+      provider: {
+        kind: 'trustedrouter',
+        name: 'synthetic',
+        apiKey: 'synthetic',
+        apiCompatibility: 'openai-compatible',
+      },
       model: { label: 'synthetic' },
     }),
   }),
@@ -110,5 +115,6 @@ describe('agent retry uses current backend permissions', () => {
     const settings = jest.mocked(agentApi.runAgentLoop).mock.calls[0][2] as Record<string, unknown>
     expect(settings.systemPrompt).toContain(manage ? 'allowed actions: read, create, update, delete, manage; denied actions: none' : 'allowed actions: read, create, update, delete; denied actions: manage')
     expect(settings.systemPrompt).toContain('Never claim a new attempt failed without a new tool result from this turn')
+    expect(settings.customHeaders).toEqual({ 'X-Title': 'SqlKit' })
   })
 })

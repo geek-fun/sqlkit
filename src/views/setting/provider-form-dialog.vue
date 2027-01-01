@@ -140,6 +140,13 @@ const presets = computed<Preset[]>(() => [
     kind: 'llmtr',
   },
   {
+    id: 'trustedrouter',
+    name: 'TrustedRouter',
+    apiCompatibility: 'openai',
+    baseUrl: 'https://api.trustedrouter.com/v1',
+    kind: 'trustedrouter',
+  },
+  {
     id: 'anthropic',
     name: 'Anthropic',
     apiCompatibility: 'anthropic',
