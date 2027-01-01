@@ -140,6 +140,13 @@ const presets = computed<Preset[]>(() => [
     kind: 'llmtr',
   },
   {
+    id: 'quicksilverpro',
+    name: 'QuickSilver Pro',
+    apiCompatibility: 'openai',
+    baseUrl: 'https://api.quicksilverpro.io/v1',
+    kind: 'quicksilverpro',
+  },
+  {
     id: 'anthropic',
     name: 'Anthropic',
     apiCompatibility: 'anthropic',
