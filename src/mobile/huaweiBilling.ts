@@ -1,7 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import { isSessionRejected } from '@/common/entitlement'
+import {
+  ENTITLEMENT_RETRY_THROTTLE_MS,
+  isSessionRejected,
+} from '@/common/entitlement'
 import { useAccountStore } from '@/store/accountStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { billingStatus } from './billingStatus'
@@ -58,6 +61,7 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
   let listening = false
   let retry: number | undefined
   let attempts = 0
+  let lastResumeRefresh: { session: number, at: number } | undefined
   const awaitingRefresh = ref(false)
   const paidAccess = () => {
     const view = plan.view
@@ -85,10 +89,13 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
     awaitingRefresh.value = false
     message.value = ''
     closeOffers()
+    lastResumeRefresh = undefined
     window.clearTimeout(retry)
   }
   // Native IAP and account requests do not depend on ArkWeb's network state.
   const foreground = () => {
+    // Native foreground can follow a refund or renewal change outside the app.
+    lastResumeRefresh = undefined
     void run('resume')
   }
   const resume = () => {
@@ -189,8 +196,13 @@ export const useHuaweiBilling = defineStore('huaweiBilling', () => {
         return
       }
       if (reply.state === 'empty' && action === 'resume' && !awaitingRefresh.value) {
-        // Refunds and renewals can change an existing entitlement without an unfinished order.
-        await refreshExisting()
+        const now = Date.now()
+        const throttled = lastResumeRefresh?.session === revision
+          && now - lastResumeRefresh.at < ENTITLEMENT_RETRY_THROTTLE_MS
+        if (!throttled && (plan.view || message.value === 'active')) {
+          lastResumeRefresh = { session: revision, at: now }
+          await refreshExisting()
+        }
         return
       }
       products.value = []

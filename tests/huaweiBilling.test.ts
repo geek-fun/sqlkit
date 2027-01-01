@@ -554,3 +554,33 @@ describe('harmonyOS PC checkout', () => {
     expect(call).not.toHaveBeenCalled()
   })
 })
+
+it('refreshes stale entitlements on foreground resume even when Huawei reports no unfinished orders', async () => {
+  const { billing, plan, refresh } = setup()
+  plan.view = {
+    ultimateActive: true,
+    cloudActive: true,
+    cloudExpiresAt: '2020-01-01T00:00:00.000Z',
+    ultimateExpiresAt: '2020-01-01T00:00:00.000Z',
+    versionLockHorizon: null,
+    versionLocked: false,
+    localUltimate: true,
+    cancelScheduledAt: null,
+    appReleaseDate: '2026-09-12',
+    cached: false,
+    fetchedAtMs: Date.now() - 10 * 60_000,
+    sessionPhase: 'signed-in',
+    lastError: null,
+  }
+  call.mockResolvedValue({ state: 'empty' })
+  await billing.run('resume')
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(refresh).toHaveBeenCalledWith(true)
+  expect(billing.message).toBe('')
+  // Throttled within 60 seconds to avoid focus bursts.
+  await billing.run('resume')
+  expect(refresh).toHaveBeenCalledTimes(1)
+  await jest.advanceTimersByTimeAsync(60_000)
+  await billing.run('resume')
+  expect(refresh).toHaveBeenCalledTimes(2)
+})
