@@ -12,6 +12,8 @@ import { useDeviceStore } from '@/store/deviceStore'
 import { useEntitlementStore } from '@/store/entitlementStore'
 import { accountRequest, accountBusy as busy, accountPage as page } from './account'
 import AccountSecurity from './AccountSecurity.vue'
+import { useHuaweiBilling } from './huaweiBilling'
+import HuaweiBilling from './HuaweiBilling.vue'
 import { clearPcSession } from './ohosSession'
 import { isMobile, isOhos } from './platform'
 import VerifyAccount from './VerifyAccount.vue'
@@ -19,6 +21,7 @@ import VerifyAccount from './VerifyAccount.vue'
 const { t } = useI18n()
 const account = useAccountStore()
 const plan = useEntitlementStore()
+const billing = useHuaweiBilling()
 const device = useDeviceStore()
 const email = ref('')
 const password = ref('')
@@ -83,6 +86,11 @@ const refreshProviders = async () => {
   }
 }
 
+let returnToBilling = false
+watch(() => account.isLoggedIn, (loggedIn) => {
+  if (!loggedIn && page.value === 'billing')
+    page.value = null
+})
 watch(page, (next, old) => {
   clear()
   if (next !== 'replace')
@@ -91,7 +99,10 @@ watch(page, (next, old) => {
     registration.value = ''
   if (!next)
     email.value = ''
-  if (next === 'manage' && !account.isLoggedIn) {
+  if (!next)
+    returnToBilling = false
+  if ((next === 'manage' || next === 'billing') && !account.isLoggedIn) {
+    returnToBilling = next === 'billing'
     page.value = 'login'
     return
   }
@@ -214,6 +225,7 @@ const accept = async (result: AuthResult) => {
   plan.sessionRejections = 0
   device.$reset()
   await plan.clearCachedEntitlement()
+  const resumeBilling = returnToBilling
   page.value = null
   if ('limitInfo' in result) {
     account.clearAuth()
@@ -229,6 +241,8 @@ const accept = async (result: AuthResult) => {
   account.setRefreshToken('refreshToken' in result
     ? result.refreshToken
     : result.handle)
+  if (resumeBilling)
+    page.value = 'billing'
   void plan.refreshEntitlement(true).catch(() => toast.error(label('storage')))
 }
 
@@ -313,12 +327,21 @@ onBeforeUnmount(() => {
       mobile="page"
       :mobile-back="mobileBack"
       :dirty="security?.hasDraft || (signUp && !verifying && !!(email || code || password || consent))"
-      class="account-sheet p-5 rounded-xl gap-3" :class="[{ pc: isOhos && !isMobile }, displayPage === 'manage' ? 'max-w-[440px]' : 'max-w-[400px]']" :show-close="!busy"
+      class="account-sheet p-5 rounded-xl gap-3" :class="[{ pc: isOhos && !isMobile }, displayPage === 'manage' ? 'max-w-[440px]' : 'max-w-[400px]']" :show-close="!busy && !(displayPage === 'billing' && !!billing.pending)"
     >
       <DialogTitle v-if="displayPage !== 'manage'" class="text-base font-semibold pr-7">
-        {{ label(guest ? 'manage' : displayPage) }}
+        {{ displayPage === 'billing' ? t('plan.tab') : label(guest ? 'manage' : displayPage) }}
       </DialogTitle>
       <AccountSecurity v-if="displayPage === 'manage'" ref="security" v-model:busy="busy" :providers="providers" @refresh-providers="refreshProviders" @dismiss="page = null" @signed-out="signedOut" />
+      <template v-else-if="displayPage === 'billing'">
+        <p class="text-sm text-muted-foreground break-all">
+          {{ account.email || account.username }}
+        </p>
+        <HuaweiBilling v-if="account.refreshToken" />
+        <p v-else role="alert" class="text-sm text-destructive-text">
+          {{ t('plan.section.deviceActivationFailed') }}
+        </p>
+      </template>
       <form v-else ref="accountForm" class="gap-3 grid" @submit.prevent="submit">
         <div v-if="guest" class="p-1 rounded-lg bg-muted grid grid-cols-2">
           <button
@@ -392,7 +415,7 @@ onBeforeUnmount(() => {
       <p v-if="error" role="alert" class="text-destructive-text">
         {{ error }}
       </p>
-      <LegalLinks :disabled="locked" />
+      <LegalLinks v-if="page !== 'billing' && page !== 'manage'" :disabled="locked" />
     </DialogContent>
   </Dialog>
 </template>

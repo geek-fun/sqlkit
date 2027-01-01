@@ -44,6 +44,8 @@ jest.mock('@/store/accountStore', () => ({
 function view(overrides: Partial<EntitlementView> = {}): EntitlementView {
   return {
     ultimateActive: false,
+    cloudActive: false,
+    cloudExpiresAt: null,
     versionLocked: false,
     localUltimate: false,
     appReleaseDate: '2026-09-11',
@@ -73,6 +75,18 @@ describe('entitlementStore', () => {
     mockClearAuth.mockImplementation(() => {
       mockLoggedIn = false
     })
+  })
+
+  it('distinguishes a retained version from an active subscription without changing access', () => {
+    const store = useEntitlementStore()
+    store.view = view({ localUltimate: true, versionLocked: true, ultimateActive: true })
+    expect(store.planLabel).toBe('ultimate')
+    store.view = view({ localUltimate: true, versionLocked: true })
+    expect(store.planState).toBe('ultimate')
+    expect(store.planLabel).toBe('localOnly')
+    expect(store.isUltimateActive).toBe(false)
+    store.view = view()
+    expect(store.planLabel).toBe('community')
   })
 
   it('reports a native revoke failure once without claiming sign-out or retrying the session', async () => {
@@ -254,7 +268,12 @@ describe('entitlementStore', () => {
       jest.useFakeTimers()
       mockInvoke
         .mockRejectedValueOnce('network error: timeout')
-        .mockResolvedValueOnce(view({ ultimateActive: true, localUltimate: true, sessionPhase: 'signed-in' }))
+        .mockResolvedValueOnce(view({
+          ultimateActive: true,
+          cloudActive: true,
+          localUltimate: true,
+          sessionPhase: 'signed-in',
+        }))
       const store = useEntitlementStore()
 
       const pending = store.refreshEntitlement(false)
@@ -262,8 +281,35 @@ describe('entitlementStore', () => {
       await pending
 
       expect(mockInvoke).toHaveBeenCalledTimes(2)
-      expect(store.isCloudUltimate).toBe(true)
+      expect(store.isUltimateActive).toBe(true)
       expect(store.planState).toBe('ultimate')
+    })
+
+    it('distinguishes cloud eligibility from trial or version-locked local access', () => {
+      const store = useEntitlementStore()
+      store.$patch({
+        view: view({
+          ultimateActive: true,
+          cloudActive: false,
+          cloudExpiresAt: null,
+          localUltimate: true,
+          versionLocked: false,
+        }),
+      })
+      expect(store.isLocalUltimate).toBe(true)
+      expect(store.isCloudUltimate).toBe(false)
+
+      store.$patch({
+        view: view({
+          ultimateActive: false,
+          cloudActive: false,
+          cloudExpiresAt: '2020-01-01T00:00:00.000Z',
+          localUltimate: true,
+          versionLocked: true,
+        }),
+      })
+      expect(store.isLocalUltimate).toBe(true)
+      expect(store.isCloudUltimate).toBe(false)
     })
 
     it('lands on Unknown after persistent non-entitlement failures', async () => {
@@ -280,6 +326,18 @@ describe('entitlementStore', () => {
       expect(store.planState).toBe('unknown')
       expect(store.hasEntitlementError).toBe(true)
       expect(store.sessionExpired).toBe(false)
+    })
+
+    it('preserves local access but marks a previously live response stale after all retries fail', async () => {
+      jest.useFakeTimers()
+      const store = useEntitlementStore()
+      store.view = view({ localUltimate: true, cached: false })
+      mockInvoke.mockRejectedValue('network error: timeout')
+      const pending = store.refreshEntitlement(true)
+      await jest.runAllTimersAsync()
+      await pending
+      expect(store.view?.cached).toBe(true)
+      expect(store.isLocalUltimate).toBe(true)
     })
 
     it('keeps a hydrated cached view when the refresh degrades', async () => {

@@ -29,6 +29,8 @@ onMounted(() => {
 })
 
 const versionStateText = computed(() => {
+  if (entitlementStore.planLabel === 'trial')
+    return ''
   const release = entitlementStore.view?.appReleaseDate
   if (entitlementStore.isLocalUltimate) {
     return entitlementStore.view?.versionLocked
@@ -46,7 +48,7 @@ const expiryText = computed(() => {
   if (entitlementStore.sessionExpired)
     return ''
   const expiresAt = entitlementStore.view?.ultimateExpiresAt
-  if (!expiresAt || !entitlementStore.isCloudUltimate)
+  if (!expiresAt || !entitlementStore.isUltimateActive)
     return ''
   return t('plan.section.expiresAt', {
     time: new Date(expiresAt).toLocaleDateString(),
@@ -57,7 +59,7 @@ const expiryDetailText = computed(() => {
   if (entitlementStore.sessionExpired)
     return ''
   const expiresAt = entitlementStore.view?.ultimateExpiresAt
-  if (!expiresAt || !entitlementStore.isCloudUltimate)
+  if (!expiresAt || !entitlementStore.isUltimateActive)
     return ''
   return t('plan.section.expiresAt', {
     time: new Date(expiresAt).toLocaleString(),
@@ -75,11 +77,11 @@ const hasStatusNotice = computed(() =>
 const compareRows = [
   { key: 'plan.compare.ai' },
   { key: 'plan.compare.er_diagram' },
-  { key: 'plan.compare.transfer' },
+  { key: 'plan.compare.transfer', available: !isOhos },
   { key: 'plan.compare.ssh' },
-  { key: 'plan.compare.mcp' },
+  { key: 'plan.compare.mcp', available: hasDesktopShell },
   { key: 'plan.compare.versionLock' },
-]
+].filter(row => row.available !== false)
 
 const accountFeedback = ref<{ state: 'idle' | 'pending' | 'success' | 'error', label: string, detail?: string }>({ state: 'idle', label: '' })
 watch(() => accountStore.sessionRevision, () => {
@@ -135,7 +137,7 @@ const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionS
             :variant="entitlementStore.isLocalUltimate && !entitlementStore.sessionExpired ? 'default' : 'secondary'"
           >
             <Loader2 v-if="entitlementStore.planState === 'checking'" class="mr-1 h-3 w-3 animate-spin" />
-            {{ t(`plan.state.${entitlementStore.planState}`) }}
+            {{ t(`plan.state.${entitlementStore.planLabel}`) }}
           </Badge>
           <span
             v-if="accountStore.isLoggedIn"
@@ -145,7 +147,7 @@ const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionS
             {{ accountStore.email || accountStore.username }}
           </span>
           <span
-            v-if="entitlementStore.isLocalUltimate && entitlementStore.view?.versionLocked && versionStateText"
+            v-if="entitlementStore.isUltimateActive && entitlementStore.view?.versionLocked && versionStateText"
             class="text-xs text-muted-foreground flex shrink-0 gap-1 whitespace-nowrap items-center"
           >
             <span aria-hidden="true">·</span>
@@ -189,11 +191,11 @@ const handleLogout = () => runAccountAction(() => entitlementStore.clearSessionS
             {{ t('plan.section.refresh') }}
           </Button>
           <Button
-            v-if="!isMobile && accountStore.isLoggedIn && !entitlementStore.isLocalUltimate"
+            v-if="!isMobile && accountStore.isLoggedIn && (isOhos || !entitlementStore.isLocalUltimate)"
             size="sm"
             @click="openUpgradeDialog()"
           >
-            {{ t('plan.upgrade.cta') }}
+            {{ t(isOhos && entitlementStore.isLocalUltimate ? 'plan.tab' : 'plan.upgrade.cta') }}
           </Button>
           <Button v-if="isMobile && accountStore.isLoggedIn" variant="outline" size="sm" @click="openAccount('manage')">
             {{ $t('mobileAccount.manage') }}

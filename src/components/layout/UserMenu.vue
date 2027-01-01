@@ -33,13 +33,13 @@ const planBadge = computed(() => {
   const s = entitlementStore.planState
   if (entitlementStore.sessionExpired) {
     return {
-      label: t(`plan.state.${s}`),
+      label: t(`plan.state.${entitlementStore.planLabel}`),
       cls: 'bg-muted text-muted-foreground border-transparent',
     }
   }
   if (s === 'ultimate') {
     return {
-      label: t('plan.state.ultimate'),
+      label: t(`plan.state.${entitlementStore.planLabel}`),
       cls: 'bg-primary/15 text-primary-text border-primary/30',
     }
   }
@@ -65,7 +65,7 @@ const expiryText = computed(() => {
   if (entitlementStore.sessionExpired)
     return ''
   const expiresAt = entitlementStore.view?.ultimateExpiresAt
-  if (!expiresAt || !entitlementStore.isCloudUltimate)
+  if (!expiresAt || !entitlementStore.isUltimateActive)
     return ''
   return t('plan.section.expiresAt', {
     time: new Date(expiresAt).toLocaleString(),
@@ -113,8 +113,11 @@ watch(open, (isOpen) => {
 function openAccountPage(target: 'subscription' | 'account') {
   if (isMobile)
     return openAccount('manage')
-  if (isOhos)
-    return openOhosLink(target)
+  if (isOhos) {
+    return target === 'subscription'
+      ? openAccount('billing')
+      : openOhosLink('account')
+  }
   return openUrl(target === 'subscription'
     ? `${CONSOLE_BASE_URL}/subscribe`
     : CONSOLE_BASE_URL)
@@ -196,7 +199,7 @@ watch(() => accountStore.avatar, (url) => {
           <p class="text-sm text-foreground font-semibold truncate">
             {{ accountStore.username || accountStore.email }}
           </p>
-          <p class="text-xs text-muted-foreground truncate">
+          <p v-if="accountStore.email && accountStore.username && accountStore.username !== accountStore.email" class="text-xs text-muted-foreground truncate">
             {{ accountStore.email }}
           </p>
           <span
@@ -247,7 +250,7 @@ watch(() => accountStore.avatar, (url) => {
         </DropdownMenuItem>
         <DropdownMenuItem :disabled="recovering" @click="openAccountPage('account')">
           <Settings class="mr-2" />
-          {{ t(isMobile ? 'mobileAccount.manage' : 'plan.section.manage') }}
+          {{ t(isMobile || isOhos ? 'mobileAccount.manage' : 'plan.section.manage') }}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -265,7 +268,7 @@ watch(() => accountStore.avatar, (url) => {
           <p class="text-sm text-foreground font-semibold">
             {{ t('plan.section.notLoggedIn') }}
           </p>
-          <p v-if="!isMobile" class="text-caption text-muted-foreground mt-1">
+          <p v-if="!isMobile && !isOhos" class="text-caption text-muted-foreground mt-1">
             {{ t('plan.pricing') }}
           </p>
         </div>

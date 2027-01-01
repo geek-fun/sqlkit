@@ -544,6 +544,7 @@ const openSecurity = async (page: Page, tauri: TauriMock, respond: (change: Chan
   await page.goto(ohos ? '/connections?ohos' : '/connections')
   const chinese = await page.evaluate(() => navigator.language === 'zh-CN')
   await page.getByTitle(email).tap()
+  await expect(page.getByRole('menu').getByText(email, { exact: true })).toHaveCount(1)
   await expect.poll(() => hydrated).toBe(true)
   await page.getByRole('menuitem', {
     name: chinese ? 'GEEKFUN 账号' : 'GEEKFUN account',
@@ -1100,20 +1101,47 @@ for (const tablet of [false, true]) {
     const bar = page.locator('.app-main-bar').first()
     await expect(bar).toBeAttached()
     expect(await bar.evaluate(node => Number.parseFloat(getComputedStyle(node).paddingInlineEnd))).toBeLessThan(48)
+    await expect(sheet.getByRole('button', { name: 'Restore purchases' })).toHaveCount(0)
     await tap('View subscriptions')
     await expect(sheet.getByText(/Renews automatically/)).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Terms of Service', exact: true })).toHaveCount(1)
+    await expect(sheet.getByRole('button', { name: 'Privacy Policy', exact: true })).toHaveCount(1)
     await tap('¥19.90 per month')
     await expect(sheet.getByText('Purchase canceled.')).toBeVisible()
     tauri.handle('refresh_entitlement', () => ({
       ultimateActive: true,
       cloudExpiresAt: '2099-01-01',
+      billing: {
+        kind: 'subscription',
+        huawei: true,
+        trial: false,
+        renews: true,
+        until: '2099-01-01',
+      },
       cached: false,
       sessionPhase: 'signedIn',
       fetchedAtMs: Date.now(),
     }))
     await tap('Restore purchases')
-    await expect(sheet.getByText('Ultimate is active.')).toBeVisible()
+    await expect(sheet.getByText('Auto-renewal is on.')).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Restore purchases' })).toHaveCount(0)
     expect(actions).toEqual(expect.arrayContaining(['resume', 'products', 'buy', 'restore']))
+    tauri.handle('refresh_entitlement', () => ({
+      localUltimate: true,
+      versionLocked: true,
+      ultimateActive: false,
+      cloudExpiresAt: null,
+      cached: false,
+      sessionPhase: 'signedIn',
+      fetchedAtMs: Date.now(),
+    }))
+    await page.evaluate(() => window.dispatchEvent(new Event('sqlkit-foreground')))
+    await expect(sheet.getByText('Ultimate · Local only', { exact: true })).toBeVisible()
+    await expect(sheet.getByText('Local features still work in this version. Cloud sync has stopped.')).toBeVisible()
+    await expect(sheet.getByRole('button', { name: /Restore purchases|Manage subscription/ })).toHaveCount(0)
+    await expect(sheet.getByText('Auto-renewal is on.')).toHaveCount(0)
+    await expect(sheet.getByRole('button', { name: 'Privacy Policy', exact: true })).toHaveCount(1)
+    await expect(sheet.getByRole('button', { name: 'View subscriptions' })).toBeVisible()
     expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('local-reference')
   })
 }

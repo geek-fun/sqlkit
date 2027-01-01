@@ -68,6 +68,11 @@ indicates that DOM storage is unavailable.
 Use disposable accounts and synthetic data. Record the device family, OS and
 SDK versions and the result of each check. Omit credentials and private logs.
 
+- On a phone, follow the [mobile task navigation rules](../../DESIGN.md#mobile-task-navigation).
+  Open a connection, edit a child form, open the keyboard and rotate the device.
+  Confirm that Back closes one layer, that only unsaved edits require confirmation
+  and that the parent retains focus, scroll position and input. Check the same
+  task in a wide tablet window and confirm that a PC keeps desktop controls.
 - Open Connections and Settings with a mouse and keyboard. Check light and
   dark themes at normal and compact window sizes. Confirm there is no
   desktop updater, Java driver management, MCP server or duplicate window controls.
@@ -131,12 +136,41 @@ SDK versions and the result of each check. Omit credentials and private logs.
 - Exercise repeated queries, suspend and resume, network loss and recovery
   over a 30-minute session. Test tablet input separately before claiming it.
 
-## Phone and tablet accounts, workspace and subscriptions
+## Prepare an IAP sandbox device
 
-The entry module also targets phones and tablets. Check both on signed builds.
-The device family comes from the native host. Resizing a PC window must not
-switch the account to a mobile session. A PC uses desktop activation and must
-not start the mobile subscription flow.
+Use a local physical device for [Huawei sandbox purchases](https://developer.huawei.com/consumer/cn/doc/harmonyos-faqs/iap-kit-faqs-0004/).
+The PC emulator can test the workspace and desktop activation only.
+
+1. Register the physical device and sign in with a Huawei sandbox test account.
+   Enable sandbox testing for the matching app. Create a debug profile for
+   this app, device and debug certificate. Keep all signing files outside Git.
+2. Start the isolated test API on the host loopback interface, port 5174.
+   Use test accounts and a separate database. Verify that it accepts only
+   sandbox receipts and that test notifications reach the sandbox listener.
+3. Set the numeric Huawei client ID as described in the
+   [build instructions](../../src-tauri/ohos/README.md). Run
+   `npm run ohos -- sandbox`. Sign the debug HAP with the matching debug
+   profile and verify the signature and bundled client ID before installing.
+4. Select the test device with `hdc -t "$target" rport tcp:5174 tcp:5174`
+   and install the signed HAP. When the SDK fails to confirm the sandbox,
+   the app must block checkout. Stop if the cashier lacks a sandbox indicator.
+   If payment succeeds but the app reports a network error, check
+   `hdc -t "$target" fport ls` for the reverse rule on that device. A USB
+   reconnect can remove the rule while the host API remains healthy. Verify
+   the target and isolated API before re-adding a missing rule. Reopen the
+   app and restore the purchase. Confirm a single transaction and delivery
+   acknowledgement before considering any new checkout.
+5. Remove the forwarding rule after testing with
+   `hdc -t "$target" fport rm tcp:5174 tcp:5174`.
+
+## Accounts, workspace and Huawei subscriptions
+
+Check PC/2in1, phone and tablet separately on signed builds. All three use
+the same Huawei subscriptions. On PC, confirm that resizing, buying and restoring
+preserve the desktop activation without creating a phone or tablet session.
+Use the account menu, Settings and a gated feature to open the in-app plan.
+Verify that no path offers web checkout or shows website prices. Reject a
+revoked PC lease and confirm that an existing paid account cannot pay twice.
 
 1. Use dedicated test accounts. Sign in, relaunch and sign out. Check that
    replacing a phone preserves the tablet session and desktop activations.
@@ -151,13 +185,38 @@ not start the mobile subscription flow.
    checkout before the cashier opens.
 4. Complete a test purchase. Disconnect after authorization and reopen the
    app. Check unfinished orders, server verification, delivery confirmation
-   and the refreshed Ultimate entitlement. Repeat **Restore purchases** on
-   another eligible device without a second charge. A different account must
-   not inherit the purchase. Use **Manage subscription** to test cancellation,
-   renewal, expiration and revocation.
-5. For an unresolved payment, restore before retrying. Contact support if
-   the store has no matching receipt. Keep proof, purchase tokens, account
-   identifiers and private signing material out of reports.
+   and the refreshed Ultimate entitlement. Check for one renewal status and
+   a **Manage subscription** action. A different account must not inherit
+   the purchase. Cancel renewal and return to SqlKit. Check that automatic
+   renewal is off and access continues through the displayed end date.
+   Test expiration separately.
+   In a renewed sandbox subscription, match the latest sandbox order to the
+   verified renewal before requesting its refund in the device purchase history.
+   Return to SqlKit without tapping Refresh. Verify that the cloud entitlement
+   follows the store status, any earlier valid version lock remains clear and
+   restoring the refunded order cannot reactivate it. Check signed notifications
+   separately from order queries.
+5. Buy on PC and sign in on a phone with the same GEEKFUN account. Repeat
+   from a tablet to a fresh PC using another test account. Access must
+   appear automatically after sign-in and any required desktop activation.
+   At the desktop limit, replace a test device and verify the same access.
+   Neither path should prompt for purchase recovery or open checkout.
+   Verify one ledger entry per order and separate cloud and local expiry.
+6. Sign in to DocKit with the same GEEKFUN account. Verify the same Ultimate
+   expiry and shared device limit. Existing subscribers must not be offered
+   another purchase. Repeat with a DocKit subscription and a fresh SqlKit PC
+   session. For a standalone trial, check its end date, the no-charge notice
+   and the single action to view plans. Check that the user can opt in to sync,
+   make a backup and restore it during the trial. Verify that cloud access alone
+   never confirms a purchase. After the last eligible period ends, verify that
+   sync, backup and restore stop. A retained desktop release should still allow
+   local work. Test a renewing store trial separately.
+7. For a paid order with missing access, check automatic reconciliation
+   first. Use **Restore purchases** under the plans or pending order only
+   in the originating application and store. Block repeat checkout while
+   confirmation is pending. Contact support if the store has no matching
+   receipt. Keep proof, purchase tokens, account identifiers and private
+   signing material out of reports.
 
 A local HAP build and simulated store responses do not verify product
 availability, real checkout or notification delivery.

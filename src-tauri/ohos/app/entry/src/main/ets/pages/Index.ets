@@ -1,6 +1,7 @@
 import { DefaultXComponent } from '@ohos-rs/ability'
 
 interface PageBridge {
+  notifyForeground(): void
   handleMobileBack(): boolean
 }
 
@@ -16,6 +17,11 @@ struct Index {
     const library: ESObject = await import(libraryName)
     this.bridge = (library.default ?? library) as PageBridge
   }
+
+  onPageShow(): void {
+    this.bridge?.notifyForeground()
+  }
+
 
   onBackPress(): boolean {
     return this.bridge?.handleMobileBack() ?? false
