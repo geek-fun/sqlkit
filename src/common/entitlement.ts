@@ -11,6 +11,11 @@ export type PaidFeature
     | 'ssh_tunnel'
     | 'mcp_bridge'
 
+export const MAX_ENTITLEMENT_TIMER_MS = 2_147_483_647
+export const ENTITLEMENT_STALE_AGE_MS = 5 * 60_000
+export const ENTITLEMENT_RETRY_THROTTLE_MS = 60_000
+export const ENTITLEMENT_EXPIRY_RETRY_DELAYS_MS = [60_000, 5 * 60_000] as const
+
 export type EntitlementView = {
   refreshedSession?: {
     access_token: string
@@ -18,6 +23,7 @@ export type EntitlementView = {
     previous_refresh_token: string
   }
   ultimateActive: boolean
+  cloudActive?: boolean
   versionLocked: boolean
   localUltimate: boolean
   appReleaseDate: string
@@ -30,6 +36,54 @@ export type EntitlementView = {
   /** Structured session verdict from the last refresh — see common/sessionPhase. */
   sessionPhase: string | null
   lastError: string | null
+}
+
+const parseDeadline = (value: string | null | undefined): number | null => {
+  if (!value)
+    return null
+  const ms = Date.parse(value)
+  return Number.isFinite(ms)
+    ? ms
+    : null
+}
+
+export const nearestEntitlementDeadline = (
+  view: EntitlementView | null,
+  nowMs = Date.now(),
+): number | null => {
+  if (!view)
+    return null
+  const candidates = [
+    view.cloudActive !== false
+      ? parseDeadline(view.cloudExpiresAt)
+      : null,
+    view.ultimateActive
+      ? parseDeadline(view.ultimateExpiresAt)
+      : null,
+  ].filter((ms): ms is number => ms !== null && ms > nowMs)
+  if (!candidates.length)
+    return null
+  return candidates.reduce((earliest, ms) => (ms < earliest
+    ? ms
+    : earliest))
+}
+
+export const isEntitlementViewStale = (
+  view: EntitlementView | null,
+  nowMs = Date.now(),
+  maxAgeMs = ENTITLEMENT_STALE_AGE_MS,
+): boolean => {
+  if (!view)
+    return true
+  if (view.lastError || view.cached)
+    return true
+  const cloudEnd = parseDeadline(view.cloudExpiresAt)
+  if (view.cloudActive && cloudEnd !== null && cloudEnd <= nowMs)
+    return true
+  const ultimateEnd = parseDeadline(view.ultimateExpiresAt)
+  if (view.ultimateActive && ultimateEnd !== null && ultimateEnd <= nowMs)
+    return true
+  return nowMs - (view.fetchedAtMs ?? 0) >= maxAgeMs
 }
 
 /**

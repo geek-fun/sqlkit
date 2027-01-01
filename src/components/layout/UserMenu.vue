@@ -65,7 +65,7 @@ const expiryText = computed(() => {
   if (entitlementStore.sessionExpired)
     return ''
   const expiresAt = entitlementStore.view?.ultimateExpiresAt
-  if (!expiresAt || !entitlementStore.isCloudUltimate)
+  if (!expiresAt || !entitlementStore.view?.ultimateActive)
     return ''
   return t('plan.section.expiresAt', {
     time: new Date(expiresAt).toLocaleString(),
